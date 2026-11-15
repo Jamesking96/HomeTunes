@@ -393,6 +393,74 @@ class ProfilesModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- backups (0.2.18, state/backup_coordinator.dart) ----
+
+  /// Adds a profile from a backup: its name, colour, icon, picture and PIN, under a new id (the
+  /// backup's may be taken here). Its files are put in its folder by the caller.
+  Future<Profile> adopt(Map<String, dynamic> entry) async {
+    final id = _nextId();
+    final p = Profile.fromJson({...entry, 'id': id}) ?? Profile(id: id, name: 'Profile', colour: nextColour(), icon: 'person');
+    profiles = [...profiles, p.copyWith(name: _uniqueName(p.name))];
+    await _save();
+    notifyListeners();
+    return profiles.last;
+  }
+
+  /// A backup's profile details for [id]: [merge] keeps this one's and only fills in a picture or
+  /// PIN it hasn't got; otherwise the backup's name, colour, icon, picture and PIN are taken.
+  Future<void> takeEntry(String id, Map<String, dynamic> entry, {required bool merge}) async {
+    final i = profiles.indexWhere((p) => p.id == id);
+    final b = Profile.fromJson({...entry, 'id': id});
+    if (i < 0 || b == null) return;
+    final here = profiles[i];
+    profiles = [...profiles]
+      ..[i] = merge
+          ? here.copyWith(photo: here.photo ?? b.photo, pin: here.pin ?? b.pin)
+          : Profile(id: id, name: b.name, colour: b.colour, icon: b.icon, photo: b.photo, pin: b.pin);
+    await _save();
+    notifyListeners();
+  }
+
+  /// Everything backups, Replace: the profiles become [list] (ids as given), switched [on] or off,
+  /// opening with [last]. Profile folders not in [list] are deleted. Read again with [load].
+  Future<void> replaceAll(List<Profile> list, {required bool on, required bool openLast, String? last}) async {
+    final keep = {for (final p in list) p.id};
+    for (final id in data.profileFolders()) {
+      if (goodId.hasMatch(id) && !keep.contains(id)) await data.deleteProfile(id);
+    }
+    profiles = [...list];
+    this.on = on && list.isNotEmpty;
+    this.openLast = openLast;
+    this.last = list.any((p) => p.id == last) ? last : (list.isEmpty ? null : list.first.id);
+    currentId = this.on ? this.last : null;
+    _moved = true;
+    await _save();
+  }
+
+  /// The profile called [name] (any case), if there is one.
+  Profile? byName(String name) {
+    final n = name.trim().toLowerCase();
+    for (final p in profiles) {
+      if (p.name.toLowerCase() == n) return p;
+    }
+    return null;
+  }
+
+  /// [name], or "[name] 2", "[name] 3"… if a profile already has it.
+  String _uniqueName(String name) {
+    if (byName(name) == null) return name;
+    for (var n = 2;; n++) {
+      if (byName('$name $n') == null) return '$name $n';
+    }
+  }
+
+  /// A new profile id for a backup's profile that can't keep its own (Everything › Replace).
+  String newId(Set<String> taken) {
+    for (var n = 1;; n++) {
+      if (!taken.contains('p$n')) return 'p$n';
+    }
+  }
+
   // ---- PINs (phase 5) ----
 
   /// A PIN is 4 to 8 digits.
