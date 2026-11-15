@@ -107,6 +107,8 @@ const settingsCatalog = <SettingInfo>[
       'subtitles captions text bigger smaller larger font size read'),
   SettingInfo('video-direct', SettingsPage.videos, 'Smoother video on phones',
       'stutter lag laggy choppy smooth hardware video chip drawing black picture videos'),
+  SettingInfo('video-trim-edge', SettingsPage.videos, 'Trim the edge of the picture',
+      'green line bar stripe bottom edge stretched pixels picture video chip crop trim'),
   SettingInfo('video-eq', SettingsPage.videos, 'Separate equaliser for videos', 'equalizer eq sound videos'),
   SettingInfo('video-folders', SettingsPage.videos, 'Video folders', 'add folder videos films movies location folder options rescan file types formats'),
   SettingInfo('special-season-titles', SettingsPage.videos, 'Special season titles',

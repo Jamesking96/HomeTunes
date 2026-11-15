@@ -437,7 +437,7 @@ class VideoSettings extends SettingsGroup {
   SettingScope get scope => SettingScope.profile;
 
   @override
-  Map<String, SettingScope> get scopeExceptions => const {'videoDirectDrawing': SettingScope.device};
+  Map<String, SettingScope> get scopeExceptions => const {'videoDirectDrawing': SettingScope.device, 'videoTrimEdge': SettingScope.device};
 
   /// Titles offered when marking a video season as special (0.1.66).
   static const defaultSpecialSeasonTitles = ['Specials', 'OVA', 'Movies', 'Bonus episodes'];
@@ -455,6 +455,10 @@ class VideoSettings extends SettingsGroup {
 
   /// Phone: videos are drawn straight from the video chip (0.1.57, services/video_drawing.dart).
   bool videoDirectDrawing = true;
+
+  /// Android: trim the unused edge some video chips leave under the picture, which showed as a
+  /// green line (0.2.18, services/video_drawing.dart). This device's own choice.
+  bool videoTrimEdge = true;
 
   /// The small picture above a video's progress bar while moving through it (0.1.84).
   bool videoSeekPreview = true;
@@ -493,6 +497,7 @@ class VideoSettings extends SettingsGroup {
     Setting.decimal('defaultVideoSpeed', 1.0, () => defaultVideoSpeed, (v) => defaultVideoSpeed = v),
     Setting.flag('videoRewindOnResume', true, () => videoRewindOnResume, (v) => videoRewindOnResume = v),
     Setting.flag('videoDirectDrawing', true, () => videoDirectDrawing, (v) => videoDirectDrawing = v),
+    Setting.flag('videoTrimEdge', true, () => videoTrimEdge, (v) => videoTrimEdge = v),
     Setting.flag('videoSeekPreview', true, () => videoSeekPreview, (v) => videoSeekPreview = v),
     Setting.decimal('subtitleSize', 1.0, () => subtitleSize, (v) => subtitleSize = v.clamp(0.5, 3.0).toDouble()),
     _shape('videoPictureShape', () => videoPictureShape, (v) => videoPictureShape = v),
@@ -506,6 +511,7 @@ class VideoSettings extends SettingsGroup {
     double? defaultSpeed,
     bool? rewindOnResume,
     bool? directDrawing,
+    bool? trimEdge,
     bool? seekPreview,
     PictureShape? videoShape,
     PictureShape? collectionShape,
@@ -513,6 +519,7 @@ class VideoSettings extends SettingsGroup {
   }) {
     this.subtitleSize = subtitleSize ?? this.subtitleSize;
     videoDirectDrawing = directDrawing ?? videoDirectDrawing;
+    videoTrimEdge = trimEdge ?? videoTrimEdge;
     videoSeekPreview = seekPreview ?? videoSeekPreview;
     videoSkipBackSeconds = skipBackSeconds ?? videoSkipBackSeconds;
     videoSkipForwardSeconds = skipForwardSeconds ?? videoSkipForwardSeconds;

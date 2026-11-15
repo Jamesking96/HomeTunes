@@ -14,11 +14,17 @@ import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The green line (0.2.18): video pictures go through Android's SurfaceTexture, which
+        // trims the unused lines some video chips leave at the bottom of a picture. Flutter's
+        // newer ImageReader route ignores that trim, so they showed as a green line. Dart's
+        // "trimVideoEdge" (Settings › Videos) can switch back; it applies to videos opened after.
+        FlutterRenderer.debugForceSurfaceProducerGlTextures = true
         // Back on the Home screen: hide the app instead of closing it, so music keeps playing.
         // Also tells Dart the Android version.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hometunes/app")
@@ -72,6 +78,10 @@ class MainActivity : AudioServiceActivity() {
                         }
                         val volume = (call.argument<Double>("volume") ?: -1.0).toFloat()
                         (getSystemService(Context.AUDIO_SERVICE) as AudioManager).playSoundEffect(effect, volume)
+                        result.success(null)
+                    }
+                    "trimVideoEdge" -> {
+                        FlutterRenderer.debugForceSurfaceProducerGlTextures = call.argument<Boolean>("on") ?: true
                         result.success(null)
                     }
                     else -> result.notImplemented()

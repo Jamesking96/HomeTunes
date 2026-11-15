@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/video_item.dart';
+import '../../../services/video_drawing.dart' show setVideoEdgeTrim;
 import '../../../state/equalizer_model.dart';
 import '../../../state/library_model.dart';
 import '../../../state/player_model.dart';
@@ -153,6 +154,25 @@ class VideoSettings extends StatelessWidget {
                 : 'Only changes anything on a phone.'),
             value: video.videoDirectDrawing,
             onChanged: Platform.isAndroid ? (v) => lib.updateVideoSettings(directDrawing: v) : null,
+          ),
+        ),
+        // 0.2.18: the green line some TVs showed under videos (services/video_drawing.dart).
+        SettingTarget(
+          'video-trim-edge',
+          child: SwitchListTile(
+            title: const Text('Trim the edge of the picture'),
+            subtitle: Text(Platform.isAndroid
+                ? 'Some video chips leave a strip of unused picture under the video, which shows as a '
+                    'green line. This trims it off. Turn it off only if videos start to stutter. '
+                    'Takes effect the next time a video opens.'
+                : 'Only changes anything on a phone or TV.'),
+            value: video.videoTrimEdge,
+            onChanged: Platform.isAndroid
+                ? (v) {
+                    lib.updateVideoSettings(trimEdge: v);
+                    setVideoEdgeTrim(v);
+                  }
+                : null,
           ),
         ),
         SettingTarget(

@@ -12,9 +12,29 @@
 // A video the chip can't decode (an unusual format) has nowhere to go and may show a black
 // picture; Settings › Videos › "Smoother video on phones" turns this off again.
 // Windows and other systems keep media_kit's own setup.
+//
+// The green line (0.2.18): some video chips (the Sony TV's) decode a 1080-line video into a
+// 1088-line picture and say "only show the top 1080". On Android 10 and later Flutter shows video
+// through an ImageReader, which ignores that note (flutter/flutter#144407), so the 8 unused lines
+// (blank, which shows as green) were squeezed in at the bottom. MainActivity can make HomeTunes'
+// video pictures use Android's older SurfaceTexture route instead, which does trim them; Settings ›
+// Videos › "Trim the edge of the picture" (on by default) decides, through [setVideoEdgeTrim].
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+/// Android: tells MainActivity whether videos opened from now on use the route that trims the
+/// unused edge of the chip's picture (see the note above). Does nothing elsewhere.
+Future<void> setVideoEdgeTrim(bool on, {bool? android}) async {
+  if (!(android ?? Platform.isAndroid)) return;
+  try {
+    await const MethodChannel('hometunes/app').invokeMethod('trimVideoEdge', {'on': on});
+  } catch (e) {
+    debugPrint('HomeTunes: trimVideoEdge failed: $e');
+  }
+}
 
 /// How a page shows the picture (0.2.8).
 enum VideoDrawing {

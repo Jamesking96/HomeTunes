@@ -670,6 +670,7 @@ class LibraryModel extends ChangeNotifier {
     double? defaultSpeed,
     bool? rewindOnResume,
     bool? directDrawing,
+    bool? trimEdge,
     bool? seekPreview,
     PictureShape? videoShape,
     PictureShape? collectionShape,
@@ -683,6 +684,7 @@ class LibraryModel extends ChangeNotifier {
         defaultSpeed: defaultSpeed,
         rewindOnResume: rewindOnResume,
         directDrawing: directDrawing,
+        trimEdge: trimEdge,
         videoShape: videoShape,
         collectionShape: collectionShape,
       );

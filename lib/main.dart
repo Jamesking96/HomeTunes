@@ -25,6 +25,7 @@ import 'services/internet_check.dart';
 import 'services/media_session.dart';
 import 'services/playback_log.dart';
 import 'services/storage.dart';
+import 'services/video_drawing.dart' show setVideoEdgeTrim;
 import 'services/video_genre_lookup.dart';
 import 'services/video_thumbnails.dart';
 import 'state/bookmarks_model.dart';
@@ -143,6 +144,8 @@ Future<void> main() async {
   // During a scan the library asks which song ids these still point at; when a file moves
   // they follow it, and when missing songs are forgotten they drop them too.
   connectSongIdFollowers(library, [playlists, listening, bookmarks, lyrics]);
+  // The green line under videos on some TVs (0.2.18): this device's choice, before any video opens.
+  unawaited(setVideoEdgeTrim(library.settings.video.videoTrimEdge));
 
   // The Videos tab (0.1.40). Made after the library has loaded, as it follows the library's
   // video folders from their saved state.
