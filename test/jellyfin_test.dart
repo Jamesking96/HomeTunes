@@ -544,6 +544,39 @@ void main() {
       expect(server.requests, isNotEmpty);
     });
 
+    test('Settings › Servers: how often, reading on opening, and "only Sync now" (0.2.18)', () async {
+      var clock = DateTime.now().millisecondsSinceEpoch;
+      model.now = () => clock;
+      // Not when HomeTunes opens: nothing read at start, then a read once an hour has gone by.
+      model.readOnOpen = () => false;
+      model.syncEvery = () => const Duration(hours: 1);
+      model.start();
+      expect(model.isSyncing(entry), isFalse);
+      clock += const Duration(minutes: 45).inMilliseconds;
+      model.resyncIfDue();
+      expect(model.isSyncing(entry), isFalse);
+      clock += const Duration(minutes: 16).inMilliseconds;
+      model.resyncIfDue();
+      expect(model.isSyncing(entry), isTrue);
+      await until(() => !model.isSyncing(entry));
+      // Only when Sync now is pressed: never by itself.
+      model.syncEvery = () => null;
+      clock += const Duration(days: 1).inMilliseconds;
+      model.resyncIfDue();
+      expect(model.isSyncing(entry), isFalse);
+    });
+
+    test('Wi-Fi only on mobile data: the opening read waits until it\'s allowed (0.2.18)', () async {
+      var allowed = false;
+      model.holdResync = () => !allowed;
+      model.start();
+      expect(model.isSyncing(entry), isFalse);
+      allowed = true;
+      model.resyncIfDue();
+      expect(model.isSyncing(entry), isTrue);
+      await until(() => !model.isSyncing(entry));
+    });
+
     test('marking watched tells the server', () async {
       await model.sync(entry);
       server.requests.clear();

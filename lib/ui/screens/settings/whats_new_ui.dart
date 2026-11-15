@@ -11,8 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/update_checker.dart';
+import '../../../state/settings/settings_groups.dart' show NoticeKind, NoticeLevel, NotificationSettings;
 import '../../../state/update_model.dart';
 import '../../theme.dart';
+import '../../widgets/notices.dart' show NoticeMessengerState;
 import '../../widgets/offline_warning.dart';
 import 'settings_widgets.dart';
 import 'update_ui.dart';
@@ -37,6 +39,30 @@ Future<void> showWhatsNewAfterUpdate(UpdateModel updates) async {
   }
   final context = appNavigatorKey.currentContext;
   if (context == null || !context.mounted) return; // try again next start
+  // Settings › Notifications › What's new (0.2.18): off shows nothing; quiet is a message with a
+  // button to see the changes. Either way it counts as seen (Settings › About still has them).
+  final level = NotificationSettings.active.levelOf(NoticeKind.whatsNew);
+  if (level != NoticeLevel.show) {
+    if (level == NoticeLevel.quiet) {
+      final found = releases ?? const <ReleaseInfo>[];
+      appMessengerKey.currentState?.showSnackBar(SnackBar(
+        key: NoticeMessengerState.ownRules,
+        content: Text('HomeTunes has been updated to ${updates.currentVersion ?? 'a new version'}'),
+        action: SnackBarAction(
+          label: 'What\'s new',
+          onPressed: () {
+            final c = appNavigatorKey.currentContext;
+            if (c != null) {
+              showWhatsNewDialog(c,
+                  version: updates.currentVersion ?? '', from: updates.updatedFrom, releases: found, problem: problem, afterUpdate: true);
+            }
+          },
+        ),
+      ));
+    }
+    await updates.markWhatsNewSeen();
+    return;
+  }
   await showWhatsNewDialog(
     context,
     version: updates.currentVersion ?? '',

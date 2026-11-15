@@ -23,6 +23,7 @@ import 'services/download_engine.dart';
 import 'services/engine/engines.dart' show VideoBuffer;
 import 'services/internet_check.dart';
 import 'services/media_session.dart';
+import 'services/network_kind.dart';
 import 'services/playback_log.dart';
 import 'services/storage.dart';
 import 'services/video_drawing.dart' show setVideoEdgeTrim;
@@ -210,8 +211,23 @@ Future<void> main() async {
   // The half-hourly server re-reads wait while a video is playing (0.2.12): one that finds
   // something new rebuilds the tabs, which can hold the picture for a moment on a TV.
   bool videoPlaying() => watching.video != null && watching.playing;
-  serverVideos.holdResync = videoPlaying;
-  serverBooks.holdResync = videoPlaying;
+  // Settings › Servers › When to read the servers (0.2.18): how often, on opening, waiting while
+  // a video plays (it used to always wait), and Wi-Fi only.
+  final sync = library.settings.server;
+  await NetworkKind.watch();
+  bool holdReads() =>
+      (sync.syncPauseWatching && videoPlaying()) || NetworkKind.blocks(wifiOnly: sync.syncWifiOnly);
+  Duration? syncEvery() => sync.syncEveryMinutes <= 0 ? null : Duration(minutes: sync.syncEveryMinutes);
+  serverVideos
+    ..holdResync = holdReads
+    ..syncEvery = syncEvery
+    ..readOnOpen = () => sync.syncOnOpen;
+  serverBooks
+    ..holdResync = holdReads
+    ..syncEvery = syncEvery
+    ..readOnOpen = () => sync.syncOnOpen;
+  // The notices follow Settings › Notifications (0.2.18).
+  prefs.NotificationSettings.active = library.settings.notices;
   // Downloads from the servers (0.2.3): what was downloaded plays from here, even with the
   // server off. The engine (background_downloader) starts once the app is up.
   final downloads = DownloadsModel(
@@ -248,7 +264,9 @@ Future<void> main() async {
   });
   // A temporary copy that's playing isn't cleared to make room (0.2.5).
   downloads.inUse = (id) => player.current?.id == id || watching.video?.id == id;
-  downloads.onNotice = (note) => appMessengerKey.currentState?.showSnackBar(SnackBar(content: Text(note)));
+  // (Settings › Notifications › Download messages, 0.2.18: the key says which kind they are.)
+  downloads.onNotice = (note) => appMessengerKey.currentState
+      ?.showSnackBar(SnackBar(key: NoticeMessengerState.downloadsKey, content: Text(note)));
   // Switching profile (phase 1): every personal model reads the new person's files.
   profiles.host = _AppProfileHost(
     player: player,
@@ -302,7 +320,7 @@ Future<void> main() async {
   // the first start after an update, show what changed since the version that ran before
   // (0.1.28, whats_new_ui.dart).
   Future<void>.delayed(const Duration(milliseconds: 1200), () async {
-    await checkInternetAtStart(appNavigatorKey);
+    await checkInternetAtStart(appNavigatorKey, messenger: appMessengerKey);
     if (InternetCheck.last ?? false) {
       unawaited(updates.checkAtStart().then((found) {
         if (found != null) showUpdateNotice(found);

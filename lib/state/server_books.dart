@@ -461,8 +461,13 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
   void start() {
     final reads = [for (final s in bookServers) _state[s.id]?.syncedMs];
     final oldest = reads.isEmpty || reads.contains(null) ? null : reads.whereType<int>().reduce(min);
-    if (oldest != null && now() - oldest >= 0 && now() - oldest < resyncEvery.inMilliseconds) {
+    final every = syncEvery() ?? resyncEvery;
+    if (oldest != null && now() - oldest >= 0 && now() - oldest < every.inMilliseconds) {
       _lastRead = oldest;
+    } else if (!readOnOpen()) {
+      _lastRead = now();
+    } else if (holdResync?.call() ?? false) {
+      _lastRead = 0;
     } else {
       _lastRead = now();
       unawaited(syncAll());
@@ -471,10 +476,16 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
     _resync = Timer.periodic(resyncCheckEvery, (_) => resyncIfDue());
   }
 
-  /// The half-hourly re-read, when it's due and no video is playing.
+  /// Settings › Servers › When to read the servers (0.2.18; as ServerVideosModel).
+  Duration? Function() syncEvery = () => resyncEvery;
+  bool Function() readOnOpen = () => true;
+
+  /// The re-read, when it's due and nothing holds it.
   @visibleForTesting
   void resyncIfDue() {
-    if (now() - _lastRead < resyncEvery.inMilliseconds) return;
+    final every = syncEvery();
+    if (every == null) return;
+    if (now() - _lastRead < every.inMilliseconds) return;
     if (holdResync?.call() ?? false) return;
     _lastRead = now();
     unawaited(syncAll());

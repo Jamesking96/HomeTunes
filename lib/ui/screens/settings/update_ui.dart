@@ -13,8 +13,10 @@ import 'package:provider/provider.dart';
 import '../../../services/update_checker.dart';
 import '../../../state/library_model.dart';
 import '../../../state/player_model.dart';
+import '../../../state/settings/settings_groups.dart' show NoticeKind, NoticeLevel, NotificationSettings;
 import '../../../state/update_model.dart';
 import '../../theme.dart';
+import '../../widgets/notices.dart' show NoticeMessengerState;
 import '../../widgets/offline_warning.dart';
 import 'settings_widgets.dart';
 import 'whats_new_ui.dart';
@@ -108,8 +110,21 @@ class UpdateSettings extends StatelessWidget {
 }
 
 /// The start-up notice: "HomeTunes x is available" with an Update… button.
+/// Settings › Notifications › Update available (0.2.18): off shows nothing (Settings › About
+/// still says so); quiet is a short message pointing there, without the button.
 void showUpdateNotice(ReleaseInfo release) {
+  final level = NotificationSettings.active.levelOf(NoticeKind.updates);
+  if (level == NoticeLevel.off) return;
+  if (level == NoticeLevel.quiet) {
+    appMessengerKey.currentState?.showSnackBar(SnackBar(
+      key: NoticeMessengerState.ownRules,
+      content: Text('HomeTunes ${release.version} is available: Settings › About'),
+      duration: const Duration(seconds: 5),
+    ));
+    return;
+  }
   appMessengerKey.currentState?.showSnackBar(SnackBar(
+    key: NoticeMessengerState.ownRules,
     content: Text('A new version of HomeTunes (${release.version}) is available'),
     duration: const Duration(seconds: 12),
     action: SnackBarAction(

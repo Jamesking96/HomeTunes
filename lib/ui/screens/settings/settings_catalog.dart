@@ -19,6 +19,8 @@ enum SettingsPage {
       Icons.download_for_offline_outlined),
   library('Folders & scanning', 'Music and audiobook folders, and rescanning', Icons.folder_outlined),
   music('Music', 'Listening to music: music videos', Icons.music_note_outlined),
+  // 0.2.18 (the user, 15 Nov: "a new tab with standard notification settings").
+  notifications('Notifications', 'Which messages show, how and for how long', Icons.notifications_outlined),
   onlineLookups('Online lookups', 'Covers, song details and lyrics', Icons.travel_explore),
   playback('Playback', 'Equaliser, gapless playback and even volume', Icons.graphic_eq),
   // 0.2.13 (Profiles plan, phase 1).
@@ -63,6 +65,20 @@ class SettingInfo {
 /// in some situations aren't listed.)
 const settingsCatalog = <SettingInfo>[
   SettingInfo('music-folders', SettingsPage.library, 'Music folders', 'add folder rescan scan location library'),
+  // 0.2.18: when the servers are read, and the notices.
+  SettingInfo('sync-every', SettingsPage.server, 'Read the servers', 'sync how often every minutes hour refresh update scan jellyfin audiobookshelf'),
+  SettingInfo('sync-on-open', SettingsPage.server, 'Read when HomeTunes opens', 'sync start open startup launch'),
+  SettingInfo('sync-pause-watching', SettingsPage.server, 'Wait while a video plays', 'sync pause hold watching stutter'),
+  SettingInfo('sync-wifi-only', SettingsPage.server, 'Only on Wi-Fi', 'sync mobile data cellular network wifi'),
+  SettingInfo('notice-popups', SettingsPage.notifications, 'Messages at the bottom', 'notices notifications snackbar popup toast messages'),
+  SettingInfo('notice-serverCard', SettingsPage.notifications, 'Reading a server', 'notices server sync card progress scanning'),
+  SettingInfo('notice-updates', SettingsPage.notifications, 'Update available', 'notices new version update'),
+  SettingInfo('notice-whatsNew', SettingsPage.notifications, 'What\'s new', 'notices changes after update release notes'),
+  SettingInfo('notice-offline', SettingsPage.notifications, 'No internet', 'notices offline connection warning'),
+  SettingInfo('notice-downloads', SettingsPage.notifications, 'Download messages', 'notices downloads saved books background'),
+  SettingInfo('notice-seconds', SettingsPage.notifications, 'How long messages stay up', 'notices seconds time length duration'),
+  SettingInfo('notice-card-place', SettingsPage.notifications, 'Where the server card sits', 'notices server card corner top bottom place'),
+  SettingInfo('notice-errors', SettingsPage.notifications, 'Problems always show', 'notices errors couldn\'t failed problems'),
   SettingInfo('library-book-folders', SettingsPage.library, 'Audiobook folders', 'add folder books location scan rescan library'),
   SettingInfo('library-video-folders', SettingsPage.library, 'Video folders', 'add folder videos films movies mp4 mkv location scan rescan folder options file types formats'),
   SettingInfo('gapless', SettingsPage.playback, 'Gapless playback', 'gap silence live album mix'),

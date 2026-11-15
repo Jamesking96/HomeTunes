@@ -15,10 +15,13 @@
 // device (both are ServerReaders, state/server_reader.dart). The others are saved and tested by
 // ServersModel (state/servers_model.dart) and used as soon as their kind of server is supported.
 // The list at the bottom says which kinds work now.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/subsonic_client.dart';
+import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
 import '../../../state/server_books.dart';
 import '../../../state/server_reader.dart';
@@ -111,6 +114,8 @@ class ServerSettingsState extends State<ServerSettings> {
             'video-server',
             child: _ServerSection(kind: MediaKind.videos, servers: servers),
           ),
+          // 0.2.18: when the servers are read (the user, 15 Nov 2026).
+          _SyncSection(sync: lib.settings.server),
           // Downloads and temporary copies have their own page since 0.2.8 (Settings › Downloads).
           SettingTarget(
             'server-downloads',
@@ -128,6 +133,63 @@ class ServerSettingsState extends State<ServerSettings> {
       ),
     );
   }
+}
+
+/// When the servers are read (0.2.18): how often, when HomeTunes opens, waiting while a video
+/// plays, Wi-Fi only. This device's own choices. Sync now on a server's card always reads it.
+class _SyncSection extends StatelessWidget {
+  const _SyncSection({required this.sync});
+  final prefs.ServerSettings sync;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: sync,
+        builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SettingsGroupTitle('When to read the servers',
+              'How often HomeTunes looks for new and changed videos and audiobooks on your servers. '
+              'Sync now on a server\'s card reads it straight away.'),
+          SettingTarget(
+            'sync-every',
+            child: ChoiceTile<int>(
+              title: 'Read the servers',
+              subtitle: 'While HomeTunes is open',
+              value: sync.syncEveryMinutes,
+              options: prefs.ServerSettings.syncChoices,
+              label: prefs.ServerSettings.syncLabel,
+              onChanged: (v) => sync.setSync(everyMinutes: v),
+            ),
+          ),
+          SettingTarget(
+            'sync-on-open',
+            child: SwitchListTile(
+              title: const Text('Read when HomeTunes opens'),
+              subtitle: const Text('Not if they were read a little while ago (within the time above).'),
+              value: sync.syncOnOpen,
+              onChanged: (v) => sync.setSync(onOpen: v),
+            ),
+          ),
+          SettingTarget(
+            'sync-pause-watching',
+            child: SwitchListTile(
+              title: const Text('Wait while a video plays'),
+              subtitle: const Text('A read that finds something new can make a TV stutter for a moment.'),
+              value: sync.syncPauseWatching,
+              onChanged: (v) => sync.setSync(pauseWatching: v),
+            ),
+          ),
+          SettingTarget(
+            'sync-wifi-only',
+            child: SwitchListTile(
+              title: const Text('Only on Wi-Fi'),
+              subtitle: Text(Platform.isAndroid
+                  ? 'Not over mobile data. Sync now still reads straight away.'
+                  : 'Only changes anything on a phone or TV.'),
+              value: sync.syncWifiOnly,
+              onChanged: Platform.isAndroid ? (v) => sync.setSync(wifiOnly: v) : null,
+            ),
+          ),
+        ]),
+      );
 }
 
 /// One section: "Music", "Audiobooks" or "Videos", its servers and an "Add a … server" button.

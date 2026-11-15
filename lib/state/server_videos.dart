@@ -505,8 +505,15 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   void start() {
     final reads = [for (final s in videoServers) _state[s.id]?.syncedMs];
     final oldest = reads.isEmpty || reads.contains(null) ? null : reads.whereType<int>().reduce(min);
-    if (oldest != null && now() - oldest >= 0 && now() - oldest < resyncEvery.inMilliseconds) {
+    final every = syncEvery() ?? resyncEvery;
+    if (oldest != null && now() - oldest >= 0 && now() - oldest < every.inMilliseconds) {
       _lastRead = oldest;
+    } else if (!readOnOpen()) {
+      // Settings › Servers › Read when HomeTunes opens is off: the next read is a whole wait away.
+      _lastRead = now();
+    } else if (holdResync?.call() ?? false) {
+      // Not allowed now (Wi-Fi only, on mobile data): read as soon as it is.
+      _lastRead = 0;
     } else {
       _lastRead = now();
       unawaited(syncAll());
@@ -515,10 +522,17 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _resync = Timer.periodic(resyncCheckEvery, (_) => resyncIfDue());
   }
 
-  /// The half-hourly re-read, when it's due and nothing is playing.
+  /// Settings › Servers › When to read the servers (0.2.18; main.dart sets these): how long between
+  /// reads (null: only Sync now), and whether to read when HomeTunes opens.
+  Duration? Function() syncEvery = () => resyncEvery;
+  bool Function() readOnOpen = () => true;
+
+  /// The re-read, when it's due and nothing holds it (a video playing, Wi-Fi only on mobile data).
   @visibleForTesting
   void resyncIfDue() {
-    if (now() - _lastRead < resyncEvery.inMilliseconds) return;
+    final every = syncEvery();
+    if (every == null) return;
+    if (now() - _lastRead < every.inMilliseconds) return;
     if (holdResync?.call() ?? false) return;
     _lastRead = now();
     unawaited(syncAll());

@@ -12,6 +12,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../state/settings/settings_groups.dart' show NoticeKind, NotificationSettings;
+
 class NoticeMessenger extends ScaffoldMessenger {
   const NoticeMessenger({super.key, required super.child});
 
@@ -27,8 +29,16 @@ class _Notice {
 }
 
 class NoticeMessengerState extends ScaffoldMessengerState {
-  /// How long a notice lives, counted from when it's asked for.
-  static const lifetime = Duration(seconds: 15);
+  /// How long a notice lives, counted from when it's asked for (Settings › Notifications › How
+  /// long messages stay up; 15 seconds unless changed, 0.2.18).
+  static Duration get lifetime => Duration(seconds: NotificationSettings.active.popupSeconds);
+
+  /// Keys that say which kind of notice a SnackBar is (0.2.18, Settings › Notifications). One
+  /// without a key is one of the messages at the bottom ([NoticeKind.popups]). [ownRules]: the
+  /// notice already followed its own setting before asking (Update available, What's new, No
+  /// internet), so it isn't held back again here.
+  static const downloadsKey = ValueKey('notice:downloads');
+  static const ownRules = ValueKey('notice:own');
 
   final List<_Notice> _waiting = [];
   _Notice? _shown;
@@ -49,6 +59,13 @@ class NoticeMessengerState extends ScaffoldMessengerState {
   }) {
     final current = _controller;
     final words = _words(snackBar);
+    // Settings › Notifications (0.2.18): this kind of message may be quiet or off.
+    if (snackBar.key != ownRules) {
+      final kind = snackBar.key == downloadsKey ? NoticeKind.downloads : NoticeKind.popups;
+      if (!NotificationSettings.active.allows(kind, words: words, hasButton: snackBar.action != null)) {
+        return current ?? _nothing();
+      }
+    }
     if (current != null && words != null) {
       final same = [?_shown, ..._waiting].any((n) => _words(n.bar) == words);
       if (same) return current;
@@ -59,6 +76,19 @@ class NoticeMessengerState extends ScaffoldMessengerState {
     _waiting.add(notice);
     // Nothing to hand back for a notice that isn't on screen yet; nobody in the app uses it.
     return current;
+  }
+
+  /// A message that isn't shown still has to hand back a controller (nobody in the app uses
+  /// it): an empty one, taken away before it's ever drawn.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _nothing() {
+    final c = super.showSnackBar(const SnackBar(
+      content: SizedBox.shrink(),
+      duration: Duration.zero,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+    ));
+    super.removeCurrentSnackBar();
+    return c;
   }
 
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _show(_Notice notice) {

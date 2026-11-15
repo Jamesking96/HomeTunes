@@ -162,6 +162,46 @@ class ServerSettings extends SettingsGroup {
   /// or saving it there failed), so it isn't lost. Not saved itself.
   bool passwordInSettings = false;
 
+  // ---- when the servers are read (0.2.18; the user, 15 Nov 2026: how often, read when
+  //      HomeTunes opens, pause while watching, Wi-Fi only). This device's own choices. ----
+
+  /// Minutes between reads while HomeTunes is open; 0: only when Sync now is pressed.
+  int syncEveryMinutes = 30;
+  static const syncChoices = [15, 30, 60, 180, 0];
+  static String syncLabel(int minutes) => switch (minutes) {
+        0 => 'Only when I press Sync now',
+        60 => 'Every hour',
+        180 => 'Every 3 hours',
+        _ => 'Every $minutes minutes',
+      };
+
+  /// Read the servers when HomeTunes opens (still skipped if they were read less than
+  /// [syncEveryMinutes] ago).
+  bool syncOnOpen = true;
+
+  /// Wait while a video plays (a read that finds something changes the lists being watched from).
+  bool syncPauseWatching = true;
+
+  /// Phones and TVs: only read the servers over Wi-Fi or a cable, not mobile data.
+  bool syncWifiOnly = false;
+
+  @override
+  Map<String, SettingScope> get scopeExceptions => const {
+        'syncEveryMinutes': SettingScope.device,
+        'syncOnOpen': SettingScope.device,
+        'syncPauseWatching': SettingScope.device,
+        'syncWifiOnly': SettingScope.device,
+      };
+
+  /// Settings › Servers › When to read the servers.
+  Future<void> setSync({int? everyMinutes, bool? onOpen, bool? pauseWatching, bool? wifiOnly}) {
+    syncEveryMinutes = everyMinutes ?? syncEveryMinutes;
+    syncOnOpen = onOpen ?? syncOnOpen;
+    syncPauseWatching = pauseWatching ?? syncPauseWatching;
+    syncWifiOnly = wifiOnly ?? syncWifiOnly;
+    return commit();
+  }
+
   @override
   late final List<Setting> settings = [
     Setting<ServerConfig>(
@@ -196,7 +236,126 @@ class ServerSettings extends SettingsGroup {
       },
     ),
     Setting.flag('serverBooks', true, () => serverBooks, (v) => serverBooks = v),
+    Setting.whole('syncEveryMinutes', 30, () => syncEveryMinutes, (v) => syncEveryMinutes = v, min: 0, max: 1440),
+    Setting.flag('syncOnOpen', true, () => syncOnOpen, (v) => syncOnOpen = v),
+    Setting.flag('syncPauseWatching', true, () => syncPauseWatching, (v) => syncPauseWatching = v),
+    Setting.flag('syncWifiOnly', false, () => syncWifiOnly, (v) => syncWifiOnly = v),
   ];
+}
+
+/// How much a notice shows (0.2.18, Settings › Notifications).
+enum NoticeLevel {
+  /// As usual.
+  show,
+
+  /// Smaller, or only when it matters (each notice says what quiet means for it).
+  quiet,
+
+  /// Never (problems still show if errors always show).
+  off;
+
+  static NoticeLevel byName(Object? name) => values.firstWhere((v) => v.name == name, orElse: () => show);
+}
+
+/// The notices Settings › Notifications controls, with what quiet means for each.
+enum NoticeKind {
+  popups('Messages at the bottom', 'Like "Saved", "Added to playlist" or "Couldn\'t…".',
+      'Only problems and messages with a button (like Undo)'),
+  serverCard('Reading a server', 'The card that shows while the servers are read.', 'A small spinning icon instead of the card'),
+  updates('Update available', 'When a newer HomeTunes is out, with an Update… button.',
+      'A short message, without staying up'),
+  whatsNew('What\'s new', 'The list of changes the first time HomeTunes opens after an update.',
+      'A message with a button to see them'),
+  offline('No internet', 'The warning when HomeTunes opens without the internet.', 'A message at the bottom instead of a pop-up'),
+  downloads('Downloads', 'Messages about downloads and saved books.', 'Only problems');
+
+  const NoticeKind(this.title, this.about, this.quiet);
+  final String title, about, quiet;
+}
+
+/// Where the "Reading a server" card sits (0.2.18).
+enum ServerCardPlace {
+  /// Bottom right on a computer or phone, top right on a TV.
+  usual,
+  top,
+  bottom;
+
+  static ServerCardPlace byName(Object? name) => values.firstWhere((v) => v.name == name, orElse: () => usual);
+}
+
+/// Settings › Notifications (0.2.18; the user, 15 Nov 2026: "a new tab with standard notification
+/// settings that control how and when each of the notifications we have set"). This device's own
+/// choices (a TV and a phone want different things). [active] is the one the notices follow
+/// (main.dart points it at the app's settings).
+class NotificationSettings extends SettingsGroup {
+  @override
+  SettingScope get scope => SettingScope.device;
+
+  /// The settings the app's notices follow. A fresh default until main.dart sets it (tests).
+  static NotificationSettings active = NotificationSettings();
+
+  final Map<NoticeKind, NoticeLevel> levels = {for (final k in NoticeKind.values) k: NoticeLevel.show};
+  NoticeLevel levelOf(NoticeKind kind) => levels[kind] ?? NoticeLevel.show;
+
+  /// How long a message at the bottom stays up, in seconds.
+  int popupSeconds = 15;
+  static const popupChoices = [5, 10, 15, 30];
+
+  ServerCardPlace serverCardPlace = ServerCardPlace.usual;
+
+  /// Messages about something going wrong ("Couldn't…") still show when messages are quiet or off.
+  bool errorsAlwaysShow = true;
+
+  static String _key(NoticeKind k) => 'notice${k.name[0].toUpperCase()}${k.name.substring(1)}';
+
+  @override
+  late final List<Setting> settings = [
+    for (final k in NoticeKind.values)
+      Setting<NoticeLevel>(_key(k),
+          fallback: () => NoticeLevel.show,
+          get: () => levelOf(k),
+          set: (v) => levels[k] = v,
+          write: (v) => v.name,
+          read: (r) => NoticeLevel.byName(r[_key(k)])),
+    Setting.whole('popupSeconds', 15, () => popupSeconds, (v) => popupSeconds = v, min: 3, max: 120),
+    Setting<ServerCardPlace>('serverCardPlace',
+        fallback: () => ServerCardPlace.usual,
+        get: () => serverCardPlace,
+        set: (v) => serverCardPlace = v,
+        write: (v) => v.name,
+        read: (r) => ServerCardPlace.byName(r['serverCardPlace'])),
+    Setting.flag('errorsAlwaysShow', true, () => errorsAlwaysShow, (v) => errorsAlwaysShow = v),
+  ];
+
+  Future<void> setLevel(NoticeKind kind, NoticeLevel level) {
+    levels[kind] = level;
+    return commit();
+  }
+
+  Future<void> update({int? popupSeconds, ServerCardPlace? place, bool? errorsAlwaysShow}) {
+    this.popupSeconds = popupSeconds ?? this.popupSeconds;
+    serverCardPlace = place ?? serverCardPlace;
+    this.errorsAlwaysShow = errorsAlwaysShow ?? this.errorsAlwaysShow;
+    return commit();
+  }
+
+  /// Words that mark a message as a problem.
+  static final _problem = RegExp(r"^(couldn['’]t|can['’]t|cannot|unable|restore failed|something went wrong|error)|failed|went wrong",
+      caseSensitive: false);
+  static bool isProblem(String? words) => words != null && _problem.hasMatch(words.trim());
+
+  /// Whether a message of [kind] ([words], [hasButton]) is shown now.
+  bool allows(NoticeKind kind, {String? words, bool hasButton = false}) {
+    final problem = isProblem(words);
+    switch (levelOf(kind)) {
+      case NoticeLevel.show:
+        return true;
+      case NoticeLevel.quiet:
+        return problem || (kind == NoticeKind.popups && hasButton);
+      case NoticeLevel.off:
+        return problem && errorsAlwaysShow;
+    }
+  }
 }
 
 /// Settings › Online lookups.
@@ -849,8 +1008,9 @@ class AppSettings {
   final video = VideoSettings();
   final appearance = AppearanceSettings();
   final layout = LayoutSettings();
+  final notices = NotificationSettings();
 
-  List<SettingsGroup> get groups => [folders, server, online, playback, listening, video, appearance, layout];
+  List<SettingsGroup> get groups => [folders, server, online, playback, listening, video, appearance, layout, notices];
 
   /// Every setting back to its default (so reloading after a restore doesn't keep old values).
   void reset() {

@@ -12,7 +12,9 @@
 import 'package:flutter/material.dart';
 
 import '../../services/internet_check.dart';
+import '../../state/settings/settings_groups.dart' show NoticeKind, NoticeLevel, NotificationSettings;
 import '../theme.dart';
+import 'notices.dart' show NoticeMessengerState;
 
 /// The features that need the internet, as listed in the warning.
 const onlineFeatures = [
@@ -66,8 +68,21 @@ Future<bool> showOfflineWarning(BuildContext context, {bool atStart = false}) as
 
 /// The start-up check (main.dart): shows the warning, with Carry on, if the internet can't be
 /// reached. Waits until it's closed.
-Future<void> checkInternetAtStart(GlobalKey<NavigatorState> navigator) async {
+/// Settings › Notifications › No internet (0.2.18): off shows nothing; quiet is a message at the
+/// bottom ([messenger]) instead of the pop-up. (The warning before an online feature always shows:
+/// it's the answer to pressing something.)
+Future<void> checkInternetAtStart(GlobalKey<NavigatorState> navigator, {GlobalKey<ScaffoldMessengerState>? messenger}) async {
+  // (Checked even when it's off: the update check after it goes by the answer.)
   if (await InternetCheck.reachable()) return;
+  final level = NotificationSettings.active.levelOf(NoticeKind.offline);
+  if (level == NoticeLevel.off) return;
+  if (level == NoticeLevel.quiet) {
+    messenger?.currentState?.showSnackBar(const SnackBar(
+      key: NoticeMessengerState.ownRules,
+      content: Text('No internet: covers, lyrics, details and updates wait until you\'re back online.'),
+    ));
+    return;
+  }
   final context = navigator.currentContext;
   if (context == null || !context.mounted) return;
   await showOfflineWarning(context, atStart: true);

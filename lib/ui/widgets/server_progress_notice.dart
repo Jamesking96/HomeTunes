@@ -13,6 +13,7 @@ import '../../state/server_books.dart';
 import '../../state/server_reader.dart';
 import '../../state/server_videos.dart';
 import '../../state/servers_model.dart';
+import '../../state/settings/settings_groups.dart' show NoticeKind, NoticeLevel, NotificationSettings, ServerCardPlace;
 import '../theme.dart';
 
 /// One server being read: its name and what it's doing ("Reading Films 120 / 5,900").
@@ -69,24 +70,52 @@ class _ServerProgressNoticeState extends State<ServerProgressNotice> {
       ?Provider.of<ServerVideosModel?>(context, listen: false),
       ?Provider.of<ServerBooksModel?>(context, listen: false),
     ];
+    // Settings › Notifications (0.2.18): shown, quiet (a small spinning icon) or off, and where.
+    final rules = NotificationSettings.active;
     return ListenableBuilder(
-      listenable: Listenable.merge([library.serverSync, ?servers, ...readers]),
+      listenable: Listenable.merge([library.serverSync, ?servers, ...readers, rules]),
       builder: (context, _) {
         final work = serverWorkNow(library: library, servers: servers, readers: readers);
         // All done: closing it only lasts until the next read starts.
         if (work.isEmpty) _closed = false;
-        if (work.isEmpty || _closed) return const Positioned(right: 0, bottom: 0, child: SizedBox.shrink());
+        final level = rules.levelOf(NoticeKind.serverCard);
+        if (work.isEmpty || _closed || level == NoticeLevel.off) {
+          return const Positioned(right: 0, bottom: 0, child: SizedBox.shrink());
+        }
         final size = MediaQuery.sizeOf(context);
         final width = (widget.tv ? 380.0 : 330.0).clamp(0.0, size.width - 24);
-        final card = _card(context, work, width);
+        final card = level == NoticeLevel.quiet ? _icon(work) : _card(context, work, width);
+        final top = switch (rules.serverCardPlace) {
+          ServerCardPlace.usual => widget.tv,
+          ServerCardPlace.top => true,
+          ServerCardPlace.bottom => false,
+        };
         return Positioned(
           right: widget.tv ? 32 : 12,
-          top: widget.tv ? 24 : null,
-          bottom: widget.tv ? null : MediaQuery.paddingOf(context).bottom + (size.width < 600 ? 150 : 104),
+          top: top ? (widget.tv ? 24 : MediaQuery.paddingOf(context).top + 12) : null,
+          bottom: top ? null : MediaQuery.paddingOf(context).bottom + (widget.tv ? 24 : (size.width < 600 ? 150 : 104)),
           // On the TV the remote's focus never lands on it.
           child: widget.tv ? ExcludeFocus(child: card) : card,
         );
       },
+    );
+  }
+
+  /// Quiet: just a small spinning icon (what it's doing shows when the pointer rests on it).
+  Widget _icon(List<ServerWork> work) {
+    final words = [for (final w in work) '${w.name}: ${w.doing}'].join('\n');
+    return Material(
+      key: const ValueKey('server-progress-icon'),
+      color: AppColors.surfaceHigh,
+      elevation: 6,
+      shape: const CircleBorder(),
+      child: Tooltip(
+        message: words,
+        child: const Padding(
+          padding: EdgeInsets.all(10),
+          child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      ),
     );
   }
 
