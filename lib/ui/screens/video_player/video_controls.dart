@@ -50,6 +50,8 @@ extension _VideoPageControls on _VideoPageState {
   }
 
   Future<void> _chooseTracks(BuildContext from) async {
+    // A server video can ask the PC to find or make subtitles (20 Nov 2026).
+    final getSubtitles = GetSubtitles.of(context, _session.id);
     await showDialog<void>(
       context: from,
       useRootNavigator: true,
@@ -99,6 +101,7 @@ extension _VideoPageControls on _VideoPageState {
                     padding: const EdgeInsets.only(left: 16, top: 4),
                     child: Text('This video has no subtitles.', style: TextStyle(color: AppColors.textDim)),
                   ),
+                if (getSubtitles != null) GetSubtitlesSection(helper: getSubtitles),
                 if (collection != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),

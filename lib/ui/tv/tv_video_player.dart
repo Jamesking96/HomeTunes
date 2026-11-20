@@ -42,6 +42,7 @@ import '../../state/video_tracks.dart' show trackLabel;
 import '../nav.dart';
 import '../screens/video_details_screen.dart' show openVideoDetails;
 import '../theme.dart';
+import '../widgets/get_subtitles.dart';
 import 'tv_browse.dart';
 import 'tv_detail.dart' show TvIconButton;
 import 'tv_focus.dart' show TvRegion, tvActivateKeys;
@@ -724,6 +725,39 @@ class _TvVideoViewState extends State<TvVideoView> {
             ),
           );
         }),
+        // 20 Nov 2026: a server video can ask the PC to find subtitles online, or make them.
+        if (GetSubtitles.of(context, _s.id) case final gs?)
+          TvOption('Get subtitles', Icons.travel_explore, subtitle: 'Find them online, or make them on the PC', opensMore: true, () {
+            _panel(() async {
+              final st = await gs.status();
+              if (!context.mounted) return;
+              if (st == null) {
+                tvNotice(context, GetSubtitles.notAnswering, aboveControls: true);
+                return;
+              }
+              if (st.job?.state == 'done') unawaited(gs.servers.readServerOf(gs.video));
+              Future<void> say(Future<String> Function() action) async {
+                final msg = await action();
+                if (context.mounted) tvNotice(context, msg, aboveControls: true);
+              }
+
+              final job = st.job;
+              await showTvOptions(
+                context,
+                title: 'Get subtitles',
+                subtitle: GetSubtitles.describe(st),
+                options: [
+                  TvOption('Find English online', Icons.search, () => say(() => gs.find())),
+                  TvOption('Find Polish, Spanish and German too', Icons.translate, () => say(() => gs.find(otherLanguages: true))),
+                  if (job != null && job.busy)
+                    TvOption('Stop making', Icons.stop, subtitle: job.label, () => say(gs.stop))
+                  else if (st.engine)
+                    TvOption('Make from the sound', Icons.record_voice_over_outlined,
+                        subtitle: 'English, made on the PC (about 15 minutes for a film)', () => say(gs.make)),
+                ],
+              );
+            });
+          }),
         // 0.2.8: how big subtitles are (the same as Settings › Videos › Subtitle size).
         () {
           final lib = context.read<VideoLibraryModel>().library;

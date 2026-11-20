@@ -33,6 +33,7 @@ import '../services/secret_store.dart';
 import '../services/server_probe.dart' show candidateUrls;
 import '../services/storage.dart';
 import '../services/subsonic_client.dart' show isPlainHttpToInternet;
+import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
 import 'remote_videos.dart';
 import 'server_reader.dart';
@@ -908,6 +909,27 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
 
   @override
   String? problemFor(VideoItem v) => _problems[v.id];
+
+  // ---- the PC's subtitle service (20 Nov 2026) ----
+
+  final Map<String, SubtitleServiceClient> _subtitleServices = {};
+
+  /// The subtitle service on the machine running this video's Jellyfin server, or null for a
+  /// video that isn't from a server. Whether it's actually there is only known by asking it.
+  SubtitleServiceClient? subtitleServiceFor(VideoItem v) {
+    final key = remoteServerOf(v.id);
+    if (key == null) return null;
+    final base = SubtitleServiceClient.besideJellyfin(_state[key]?.base ?? servers.byId(key)?.url);
+    if (base == null) return null;
+    return _subtitleServices.putIfAbsent('$base', () => SubtitleServiceClient(base));
+  }
+
+  /// Reads this video's server again, so subtitles found or made on the PC show up.
+  Future<void> readServerOf(VideoItem v) async {
+    final key = remoteServerOf(v.id);
+    final s = key == null ? null : servers.byId(key);
+    if (s != null) await sync(s);
+  }
 
   /// Each video server's own collections of films (box sets, 9 Nov 2026), with HomeTunes' ids
   /// for the films (`jf:<server>:<item>`): offered as suggested film collections. A server that
