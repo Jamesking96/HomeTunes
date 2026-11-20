@@ -130,9 +130,11 @@ class App(tk.Tk):
 
     # -- the list
     def load_list(self):
+        lang = self.lang.get()  # read on the window's own thread
+
         def work():
             try:
-                rows = api("/missing?lang=" + self.lang.get())["videos"]
+                rows = api("/missing?lang=" + lang)["videos"]
             except OSError:
                 rows = []
             self.after(0, lambda: self.set_rows(rows))

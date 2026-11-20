@@ -196,8 +196,8 @@ def video_name(item):
         s, e = item.get("ParentIndexNumber"), item.get("IndexNumber")
         tag = " S%02dE%02d" % (s, e) if s is not None and e is not None else ""
         return "%s%s - %s" % (item.get("SeriesName", ""), tag, item.get("Name", ""))
-    year = item.get("ProductionYear")
-    return "%s (%s)" % (item.get("Name", ""), year) if year else item.get("Name", "")
+    year, name = item.get("ProductionYear"), item.get("Name", "")
+    return "%s (%s)" % (name, year) if year and "(%s)" % year not in name else name
 
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -541,9 +541,14 @@ class Subtitles:
                     proc.kill()
                     raise RuntimeError("Stopped")
             proc.wait()
-            srts = [f for f in os.listdir(tmp) if f.lower().endswith(".srt")]
-            if proc.returncode != 0 or not srts:
-                raise RuntimeError("Whisper stopped with code %s" % proc.returncode)
+            # The engine sometimes crashes as it closes (0xC0000409) after writing a good file,
+            # so a finished .srt with lines in it counts whatever the exit code.
+            srts = [f for f in os.listdir(tmp) if f.lower().endswith(".srt")
+                    and os.path.getsize(os.path.join(tmp, f)) > 0]
+            if not srts:
+                raise RuntimeError("Whisper stopped with code %s and wrote nothing" % proc.returncode)
+            if proc.returncode != 0:
+                log("Whisper closed with code %s, but its subtitles were written" % proc.returncode)
             shutil.move(os.path.join(tmp, srts[0]), target)
         except Exception:
             rec["langs"]["eng"] = "failed"
