@@ -24,6 +24,7 @@ import '../../models/video_item.dart';
 import '../../state/downloads_model.dart' show DownloadItem, DownloadsModel;
 import '../../state/range_select.dart';
 import '../../state/source_filter.dart' show sourcesOfVideos;
+import '../../state/video_groups.dart' show opensAsFilm;
 import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -32,6 +33,7 @@ import '../widgets/download_ui.dart' show downloadOptions, DownloadProgressBar, 
 import '../widgets/quick_links.dart';
 import '../widgets/source_mark.dart';
 import '../widgets/video_shuffle_ui.dart';
+import 'film_screen.dart';
 import 'video_details_screen.dart' show openCollectionDetails;
 import 'special_seasons.dart';
 import 'video_pictures.dart';
@@ -111,6 +113,8 @@ class _VideoCollectionScreenState extends State<VideoCollectionScreen> with _Epi
     if (c == null) {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('This collection isn\'t in your videos any more.')));
     }
+    // A film has its own page (10 Dec 2026, media redesign Part 2).
+    if (opensAsFilm(c)) return FilmPage(film: c, onEdit: () => _edit(c));
     final accent = Theme.of(context).colorScheme.primary;
     final fav = model.isFavourite(c);
     final next = model.nextUp(c);

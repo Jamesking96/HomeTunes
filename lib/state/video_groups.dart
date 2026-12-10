@@ -3,12 +3,21 @@
 // saves it in the shared videos.json ("groups"), and tells it when a film is renamed.
 import '../models/video_group.dart';
 import '../models/video_item.dart';
+import 'film_split.dart' show isFilmCategory;
 
 /// A film rather than a show: one main video, without an episode number. TV shows (and anything
 /// with episodes) stay their own collections and are never put in a group (the user, 8 Nov).
 bool isFilm(VideoCollection c) {
   final main = c.main;
   return main.length == 1 && main.single.episode == null && main.single.season == null;
+}
+
+/// Opens as a film page rather than a show's (10 Dec 2026, media redesign Part 2): a film, or one
+/// film in parts (CD1 / CD2) in a films category. Shows and folders of clips keep the usual page.
+bool opensAsFilm(VideoCollection c) {
+  if (isFilm(c)) return true;
+  final main = c.main;
+  return main.length > 1 && isFilmCategory(c.category) && main.every((v) => v.season == null && v.episode == null);
 }
 
 class VideoGroups {
