@@ -35,7 +35,7 @@ mixin _EpisodeSelection<T extends StatefulWidget> on State<T> {
   /// A season heading's right-click menu: Select all in the season (starts select mode with the
   /// season ticked), unselect it, watched / not watched, Season title… and fold / open.
   void headingMenu(Offset at, VideoCollection c, String heading, List<VideoItem> list,
-      {required bool folded, required VoidCallback onFold}) {
+      {bool? folded, VoidCallback? onFold}) {
     final s = seasonOfGroup(heading, list);
     final special = VideoLibraryModel.isSpecialGroup(list);
     showVideoGroupMenu(

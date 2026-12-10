@@ -31,7 +31,7 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  testWidgets('seasons fold up, and the contents chips jump to one', (tester) async {
+  testWidgets('a show lists a card per season, and a card lists its episodes', (tester) async {
     final show = p.join(dir.path, 'vids', 'TV', 'Silo');
     for (var s = 1; s <= 3; s++) {
       final season = Directory(p.join(show, 'Season $s'))..createSync(recursive: true);
@@ -44,7 +44,7 @@ void main() {
       await lib.addVideoFolder(p.join(dir.path, 'vids'));
       await videos.scan();
     });
-    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.physicalSize = const Size(1100, 1600); // a show's page: the episodes under the season cards
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MultiProvider(
@@ -57,35 +57,22 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // A chip for each season and the extras.
+    // A show's page (media redesign Part 6): a card for each season and the extras; the first
+    // season's episodes are listed, and a card lists its own.
     for (final h in ['Season 1', 'Season 2', 'Season 3', 'Extras']) {
-      expect(find.byKey(ValueKey('contents-$h')), findsOneWidget, reason: h);
+      expect(find.byKey(ValueKey('season-card:$h')), findsOneWidget, reason: h);
     }
-    expect(find.textContaining('S1 E1'), findsOneWidget);
-
-    // Fold Season 1: its episodes go.
-    await tester.tap(find.byKey(const ValueKey('heading-Season 1')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('S1 E1', findRichText: true), findsNothing);
-
-    // Jump to Season 3: it's brought up under the contents bar.
-    await tester.tap(find.byKey(const ValueKey('contents-Season 3')));
-    await tester.pumpAndSettle();
-    final heading = tester.getTopLeft(find.byKey(const ValueKey('heading-Season 3')));
-    final bar = tester.getBottomLeft(find.byKey(const ValueKey('contents-Season 3')));
-    expect(heading.dy, closeTo(bar.dy + 10, 12)); // just under the bar
-    expect(find.textContaining('S3 E1', findRichText: true), findsOneWidget);
-
-    // A folded season opens when its chip is tapped.
-    await tester.tap(find.byKey(const ValueKey('contents-Season 1')));
-    await tester.pumpAndSettle();
     expect(find.textContaining('S1 E1', findRichText: true), findsOneWidget);
-
-    // Fold all / Open all.
-    await tester.tap(find.byKey(const ValueKey('fold-all')));
+    expect(find.textContaining('S3 E1', findRichText: true), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('season-card:Season 3')));
     await tester.pumpAndSettle();
-    expect(find.textContaining(RegExp(r'S\d E\d'), findRichText: true), findsNothing);
-    expect(find.text('Open all'), findsOneWidget);
+    expect(find.textContaining('S3 E1', findRichText: true), findsOneWidget);
+    expect(find.textContaining('S1 E1', findRichText: true), findsNothing);
+    await tester.drag(find.byKey(const ValueKey('show-seasons')), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('season-card:Extras')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Behind the scenes', findRichText: true), findsWidgets);
   });
 
   testWidgets('Collections tab: a tap opens the contents under the row; right-click › Select edits several', (tester) async {
@@ -115,20 +102,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // A tap: the contents show in place, with only the season holding the next episode open.
+    // A tap on a show opens its own page (media redesign Part 6), not the contents under the row.
     await tester.tap(find.widgetWithText(CollectionCard, 'Silo'));
-    await tester.pumpAndSettle();
-    Finder row(String label) =>
-        find.descendant(of: find.byType(EpisodeRow), matching: find.textContaining(label, findRichText: true));
-    expect(find.byType(CollectionContentsPanel), findsOneWidget);
-    expect(find.byKey(const ValueKey('panel-play')), findsOneWidget);
-    expect(row('S1 E1'), findsOneWidget);
-    expect(row('S2 E1'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('heading-Season 2')));
-    await tester.pumpAndSettle();
-    expect(row('S2 E1'), findsOneWidget);
-    // Tapping it again (or ✕) closes it.
-    await tester.tap(find.byKey(const ValueKey('panel-close')));
     await tester.pumpAndSettle();
     expect(find.byType(CollectionContentsPanel), findsNothing);
 

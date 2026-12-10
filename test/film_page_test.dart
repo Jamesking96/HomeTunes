@@ -122,11 +122,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a show keeps its usual page', (tester) async {
+  testWidgets('a show doesn\'t get the film page (it has its own, Part 6)', (tester) async {
     await tester.runAsync(scan);
     await show(tester, VideoCollectionScreen(name: videos.collectionNamed('Silo')!.key));
     expect(find.byKey(const ValueKey('film-page')), findsNothing);
-    expect(find.text('Mark all as watched'), findsOneWidget);
+    expect(find.byKey(const ValueKey('show-page')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

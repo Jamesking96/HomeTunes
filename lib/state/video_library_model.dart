@@ -586,6 +586,21 @@ class VideoLibraryModel extends ChangeNotifier {
     return null;
   }
 
+  /// A season's poster (10 Dec 2026, media redesign Part 6): the one most of [list]'s videos
+  /// share (from the season's folder, or downloaded from its server), else null.
+  String? seasonCoverFile(List<VideoItem> list) {
+    final counts = <String, int>{};
+    for (final v in list) {
+      final s = v.seasonCover;
+      if (s != null) counts[s] = (counts[s] ?? 0) + 1;
+    }
+    final ranked = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    for (final s in ranked) {
+      if (library.videoFolders.any((f) => isInsideAny(s, [f])) || isInsideAny(s, [storage.artDir])) return s;
+    }
+    return null;
+  }
+
   /// Edits a whole collection, like editing an album: a new name, year, genre or category is
   /// saved as an edit on every video in it; the description is the collection's own. Renaming
   /// keeps its favourite, description and track choices.

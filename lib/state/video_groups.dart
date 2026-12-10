@@ -20,6 +20,11 @@ bool opensAsFilm(VideoCollection c) {
   return main.length > 1 && isFilmCategory(c.category) && main.every((v) => v.season == null && v.episode == null);
 }
 
+/// Opens as a show's page, with its seasons listed (10 Dec 2026, media redesign Part 6): anything
+/// with seasons or episode numbers that isn't a film. Folders of clips keep the usual page.
+bool opensAsShow(VideoCollection c) =>
+    !opensAsFilm(c) && c.main.any((v) => v.season != null || v.episode != null);
+
 class VideoGroups {
   VideoGroups({required this.changed});
 

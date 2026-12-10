@@ -24,7 +24,8 @@ import '../../models/video_item.dart';
 import '../../state/downloads_model.dart' show DownloadItem, DownloadsModel;
 import '../../state/range_select.dart';
 import '../../state/source_filter.dart' show sourcesOfVideos;
-import '../../state/video_groups.dart' show opensAsFilm;
+import '../../state/video_filters.dart' show resumeAt;
+import '../../state/video_groups.dart' show opensAsFilm, opensAsShow;
 import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -48,6 +49,7 @@ export 'video_collection/edit_collection.dart' show showEditCollections, showEdi
 part 'video_collection/collection_card.dart';
 part 'video_collection/contents_panel.dart';
 part 'video_collection/episode_list.dart';
+part 'video_collection/show_page.dart';
 
 /// A collection's page.
 class VideoCollectionScreen extends StatefulWidget {
@@ -115,6 +117,8 @@ class _VideoCollectionScreenState extends State<VideoCollectionScreen> with _Epi
     }
     // A film has its own page (10 Dec 2026, media redesign Part 2).
     if (opensAsFilm(c)) return FilmPage(film: c, onEdit: () => _edit(c));
+    // A show has its own page, with its seasons listed (10 Dec 2026, media redesign Part 6).
+    if (opensAsShow(c)) return _ShowPage(key: ValueKey('show:${c.key}'), show: c, onEdit: () => _edit(c));
     final accent = Theme.of(context).colorScheme.primary;
     final fav = model.isFavourite(c);
     final next = model.nextUp(c);

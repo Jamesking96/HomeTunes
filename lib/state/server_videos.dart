@@ -736,7 +736,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         if (view.collectionType != 'movies' && view.collectionType != 'homevideos') {
           for (final x in await c.items(
             parentId: view.id,
-            types: const ['Series'],
+            // Seasons too (10 Dec 2026, media redesign Part 6): their posters for the show's page.
+            types: const ['Series', 'Season'],
             fields: const ['Overview', 'Genres', 'ProductionYear'],
           )) {
             if (x['Id'] is String) series[x['Id'] as String] = x;
@@ -894,14 +895,17 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// Puts the downloaded pictures on the videos.
   void _applyPictures(ServerEntry s, List<ServerPicture> jobs, Set<String> existing) {
     final st = _of(s.id);
-    final thumbs = <String, String>{}, covers = <String, String>{};
+    final thumbs = <String, String>{}, covers = <String, String>{}, seasons = <String, String>{};
     for (final j in jobs) {
       if (!existing.contains(p.normalize(j.file))) continue;
-      (j.cover ? covers : thumbs)[j.videoId] = j.file;
+      (j.season ? seasons : (j.cover ? covers : thumbs))[j.videoId] = j.file;
     }
     st.videos = [
       for (final v in st.videos)
-        if (thumbs[v.id] != null || covers[v.id] != null) v.withPictures(thumb: thumbs[v.id], cover: covers[v.id]) else v,
+        if (thumbs[v.id] != null || covers[v.id] != null || seasons[v.id] != null)
+          v.withPictures(thumb: thumbs[v.id], cover: covers[v.id], seasonCover: seasons[v.id])
+        else
+          v,
     ];
     if (_isVideoServer(servers.byId(s.id) ?? s)) videos.setServerVideos(s.id, st.videos);
     unawaited(_save());
@@ -1216,7 +1220,10 @@ class ServerPicture {
 
   /// The collection's poster, rather than the video's own picture.
   final bool cover;
-  const ServerPicture(this.videoId, this.itemId, this.type, this.tag, this.file, this.width, {this.cover = false});
+
+  /// The season's poster (10 Dec 2026, media redesign Part 6).
+  final bool season;
+  const ServerPicture(this.videoId, this.itemId, this.type, this.tag, this.file, this.width, {this.cover = false, this.season = false});
 }
 
 /// A subtitle file the server keeps beside a video, as kept in [VideoItem.subtitles]. Null for
@@ -1365,12 +1372,18 @@ String? _seasonTitle(Object? name) {
   final jobs = <ServerPicture>[];
   String file(String item, String kind, String? tag) =>
       p.join(pictureDir, '$item-$kind-${(tag ?? 'x').replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}.jpg');
-  void add(String item, String kind, String? tag, int width, {bool cover = false}) =>
-      jobs.add(ServerPicture(id, item, kind, tag, file(item, kind, tag), width, cover: cover));
+  void add(String item, String kind, String? tag, int width, {bool cover = false, bool season = false}) =>
+      jobs.add(ServerPicture(id, item, kind, tag, file(item, kind, tag), width, cover: cover, season: season));
   if (episode) {
     if (tags['Primary'] is String) add(itemId, 'Primary', tags['Primary'] as String, ServerVideosModel.thumbWidth);
     if (seriesId != null && j['SeriesPrimaryImageTag'] is String) {
       add(seriesId, 'Primary', j['SeriesPrimaryImageTag'] as String, ServerVideosModel.posterWidth, cover: true);
+    }
+    // The season's own poster (10 Dec 2026, media redesign Part 6), when the server has one.
+    final seasonId = j['SeasonId'] as String?;
+    final seasonTags = seasonId == null ? null : series[seasonId]?['ImageTags'];
+    if (seasonTags is Map && seasonTags['Primary'] is String) {
+      add(seasonId!, 'Primary', seasonTags['Primary'] as String, ServerVideosModel.posterWidth, season: true);
     }
   } else {
     if (tags['Thumb'] is String) {
@@ -1385,9 +1398,9 @@ String? _seasonTitle(Object? name) {
   // [existing] (0.2.12): the picture files already downloaded, listed once per sync in the
   // background, instead of asking the disk about each one here (about 12,000 checks for the
   // user's ~5,900 videos, on the thread that draws the screen).
-  String? have(bool cover) {
+  String? have(bool cover, {bool season = false}) {
     for (final x in jobs) {
-      if (x.cover == cover && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
+      if (x.cover == cover && x.season == season && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
     }
     return null;
   }
@@ -1415,6 +1428,7 @@ String? _seasonTitle(Object? name) {
     subtitles: subtitles,
     thumb: have(false),
     cover: have(true),
+    seasonCover: have(false, season: true),
     videoCodec: videoCodec,
   );
   return (video: video, pictures: jobs);

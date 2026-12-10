@@ -57,6 +57,7 @@ class FakeJellyfin {
         'SeriesName': 'Silo',
         'SeriesId': 'silo',
         'SeasonName': seasonName ?? 'Season $season',
+        'SeasonId': 'silo-s$season',
         'ParentIndexNumber': season,
         'IndexNumber': ep,
         'RunTimeTicks': 30000000000, // 50 minutes
@@ -149,10 +150,15 @@ class FakeJellyfin {
       final q = r.url.queryParameters;
       final types = q['includeItemTypes'] ?? '';
       List<Map<String, dynamic>> all;
-      if (types == 'Series') {
+      if (types.startsWith('Series')) {
         all = q['parentId'] == 'tv'
             ? [
                 {'Id': 'silo', 'Name': 'Silo', 'Overview': 'People live underground.', 'Genres': ['Sci-Fi'], 'ProductionYear': 2023},
+                // Season 1 has its own poster; season 2 has none (10 Dec 2026, media redesign Part 6).
+                if (types.contains('Season')) ...[
+                  {'Id': 'silo-s1', 'Type': 'Season', 'Name': 'Season 1', 'ImageTags': {'Primary': 's1tag'}},
+                  {'Id': 'silo-s2', 'Type': 'Season', 'Name': 'Outside'},
+                ],
               ]
             : [];
       } else {
@@ -352,6 +358,12 @@ void main() {
       expect(p.isWithin(storage.artDir, ep1.thumb!), isTrue);
       expect(videos.thumbFile(ep1), ep1.thumb);
       await until(() => videos.coverFile(videos.collectionNamed('Silo')!)?.contains('silo-Primary') ?? false);
+      // The season's own poster, where the server has one (media redesign Part 6).
+      await until(() => videos.byId('jf:${entry.id}:ep1')?.seasonCover != null);
+      expect(videos.byId('jf:${entry.id}:ep1')!.seasonCover, contains('silo-s1-Primary'));
+      expect(File(videos.byId('jf:${entry.id}:ep2')!.seasonCover!).existsSync(), isTrue);
+      expect(videos.byId('jf:${entry.id}:ep3')!.seasonCover, isNull);
+      expect(server.requests.any((r) => r.contains('/Items/silo-s1/Images/Primary')), isTrue);
     });
 
     test('nothing secret goes in the files: the token is in protected storage', () async {

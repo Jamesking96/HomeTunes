@@ -37,7 +37,7 @@ import 'video_collection_screen.dart';
 import 'video_group_screen.dart' show GroupCard, groupCardHeight;
 import 'video_group_actions.dart' show showAddToGroup;
 import 'video_group_suggest.dart';
-import '../../state/video_groups.dart' show isFilm, opensAsFilm;
+import '../../state/video_groups.dart' show isFilm, opensAsFilm, opensAsShow;
 import 'video_pictures.dart';
 
 import '../widgets/video_card.dart';
@@ -486,9 +486,9 @@ class _CollectionGridState extends State<_CollectionGrid> with AutomaticKeepAliv
                   card: (x) => CollectionCard(
                     key: ValueKey('collection-card:${x.key}'),
                     collection: x,
-                    // A tap opens a show's contents under the row (right-click › Open collection
-                    // page for the full page), and a film's own page (10 Dec 2026).
-                    onTap: () => opensAsFilm(x) ? context.read<AppNav>().openVideoCollection(x.key) : _toggleOpen(x),
+                    // A tap opens a film's or a show's own page (10 Dec 2026, media redesign Parts 2
+                    // and 6); a folder of clips still opens its contents under the row.
+                    onTap: () => opensAsFilm(x) || opensAsShow(x) ? context.read<AppNav>().openVideoCollection(x.key) : _toggleOpen(x),
                     highlighted: x.key == _open,
                     selecting: selecting,
                     selected: _selected.contains(x.key),

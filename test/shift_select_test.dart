@@ -106,7 +106,7 @@ void main() {
         await lib.addVideoFolder(p.join(dir.path, 'vids'));
         await videos.scan();
       });
-      tester.view.physicalSize = const Size(1100, 1000);
+      tester.view.physicalSize = const Size(1100, 1600); // a show's page: the episodes under the season cards
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MultiProvider(
@@ -126,12 +126,17 @@ void main() {
       await tester.tap(row('S1 E2'));
       await tester.pumpAndSettle();
       expect(find.text('1 selected'), findsOneWidget);
+      // A show's page lists one season at a time (media redesign Part 6): the ticks stay.
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')));
+      await tester.pumpAndSettle();
       await tester.tap(row('S2 E2'));
       await tester.pumpAndSettle();
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       expect(find.text('4 selected'), findsOneWidget); // S1 E2, S1 E3, S2 E1, S2 E2
 
       // A plain click still unticks just one.
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 1')));
+      await tester.pumpAndSettle();
       await tester.tap(row('S1 E3'));
       await tester.pumpAndSettle();
       expect(find.text('3 selected'), findsOneWidget);
