@@ -3,6 +3,8 @@
 - Checks new videos every few minutes, and everything each night (English only).
 - Makes subtitles with Whisper when asked (from the PC tool or HomeTunes), one at a time.
 - Answers on http://<this PC>:8097 for HomeTunes and the PC tool (home network only).
+- Hands HomeTunes the timeline previews the download sorter keeps next to each video
+  (GET /previews, GET /previews/sheet; 10 Dec 2026, see hts_previews.py).
 """
 import datetime as _dt
 import ipaddress
@@ -17,8 +19,10 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import hts_core as core
+import hts_previews as previews
 
 subs = core.Subtitles()
+preview_paths = previews.Paths(subs.jf)   # timeline previews (10 Dec 2026)
 work_lock = threading.Lock()  # sweeps and finds share Open Subtitles' daily allowance
 
 jobs = {}           # id -> {id, name, state: queued|making|done|failed|stopped, percent, message, srt}
@@ -192,6 +196,33 @@ class Handler(BaseHTTPRequestHandler):
             rec = subs.state.data["items"].get(vid, {})
             self._send(200, {"id": vid, "langs": rec.get("langs", {}), "got": rec.get("got", {}),
                              "job": jobs.get(vid), "engine": bool(core.os.path.exists(subs.cfg["whisper"]["exe"]))})
+        elif u.path == "/previews":
+            vid = (q.get("id") or [""])[0]
+            if not previews.valid_id(vid):
+                return self._send(400, {"error": "id needed"})
+            path = preview_paths.of(vid)
+            got = previews.info(path) if path else None
+            self._send(200 if got else 404, got or {"error": "no previews"})
+        elif u.path == "/previews/sheet":
+            vid = (q.get("id") or [""])[0]
+            try:
+                n = int((q.get("n") or ["-1"])[0])
+            except ValueError:
+                n = -1
+            if not previews.valid_id(vid) or n < 0:
+                return self._send(400, {"error": "id and n needed"})
+            path = preview_paths.of(vid)
+            sheet = previews.sheet_path(path, n) if path else None
+            if not sheet:
+                return self._send(404, {"error": "no such sheet"})
+            with open(sheet, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "max-age=86400")
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self._send(404, {"error": "not found"})
 
