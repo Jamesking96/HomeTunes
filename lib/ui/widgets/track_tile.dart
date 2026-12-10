@@ -103,7 +103,7 @@ class TrackTile extends StatelessWidget {
         if (!track.isLocal) SourceInline(sourceOfTrack(track)),
         Expanded(
           child: Text(
-            showNumber ? track.artist : '${track.artist} · ${track.album}',
+            showNumber ? track.artist : track.artistAndAlbum,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

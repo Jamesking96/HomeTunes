@@ -136,6 +136,38 @@ class _EditBookState extends State<_EditBook> {
 
   /// A field's text, trimmed ('' for a field that isn't shown).
   String _text(_F f) => _ctrl[f]?.text.trim() ?? '';
+
+  /// One book: what its (first) file says for [f], from the file's own details (10 Dec 2026).
+  String? _fileValue(_F f, LibraryModel lib) {
+    if (_many) return null;
+    final o = lib.originalById(_book.parts.first.id);
+    if (o == null) return null;
+    final idx = o.seriesIndex;
+    return switch (f) {
+      _F.title => o.album,
+      _F.author => o.albumArtist.isNotEmpty ? o.albumArtist : o.artist,
+      _F.narrator => o.narrator ?? '',
+      _F.series => o.series ?? '',
+      _F.seriesIndex => idx == null ? '' : (idx == idx.roundToDouble() ? '${idx.round()}' : '$idx'),
+      _F.year => o.year?.toString() ?? '',
+      _F.genre => o.genre ?? '',
+    };
+  }
+
+  /// One book: ↶ puts back the file's value for that box, when the box shows something else.
+  Widget? _revert(_F f, LibraryModel lib) {
+    final v = _fileValue(f, lib);
+    if (v == null || v == _text(f) || !_ctrl.containsKey(f)) return null;
+    return IconButton(
+      key: ValueKey('revert-${f.name}'),
+      tooltip: v.isEmpty ? 'Back to the file\'s (none)' : 'Back to the file\'s: $v',
+      icon: const Icon(Icons.undo, size: 20),
+      onPressed: _saving ? null : () => setState(() => _ctrl[f]!.text = v),
+    );
+  }
+
+  static Widget? _suffix(Widget? a, Widget? b) =>
+      a == null || b == null ? a ?? b : Row(mainAxisSize: MainAxisSize.min, children: [a, b]);
   /// Whether a field should be saved: a --:-- box once something is typed in it,
   /// any other box once it differs from what it held when the dialog opened.
   bool _changed(_F f) {
@@ -237,6 +269,8 @@ class _EditBookState extends State<_EditBook> {
       cleared: {
         if (seriesText != null && seriesText.isEmpty) 'seriesIndex',
         if (changed(_F.year) == '') 'year',
+        // 10 Dec 2026: an emptied genre stays empty (it used to go back to the file's).
+        if (changed(_F.genre) == '') 'genre',
       },
     );
     // Order: reset the cover first, so a newly chosen cover (in the patch) wins.
@@ -291,7 +325,7 @@ class _EditBookState extends State<_EditBook> {
             keyboardType: number ? TextInputType.numberWithOptions(decimal: decimal) : TextInputType.text,
             inputFormatters: number ? [FilteringTextInputFormatter.allow(RegExp(decimal ? r'[0-9.,]' : r'[0-9]'))] : null,
             textCapitalization: number ? TextCapitalization.none : TextCapitalization.words,
-            onChanged: _mixed.contains(f) ? (_) => setState(() {}) : null,
+            onChanged: _mixed.contains(f) || !_many ? (_) => setState(() {}) : null,
             // Where the books differ: --:--, kept unless something is typed.
             decoration: mixedValueDecoration(
               label: _label(f),
@@ -304,13 +338,16 @@ class _EditBookState extends State<_EditBook> {
                 _F.series => 'Leave empty if it isn\'t part of a series',
                 _ => null,
               },
-              suffix: online && !_many && onlineSettings.onlineDetails
-                  ? IconButton(
-                      tooltip: 'Find ${_label(f).toLowerCase()} online',
-                      icon: const Icon(Icons.travel_explore, size: 20),
-                      onPressed: _saving ? null : () => _lookUp(f),
-                    )
-                  : null,
+              suffix: _suffix(
+                _revert(f, lib),
+                online && !_many && onlineSettings.onlineDetails
+                    ? IconButton(
+                        tooltip: 'Find ${_label(f).toLowerCase()} online',
+                        icon: const Icon(Icons.travel_explore, size: 20),
+                        onPressed: _saving ? null : () => _lookUp(f),
+                      )
+                    : null,
+              ),
             ),
           )),
         );

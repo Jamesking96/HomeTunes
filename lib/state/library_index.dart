@@ -40,7 +40,7 @@ List<Album> groupAlbums(Iterable<Track> tracks) {
     for (final e in map.entries)
       Album(
         key: e.key,
-        title: e.value.first.album,
+        title: e.value.first.album.isEmpty ? noAlbumTitle : e.value.first.album,
         artist: e.value.first.albumArtist,
         // The album's year is the earliest year found on any of its songs (null if none).
         year: e.value.map((t) => t.year).whereType<int>().fold<int?>(null, (a, b) => a == null || b < a ? b : a),

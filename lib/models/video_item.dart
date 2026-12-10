@@ -349,7 +349,7 @@ class VideoEdit {
   final String? description;
 
   /// Details the user emptied on purpose ('year', 'genre', 'description', 'category', 'season',
-  /// 'episode', 'subSeason').
+  /// 'episode', 'subSeason', and since 10 Dec 2026 'collection').
   final Set<String> cleared;
 
   const VideoEdit({
@@ -377,8 +377,15 @@ class VideoEdit {
       description == null &&
       cleared.isEmpty;
 
-  /// The video as the user wants to see it.
-  VideoItem applyTo(VideoItem v) => v._with(
+  /// The video as the user wants to see it. An emptied collection (10 Dec 2026): a film (no
+  /// season or episode) stands on its own under its title; an episode goes under [noCollectionName].
+  VideoItem applyTo(VideoItem v) {
+    final out = _applyDetails(v);
+    if (!cleared.contains('collection')) return out;
+    return out._with(collection: out.season == null && out.episode == null ? out.title : noCollectionName);
+  }
+
+  VideoItem _applyDetails(VideoItem v) => v._with(
         title: title,
         collection: collection,
         category: category,
@@ -408,6 +415,7 @@ class VideoEdit {
     Set<String> clear = const {},
   }) {
     final set = {
+      if (collection != null) 'collection',
       if (category != null) 'category',
       if (season != null) 'season',
       if (episode != null) 'episode',
@@ -418,7 +426,7 @@ class VideoEdit {
     };
     return VideoEdit(
       title: title ?? this.title,
-      collection: collection ?? this.collection,
+      collection: clear.contains('collection') ? null : (collection ?? this.collection),
       category: clear.contains('category') ? null : (category ?? this.category),
       season: clear.contains('season') ? null : (season ?? this.season),
       episode: clear.contains('episode') ? null : (episode ?? this.episode),
@@ -460,6 +468,8 @@ class VideoEdit {
       episode: !seasonKnown || episode == original.episode ? null : episode,
       subSeason: !seasonKnown || season == null || subSeason == original.subSeason ? null : subSeason,
       cleared: {
+        // 10 Dec 2026: an emptied collection stays empty (it used to go back to the file's).
+        if (collection.trim().isEmpty && original.collection.isNotEmpty) 'collection',
         if (year == null && original.year != null) 'year',
         if (g.isEmpty && original.genre != null) 'genre',
         if (d.isEmpty && original.description != null) 'description',
@@ -526,6 +536,9 @@ class VideoPlace {
         updatedMs: (j['updatedMs'] as int?) ?? 0,
       );
 }
+
+/// Where an episode whose collection was emptied on purpose is listed (10 Dec 2026).
+const noCollectionName = 'No collection';
 
 /// A collection of videos, like an album: a series, a film, a folder of home videos.
 class VideoCollection {
