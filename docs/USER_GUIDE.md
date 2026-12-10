@@ -429,10 +429,25 @@ again). Quick links only show on a computer, where there's a sidebar.
   videos are of more than one type, a row of tabs underneath (**All**, **Anime**, **TV Shows**,
   **Films** and any other type) shows just that type in all three; HomeTunes remembers the one you
   chose until it's closed. (The TV has the same choice as buttons.) With **All** chosen, the
-  Collections tab lists every collection in one run, without type headings. Tap a
-  collection to see its seasons underneath, or right-click it (press and hold on a phone) for
-  **Open collection page**, **Edit collection…**, **Change poster…** and more. A video carries on
-  where you stopped, and the next episode starts after a short countdown.
+  Collections tab lists every collection in one run, without type headings. Tap a film or a
+  show to open its page; tap a folder of home videos to see them underneath. Right-click any of
+  them (press and hold on a phone) for **Edit collection…**, **Change poster…** and more. A video
+  carries on where you stopped, and the next episode starts after a short countdown.
+  - **A film's page** shows its picture and poster, year, length, genres, description and
+    subtitles, with **Play** (or **Continue from 1:12:05** and **Start over**), watched, favourite,
+    **Details**, **Edit details** and **Change poster**, then the film collections it's in, its
+    parts and its extras. Two films with the same name (say *Dune* from 1984 and 2021) are listed
+    separately, told apart by year, then by folder.
+  - **A show's page** shows its poster, years, how many seasons and episodes, genres and how much
+    you've watched, with **Continue S2 E3 from 12:40** (or **Play**), **Shuffle** and the rest.
+    Under it, each season is a card with its own poster, a watched bar and ▶ on the season you're
+    up to; pick one to list its episodes underneath. Season posters come from your Jellyfin server,
+    or from a picture beside the show named `season01-poster.jpg` (`season-specials-poster.jpg`
+    for specials), or `poster.jpg` / `folder.jpg` inside the season's folder. On a TV the seasons
+    are tabs, and the picture shows the season's poster.
+  - **Timeline previews:** dragging along a video's progress bar shows a small picture from that
+    point when the video has previews made for it. They're made on the PC that runs your servers
+    and work on every device; until a video has them, just the time is shown (no more black box).
   - **Watching:** the player has skip buttons, **previous / next video**, speed, and a subtitles
     button for choosing audio and subtitle tracks (remembered for each collection). **Subtitle
     size** (Settings › Videos, and on a TV in the player's **Audio & subtitles**) makes subtitles
@@ -457,10 +472,13 @@ again). Quick links only show on a computer, where there's a sidebar.
     keys and the phone notification control it. Starting a video pauses your music, and starting
     music pauses the video.
   - **Tidying up:** **Edit details** works on one video or several (right-click › **Select**).
-    Right-click a season's heading to select all of it, mark it watched, or give it a title
-    (**Season 1 – Offline News**). Pictures can be changed with **Change picture…**: an image
+    Emptying a box (a video's collection, a song's album) keeps it empty; the ↶ beside a box puts
+    back just that detail from the file. A film with no collection stands on its own, and episodes
+    with none are listed under **No collection**; songs with no album under **No album**.
+    Right-click a season's card (or heading) to select all of it, mark it watched, or give it a
+    title (**Season 1 – Offline News**). Pictures can be changed with **Change picture…**: an image
     file, a frame from the video, or a search online.
-  - **Special seasons:** right-click a season's heading and choose **Mark as special…** to give
+  - **Special seasons:** right-click a season's card (or heading) and choose **Mark as special…** to give
     it a title such as **OVA** or **Movies**. Pick one from the list or type your own (it's kept
     for next time). A special season shows a **Special** badge and is listed after the normal
     seasons. Playing on and **Up next** go past it, but you can still play it yourself. To undo,
