@@ -103,6 +103,16 @@ List<GroupSuggestion> suggestGroups({
     offer(_withoutCollectionWord(setNames[e.key]!), SuggestionSource.nfo, e.value);
   }
 
+  // The same name (10 Dec 2026): films that used to be joined into one listing by their name
+  // ("Dune" from 1984 and 2021) are offered together, under that name.
+  final sameName = <String, List<VideoCollection>>{};
+  for (final c in free) {
+    if (!used.contains(c.key)) (sameName[VideoCollection.keyFor(c.name)] ??= []).add(c);
+  }
+  for (final films in sameName.values) {
+    if (films.length >= 2) offer(films.first.name, SuggestionSource.names, films);
+  }
+
   // Similar names: what comes before a colon or dash with any number after it taken off
   // ("Pokémon 2000", "Pokémon: Mewtwo Returns" → Pokémon), else the first two words that
   // aren't "the" or "a" ("Monty Python's…" → Monty Python). Bigger families first.

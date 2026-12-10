@@ -52,7 +52,7 @@ class _Videos extends VideoLibraryModel {
   @override
   VideoItem? byId(String id) => videos.where((v) => v.id == id).firstOrNull;
   @override
-  VideoCollection? collectionNamed(String name) => collections.where((c) => c.name == name).firstOrNull;
+  VideoCollection? collectionNamed(String name) => collections.where((c) => c.name == name || c.key == name).firstOrNull;
   @override
   String? playableFile(VideoItem v) => v.path;
 }

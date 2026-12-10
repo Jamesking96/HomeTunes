@@ -100,7 +100,8 @@ class _VideoCollectionScreenState extends State<VideoCollectionScreen> with _Epi
 
   Future<void> _edit(VideoCollection c) async {
     final renamed = await showEditCollection(context, c);
-    if (renamed != null && mounted) setState(() => _name = renamed);
+    // Saved without a new name: stays on it by its key (a film that shares its name, 10 Dec 2026).
+    if (renamed != null && mounted && renamed.toLowerCase() != c.name.toLowerCase()) setState(() => _name = renamed);
   }
 
   @override
@@ -228,7 +229,7 @@ class _VideoCollectionScreenState extends State<VideoCollectionScreen> with _Epi
         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           // A quick link in the sidebar (0.1.64).
-          QuickLinkButton(link: QuickLink(QuickLinkKind.collection, c.name, c.name)),
+          QuickLinkButton(link: QuickLink(QuickLinkKind.collection, c.linkId, c.name)),
           Builder(
             builder: (context) => IconButton(
               tooltip: 'More',

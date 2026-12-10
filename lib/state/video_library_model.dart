@@ -31,6 +31,7 @@ import 'custom_art_store.dart';
 import 'remote_videos.dart';
 import 'video_filters.dart';
 import 'video_group_suggestions.dart';
+import 'film_split.dart';
 import 'video_groups.dart';
 import 'video_shuffle.dart';
 import 'video_types.dart' show collectionType;
@@ -197,11 +198,39 @@ class VideoLibraryModel extends ChangeNotifier {
   List<VideoCollection> collections = const [];
   Map<String, VideoCollection> _collectionByKey = {};
 
-  /// The collection called [name] (any case).
-  VideoCollection? collectionNamed(String name) => _collectionByKey[VideoCollection.keyFor(name)];
+  /// The collection with the key [nameOrKey] (a split film's own key, 10 Dec 2026), or called
+  /// [nameOrKey] (any case). A split film's key whose film now has the name to itself finds it
+  /// under its name (an old quick link or kept-offline entry).
+  VideoCollection? collectionNamed(String nameOrKey) {
+    final found = _collectionByKey[nameOrKey] ?? _collectionByKey[VideoCollection.keyFor(nameOrKey)];
+    if (found != null) return found;
+    final stamp = _filmStamp.firstMatch(nameOrKey);
+    if (stamp == null) return null;
+    final alone = _collectionByKey[nameOrKey.substring(0, stamp.start)];
+    return alone != null && isFilm(alone) ? alone : null;
+  }
+
+  static final _filmStamp = RegExp(r'#[0-9a-f]{8}(?:-\d+)?$');
 
   /// The collection a video is in.
-  VideoCollection? collectionOf(VideoItem v) => collectionNamed(v.collection);
+  VideoCollection? collectionOf(VideoItem v) => collectionNamed(keyOf(v));
+
+  /// Each video's collection key (10 Dec 2026): its collection name's key, or for a film that
+  /// shares its name with another film, its own (`film_split.dart`).
+  Map<String, String> _keyOfVideo = {};
+
+  /// The key of the collection [v] is in. Use it (not [VideoItem.collection]) to find or open
+  /// its collection, or anything kept for it.
+  String keyOf(VideoItem v) => _keyOfVideo[v.id] ?? VideoCollection.keyFor(v.collection);
+
+  /// [nameOrKey] as a collection key: itself when a collection has it as its key, else the
+  /// name's key.
+  String _keyFrom(String nameOrKey) =>
+      _collectionByKey.containsKey(nameOrKey) ? nameOrKey : VideoCollection.keyFor(nameOrKey);
+
+  /// Told when a collection's key moves (films split apart, or a split film has its name to itself
+  /// again): main.dart moves quick links and things kept offline.
+  void Function(String from, List<String> to)? onCollectionKeysMoved;
 
   // ---- film collections (8 Nov 2026; plan: docs/ai-context/07_FILM_COLLECTIONS_PLAN.md) ----
 
@@ -475,12 +504,12 @@ class VideoLibraryModel extends ChangeNotifier {
 
   /// The audio and subtitle choice to start [collection]'s videos with (null: the file's own).
   ({TrackPick? audio, TrackPick? subtitles}) trackChoiceFor(String collection) =>
-      _trackChoices[VideoCollection.keyFor(collection)] ?? (audio: null, subtitles: null);
+      _trackChoices[_keyFrom(collection)] ?? (audio: null, subtitles: null);
 
   /// Remembers an audio or subtitle choice for the rest of [collection] (e.g. English audio for
   /// every episode of a dual-audio series).
   void rememberTrackChoice(String collection, {TrackPick? audio, TrackPick? subtitles}) {
-    final key = VideoCollection.keyFor(collection);
+    final key = _keyFrom(collection);
     final old = _trackChoices[key];
     _trackChoices[key] = (audio: audio ?? old?.audio, subtitles: subtitles ?? old?.subtitles);
     _saveSoon();
@@ -601,7 +630,10 @@ class VideoLibraryModel extends ChangeNotifier {
       }
     }
     final oldKey = c.key;
-    final newKey = newName == null || newName.isEmpty ? oldKey : VideoCollection.keyFor(newName);
+    // The same name (any case) keeps its key: a film that shares its name has its own (10 Dec 2026).
+    final newKey = newName == null || newName.isEmpty || VideoCollection.keyFor(newName) == VideoCollection.keyFor(c.name)
+        ? oldKey
+        : VideoCollection.keyFor(newName);
     if (description != null) {
       description.trim().isEmpty ? _descriptions.remove(oldKey) : _descriptions[oldKey] = description.trim();
     }
@@ -955,10 +987,10 @@ class VideoLibraryModel extends ChangeNotifier {
   }
 
   /// The speed videos in [collection] play at: the last one chosen there, else the usual one.
-  double speedFor(String collection) => _speeds[VideoCollection.keyFor(collection)] ?? library.settings.video.defaultVideoSpeed;
+  double speedFor(String collection) => _speeds[_keyFrom(collection)] ?? library.settings.video.defaultVideoSpeed;
 
   void rememberSpeed(String collection, double speed) {
-    final key = VideoCollection.keyFor(collection);
+    final key = _keyFrom(collection);
     if (_speeds[key] == speed) return;
     _speeds[key] = speed;
     _saveSoon();
@@ -1362,7 +1394,7 @@ class VideoLibraryModel extends ChangeNotifier {
   List<VideoItem> _fillGenres(List<VideoItem> list) {
     final byKey = <String, List<VideoItem>>{};
     for (final v in list) {
-      (byKey[VideoCollection.keyFor(v.collection)] ??= []).add(v);
+      (byKey[keyOf(v)] ??= []).add(v);
     }
     final lines = <String, String?>{
       for (final e in byKey.entries)
@@ -1371,7 +1403,7 @@ class VideoLibraryModel extends ChangeNotifier {
     return [
       for (final v in list)
         if (v.genres.isEmpty && !(_edits[v.id]?.cleared.contains('genre') ?? false))
-          switch (lines[VideoCollection.keyFor(v.collection)]) {
+          switch (lines[keyOf(v)]) {
             final String line => v.withGenre(line),
             _ => v,
           }
@@ -1380,21 +1412,120 @@ class VideoLibraryModel extends ChangeNotifier {
     ];
   }
 
+  // ---- films that share a name (10 Dec 2026; claude/12_MEDIA_PAGES_REDESIGN_PLAN.md, Part 1) ----
+
+  /// Works out each video's collection key ([keyOf]): its name's, unless two or more different
+  /// films have that name, when each film gets its own (`splitFilms`). Then moves what was kept
+  /// under the name's key to the films' keys (or back, when a film has its name to itself again).
+  void _assignKeys(List<VideoItem> list) {
+    final byName = <String, List<VideoItem>>{};
+    for (final v in list) {
+      (byName[VideoCollection.keyFor(v.collection)] ??= []).add(v);
+    }
+    final keys = <String, String>{};
+    final splits = <String, List<String>>{};
+    final alone = <String, VideoItem>{}; // name key → its one film
+    for (final e in byName.entries) {
+      final split = splitFilms(e.key, e.value);
+      if (split == null) {
+        for (final v in e.value) {
+          keys[v.id] = e.key;
+        }
+        final main = [for (final v in e.value) if (!v.extra) v];
+        if (main.length == 1 && main.single.season == null && main.single.episode == null) alone[e.key] = main.single;
+        continue;
+      }
+      splits[e.key] = split.keys.toList();
+      for (final f in split.entries) {
+        for (final v in f.value) {
+          keys[v.id] = f.key;
+        }
+      }
+    }
+    _keyOfVideo = keys;
+    _moveSplitKeys(splits, alone);
+  }
+
+  /// Everything kept by collection key in this model (videos.json), to move it with the films.
+  List<_KeyStore> get _keyStores => [
+        _KeyStore.set(_favourites),
+        _KeyStore.map(_descriptions),
+        _KeyStore.map(_trackChoices),
+        _KeyStore.map(_posters),
+        _KeyStore.map(_collectionShapes),
+        _KeyStore.map(_speeds),
+        _KeyStore.map(_seasonTitles),
+        _KeyStore.map(_specialSeasons),
+        _KeyStore.map(_shuffleChoices),
+        _KeyStore.map(_foundGenres),
+      ];
+
+  bool _keptUnder(String key, List<_KeyStore> stores) => groups.contains(key) || stores.any((s) => s.has(key));
+
+  void _moveSplitKeys(Map<String, List<String>> splits, Map<String, VideoItem> alone) {
+    final stores = _keyStores;
+    var moved = false;
+    // A name now shared by different films: what was kept under the name is each film's (a
+    // favourite, a picture, a place in a film collection), once, before either has its own.
+    for (final e in splits.entries) {
+      final base = e.key, films = e.value;
+      if (films.any((k) => _keptUnder(k, stores))) continue;
+      if (_keptUnder(base, stores)) {
+        for (final s in stores) {
+          if (!s.has(base)) continue;
+          for (final k in films) {
+            s.copy(base, k);
+          }
+          s.remove(base);
+        }
+        if (groups.splitKey(base, films)) onGroupsChanged?.call();
+        moved = true;
+      }
+      onCollectionKeysMoved?.call(base, films);
+    }
+    // A film that had to share its name and now has it to itself (the other one went): what was
+    // kept under its own key goes back under the name.
+    if (alone.isNotEmpty) {
+      final own = <String>{
+        for (final s in stores) ...s.keys().where(_filmStamp.hasMatch),
+        for (final g in groups.all) ...g.keys.where(_filmStamp.hasMatch),
+      };
+      for (final k in own) {
+        final base = k.substring(0, _filmStamp.firstMatch(k)!.start);
+        final film = alone[base];
+        if (film == null || !k.startsWith(filmKey(base, filmFolderOf(film)))) continue;
+        if (_keptUnder(base, stores)) continue;
+        for (final s in stores) {
+          if (!s.has(k)) continue;
+          s.copy(k, base);
+          s.remove(k);
+        }
+        groups.renameKey(k, base);
+        onCollectionKeysMoved?.call(k, [base]);
+        moved = true;
+      }
+    }
+    if (moved) _saveSoon();
+  }
+
   void _rebuild({bool lookUp = true}) {
     _lengthsWaiting = false; // anything waiting is in this one
     final everything = [..._scanned, ..._remote];
     _rawById = {for (final v in everything) v.id: v};
-    final all = _fillGenres([for (final v in everything) if (!_formatHidden(v)) _edits[v.id]?.applyTo(v) ?? v])
+    final edited = [for (final v in everything) if (!_formatHidden(v)) _edits[v.id]?.applyTo(v) ?? v];
+    _assignKeys(edited);
+    final all = _fillGenres(edited)
       ..sort((a, b) {
         final t = a.title.toLowerCase().compareTo(b.title.toLowerCase());
         return t != 0 ? t : a.path.compareTo(b.path);
       });
     videos = all;
     _byId = {for (final v in all) v.id: v};
-    // Collections, like albums: the videos grouped by collection name (any case).
+    // Collections, like albums: the videos grouped by collection name (any case), a film that
+    // shares its name with another film on its own (10 Dec 2026).
     final groups = <String, List<VideoItem>>{};
     for (final v in all) {
-      (groups[VideoCollection.keyFor(v.collection)] ??= []).add(v);
+      (groups[keyOf(v)] ??= []).add(v);
     }
     // Seasons marked special (0.1.66): their videos carry the title, which decides their
     // heading and place (after the normal seasons) and keeps Up next off them.
@@ -1415,8 +1546,10 @@ class VideoLibraryModel extends ChangeNotifier {
     for (final e in groups.entries) {
       final list = sortForCollection(e.value);
       final years = [for (final v in list) if (v.year != null) v.year!];
+      final name = mostCommon(list.map((v) => v.collection))!;
       built.add(VideoCollection(
-        name: mostCommon(list.map((v) => v.collection))!,
+        name: name,
+        key: e.key == VideoCollection.keyFor(name) ? null : e.key,
         videos: list,
         category: mostCommon(list.map((v) => v.category)),
         year: years.isEmpty ? null : years.reduce((a, b) => a < b ? a : b),
@@ -1715,4 +1848,24 @@ T? mostCommon<T>(Iterable<T?> values) {
   }
   if (counts.isEmpty) return null;
   return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+}
+
+/// One place in [VideoLibraryModel] that keeps things by collection key, to move them when
+/// films that share a name split apart or join (10 Dec 2026).
+class _KeyStore {
+  _KeyStore.map(Map<String, Object?> m)
+      : has = m.containsKey,
+        keys = (() => m.keys.toList()),
+        copy = ((from, to) => m[to] = m[from]),
+        remove = m.remove;
+  _KeyStore.set(Set<String> s)
+      : has = s.contains,
+        keys = (() => s.toList()),
+        copy = ((from, to) => s.add(to)),
+        remove = s.remove;
+
+  final bool Function(Object? key) has;
+  final List<String> Function() keys;
+  final void Function(String from, String to) copy;
+  final Object? Function(Object? key) remove;
 }

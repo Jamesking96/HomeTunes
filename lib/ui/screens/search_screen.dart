@@ -147,7 +147,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               width: _cardWidth,
                               child: CollectionCard(
                                 collection: c,
-                                onTap: () => context.read<AppNav>().openVideoCollection(c.name),
+                                onTap: () => context.read<AppNav>().openVideoCollection(c.key),
                               ),
                             ),
                         ],

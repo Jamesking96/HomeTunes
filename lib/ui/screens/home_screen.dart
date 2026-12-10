@@ -160,7 +160,7 @@ class HomeScreen extends StatelessWidget {
         for (final c in list)
           SizedBox(
             width: _videoCardWidth,
-            child: CollectionCard(collection: c, onTap: () => nav.openVideoCollection(c.name)),
+            child: CollectionCard(collection: c, onTap: () => nav.openVideoCollection(c.key)),
           ),
       ],
     );

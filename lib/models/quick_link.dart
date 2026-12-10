@@ -20,7 +20,10 @@ class QuickLink {
   final String id;
   final String label;
 
-  bool sameAs(QuickLinkKind k, String i) => kind == k && id == i;
+  /// A collection's name or key matches in any case ("Dune" and "dune": a film that had its own
+  /// key while it shared its name has the name again, 10 Dec 2026).
+  bool sameAs(QuickLinkKind k, String i) =>
+      kind == k && (id == i || (k == QuickLinkKind.collection && id.trim().toLowerCase() == i.trim().toLowerCase()));
 
   Map<String, dynamic> toJson() => {'kind': kind.name, 'id': id, 'label': label};
 

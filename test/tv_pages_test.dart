@@ -70,7 +70,7 @@ class _Videos extends VideoLibraryModel {
   }
 
   @override
-  VideoCollection? collectionNamed(String name) => collections.where((c) => c.name == name).firstOrNull;
+  VideoCollection? collectionNamed(String name) => collections.where((c) => c.name == name || c.key == name).firstOrNull;
 }
 
 Track _t(String title, String album, int no, {String? path}) => Track(

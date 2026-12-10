@@ -70,7 +70,7 @@ class CollectionCard extends StatelessWidget {
             if (onSelect != null && (selecting || shiftHeld)) {
               onSelect!();
             } else {
-              (onTap ?? () => context.read<AppNav>().openVideoCollection(c.name))();
+              (onTap ?? () => context.read<AppNav>().openVideoCollection(c.key))();
             }
           },
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -166,7 +166,7 @@ Future<void> showCollectionMenu(BuildContext context, VideoCollection c,
   final allWatched = model.watchedCount(c) == c.main.length && c.main.isNotEmpty;
   final next = model.nextUp(c);
   final lib = model.library;
-  final link = QuickLink(QuickLinkKind.collection, c.name, c.name);
+  final link = QuickLink(QuickLinkKind.collection, c.linkId, c.name);
   final linked = lib.isQuickLink(link.kind, link.id);
   // From a server: Download… / Remove downloads / Keep offline… for the whole collection (0.2.3).
   final downloads = downloadOptions(context, [for (final v in c.videos) DownloadItem.video(v)],
@@ -244,7 +244,7 @@ Future<void> showCollectionMenu(BuildContext context, VideoCollection c,
     case 'select':
       onSelect?.call();
     case 'open':
-      nav.openVideoCollection(c.name);
+      nav.openVideoCollection(c.key);
     case 'play':
       if (next != null) nav.openVideo(next);
     case 'shuffle':

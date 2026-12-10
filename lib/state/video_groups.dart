@@ -215,6 +215,24 @@ class VideoGroups {
     }
   }
 
+  /// Two or more different films had one name (and one key, [from]) and now each has its own
+  /// ([to]; 10 Dec 2026, `film_split.dart`): a group that held the name holds each of them, in its
+  /// place. Returns whether any group changed (each changed one counts as changed here, so
+  /// sharing sends it).
+  bool splitKey(String from, List<String> to) {
+    var any = false;
+    for (final g in _groups) {
+      final i = g.keys.indexOf(from);
+      if (i < 0) continue;
+      g.keys
+        ..removeAt(i)
+        ..insertAll(i, [for (final k in to) if (!g.keys.contains(k)) k]);
+      _touch(g);
+      any = true;
+    }
+    return any;
+  }
+
   // ---- what's shown ----
 
   /// [g]'s films that are here now, in its order.

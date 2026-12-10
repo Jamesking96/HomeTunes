@@ -551,7 +551,12 @@ class VideoCollection {
     this.genre,
     this.description,
     this.cover,
-  });
+    String? key,
+  }) : _key = key;
+
+  /// The key it's kept under when it isn't just its name's (a film split off from another film
+  /// with the same name, `film_split.dart`, 10 Dec 2026).
+  final String? _key;
 
   /// Every genre its videos have, the commonest first (ties in the order they first come), or
   /// the collection's own [genre] split up when none of them has one.
@@ -574,8 +579,13 @@ class VideoCollection {
     return [for (final k in keys) spelling[k]!];
   }
 
-  /// Lower-case name: favourites, descriptions and track choices are kept under it.
-  String get key => keyFor(name);
+  /// What favourites, descriptions, pictures, track choices and film collections are kept
+  /// under: the lower-case name, or for a film that shares its name with another film, the name
+  /// and its folder's stamp ("dune#1a2b3c4d"; `state/film_split.dart`, 10 Dec 2026).
+  String get key => _key ?? keyFor(name);
+
+  /// What a quick link to it holds: its name, as before, or a split film's own key.
+  String get linkId => _key ?? name;
   static String keyFor(String name) => name.trim().toLowerCase();
 
   /// Episodes and films, not extras.

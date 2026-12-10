@@ -36,7 +36,7 @@ Future<void> openVideoDetails(BuildContext context, VideoItem v) => Navigator.of
 Future<void> openCollectionDetails(BuildContext context, VideoCollection c) => Navigator.of(
   context,
   rootNavigator: true,
-).push(MaterialPageRoute(builder: (_) => CollectionDetailsScreen(name: c.name)));
+).push(MaterialPageRoute(builder: (_) => CollectionDetailsScreen(name: c.key)));
 
 /// How the page asks what's inside a file (the video engine; tests use a stand-in).
 @visibleForTesting

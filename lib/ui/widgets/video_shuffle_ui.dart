@@ -36,7 +36,7 @@ bool hasShuffleSeasons(VideoCollection c) => c.groups.length > 1;
 /// collection; Shuffle now starts one with them.
 Future<void> showShuffleSeasons(BuildContext context, VideoCollection c) => showDialog<void>(
       context: context,
-      builder: (_) => _ShuffleSeasonsDialog(name: c.name, onShuffle: (c) => playShuffled(context, c)),
+      builder: (_) => _ShuffleSeasonsDialog(name: c.key, onShuffle: (c) => playShuffled(context, c)),
     );
 
 class _ShuffleSeasonsDialog extends StatelessWidget {

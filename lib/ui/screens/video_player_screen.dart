@@ -515,7 +515,7 @@ class _VideoPageState extends State<_VideoPage> {
               SelectableTitle(v.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
               const SizedBox(height: 2),
               InkWell(
-                onTap: () => context.read<AppNav>().openVideoCollection(v.collection),
+                onTap: () => context.read<AppNav>().openVideoCollection(context.read<VideoLibraryModel>().keyOf(v)),
                 child: Text(v.collection,
                     style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
               ),

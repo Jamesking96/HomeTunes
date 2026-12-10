@@ -595,7 +595,7 @@ class VideoSession extends ChangeNotifier {
       start: startsThere || start <= Duration.zero ? null : start,
       headers: address.headers,
     );
-    speed = videos.speedFor(v.collection);
+    speed = videos.speedFor(videos.keyOf(v));
     await engine.setRate(speed);
     if (_disposed) return;
     // A server video, streamed or (0.2.3) played from its downloaded copy: the server hears
@@ -679,7 +679,7 @@ class VideoSession extends ChangeNotifier {
         } catch (_) {}
       }
     }
-    final choice = videos.trackChoiceFor(v.collection);
+    final choice = videos.trackChoiceFor(videos.keyOf(v));
     await Future<void>.delayed(tracksSettle); // let the added files show up
     if (choice.audio != null) {
       if (choice.audio!.off) {
@@ -729,7 +729,7 @@ class VideoSession extends ChangeNotifier {
   /// The listener chose an audio track (null: no sound); remembered for the whole collection.
   Future<void> chooseAudio(MediaTrack? t) async {
     await engine.setAudioTrack(t?.id);
-    final collection = videos.byId(_id)?.collection;
+    final collection = switch (videos.byId(_id)) { final VideoItem v => videos.keyOf(v), _ => null };
     if (collection != null) {
       videos.rememberTrackChoice(collection,
           audio: t == null ? TrackPick.none : TrackPick(language: t.language, title: t.title));
@@ -739,7 +739,7 @@ class VideoSession extends ChangeNotifier {
 
   /// The listener chose subtitles (null: off); remembered for the whole collection.
   Future<void> chooseSubtitles(MediaTrack? t) async {
-    final collection = videos.byId(_id)?.collection;
+    final collection = switch (videos.byId(_id)) { final VideoItem v => videos.keyOf(v), _ => null };
     if (collection != null) {
       videos.rememberTrackChoice(collection,
           subtitles: t == null ? TrackPick.none : TrackPick(language: t.language, title: t.title));
@@ -776,7 +776,7 @@ class VideoSession extends ChangeNotifier {
       notifyListeners();
     }
     final v = videos.byId(_id);
-    if (v != null) videos.rememberSpeed(v.collection, value);
+    if (v != null) videos.rememberSpeed(videos.keyOf(v), value);
   }
 
   /// ↑ / ↓ on the video: the volume up or down by [step], up to the volume boost's top.
