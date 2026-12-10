@@ -268,6 +268,26 @@ class DownloadsModel extends ChangeNotifier {
 
   bool isKept(KeepKind kind, String key) => _kept.containsKey('${kind.name}:$key');
 
+  /// A video collection's key moved (10 Dec 2026: films that share a name split into one key
+  /// each, or one has the name to itself again): what was kept offline under [from] (the
+  /// collection, or one of its seasons) is kept under each of [to].
+  void moveKeptCollection(String from, List<String> to) {
+    final moving = [
+      for (final k in _kept.values)
+        if ((k.kind == KeepKind.collection && k.key == from) || (k.kind == KeepKind.season && k.key.startsWith('$from|'))) k,
+    ];
+    if (moving.isEmpty) return;
+    for (final k in moving) {
+      _kept.remove(k.id);
+      for (final key in to) {
+        final moved = KeepOffline(k.kind, k.kind == KeepKind.collection ? key : '$key${k.key.substring(from.length)}', k.label, k.quality);
+        _kept.putIfAbsent(moved.id, () => moved);
+      }
+    }
+    notifyListeners();
+    _save();
+  }
+
   // ---- settings (kept in downloads.json; Settings › Downloads) ----
 
   /// The folder picked for downloads, or null for HomeTunes' own data folder.

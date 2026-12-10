@@ -380,7 +380,7 @@ List<TvOption> videoOptions(BuildContext context, VideoItem v, {bool onPage = fa
   final started = place?.inProgress ?? false;
   // Its show, and the season it's in (0.2.8, the user: from All videos, "an option to send me to
   // that show's listing … if it is part of a season it should also take me to that said season").
-  final c = onPage ? null : model.collectionNamed(v.collection);
+  final c = onPage ? null : model.collectionOf(v);
   String? season;
   if (c != null) {
     final groups = c.groups;
@@ -401,7 +401,7 @@ List<TvOption> videoOptions(BuildContext context, VideoItem v, {bool onPage = fa
         'Go to ${c.name}',
         Icons.video_library_outlined,
         subtitle: season == null ? 'Its page' : '$season, at ${v.episodeLabel ?? v.title}',
-        () => nav.openVideoCollection(c.name, videoId: v.id),
+        () => nav.openVideoCollection(c.key, videoId: v.id),
       ),
     ...tvDownloadOptions(context, [DownloadItem.video(v)]),
     TvOption('Details', Icons.info_outline, () => openVideoDetails(context, v)),
@@ -430,7 +430,7 @@ List<TvOption> collectionOptions(BuildContext context, VideoCollection c,
     if (!onPage) ...[
       if (next != null) TvOption('Play ${next.episodeLabel ?? next.title}', Icons.play_arrow, () => nav.openVideo(next)),
       if (c.videos.length > 1) TvOption('Shuffle', Icons.shuffle, () => tvPlayShuffled(context, c)),
-      TvOption('Open the collection', Icons.video_library_outlined, () => nav.openVideoCollection(c.name)),
+      TvOption('Open the collection', Icons.video_library_outlined, () => nav.openVideoCollection(c.key)),
     ],
     // Shuffle (0.2.6): the season showing on its own, and which seasons the collection's
     // Shuffle plays.
@@ -471,7 +471,7 @@ void tvPlayShuffled(BuildContext context, VideoCollection c, {String? heading}) 
 /// panel opens again on it), then Shuffle now.
 Future<void> showTvShuffleSeasons(BuildContext context, VideoCollection c, {int focus = 0}) {
   final model = context.read<VideoLibraryModel>();
-  final now = model.collectionNamed(c.name) ?? c;
+  final now = model.collectionNamed(c.key) ?? c;
   final groups = [for (final g in model.shuffleGroups(now)) if (g.heading != null) g];
   final count = groups.where((g) => g.included).fold<int>(0, (n, g) => n + g.videos.length);
   final usual = groups.every((g) => g.included == shuffledByDefault(g.heading, g.videos));

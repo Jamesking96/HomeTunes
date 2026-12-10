@@ -262,7 +262,7 @@ Future<void> showVideoMenu(BuildContext context, VideoItem video, {required Offs
     case 'picture':
       await showVideoPictureOptions(context, video);
     case 'collection':
-      nav.openVideoCollection(video.collection);
+      nav.openVideoCollection(model.keyOf(video));
     case 'watched':
       await model.setWatched([video.id], !watched);
     case 'link':

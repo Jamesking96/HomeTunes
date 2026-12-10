@@ -985,6 +985,21 @@ class LayoutSettings extends SettingsGroup {
     await commit();
   }
 
+  /// A video collection's key moved (10 Dec 2026: films that share a name split into one key
+  /// each, or one has the name to itself again): a link to [from] becomes one to each of [to].
+  Future<void> moveCollectionLinks(String from, List<String> to) async {
+    if (!quickLinks.any((l) => l.sameAs(QuickLinkKind.collection, from))) return;
+    quickLinks = [
+      for (final l in quickLinks)
+        if (!l.sameAs(QuickLinkKind.collection, from))
+          l
+        else
+          for (final k in to)
+            if (!quickLinks.any((o) => o.sameAs(QuickLinkKind.collection, k))) QuickLink(QuickLinkKind.collection, k, l.label),
+    ];
+    await commit();
+  }
+
   /// Takes a quick link off the sidebar.
   Future<void> removeQuickLink(QuickLinkKind kind, String id) async {
     final before = quickLinks.length;

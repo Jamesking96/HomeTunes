@@ -42,7 +42,7 @@ class _CollectionContentsPanelState extends State<CollectionContentsPanel> with 
   Widget build(BuildContext context) {
     final model = context.watch<VideoLibraryModel>();
     // The collection as it is now (it may have been edited while open).
-    final c = model.collectionNamed(widget.collection.name) ?? widget.collection;
+    final c = model.collectionNamed(widget.collection.key) ?? widget.collection;
     final next = model.nextUp(c);
     final groups = c.groups;
     final headed = [for (final (h, _) in groups) ?h];
@@ -101,7 +101,7 @@ class _CollectionContentsPanelState extends State<CollectionContentsPanel> with 
                 key: const ValueKey('panel-open-page'),
                 tooltip: 'Open collection page',
                 icon: const Icon(Icons.open_in_new),
-                onPressed: () => context.read<AppNav>().openVideoCollection(c.name),
+                onPressed: () => context.read<AppNav>().openVideoCollection(c.key),
               ),
               Builder(
                 builder: (context) => IconButton(

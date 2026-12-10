@@ -191,7 +191,7 @@ TvTile tvCollectionTile(BuildContext context, VideoCollection c, {FocusNode? nod
         ids: [for (final v in c.videos) v.id], child: tvFilePicture(videos.coverFile(c), Icons.video_library_outlined)),
     title: c.name,
     subtitle: detail.isEmpty ? null : detail,
-    onPressed: () => nav.openVideoCollection(c.name),
+    onPressed: () => nav.openVideoCollection(c.key),
     onHold: () => showCollectionOptions(context, c),
   );
 }

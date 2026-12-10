@@ -262,6 +262,12 @@ Future<void> main() async {
     playingId = t?.id;
     if (t != null) downloads.startedPlaying(t);
   });
+  // Films that share a name split apart, each with its own key (10 Dec 2026): sidebar links and
+  // things kept offline follow.
+  videos.onCollectionKeysMoved = (from, to) {
+    downloads.moveKeptCollection(from, to);
+    library.settings.layout.moveCollectionLinks(from, to);
+  };
   // A temporary copy that's playing isn't cleared to make room (0.2.5).
   downloads.inUse = (id) => player.current?.id == id || watching.video?.id == id;
   // (Settings › Notifications › Download messages, 0.2.18: the key says which kind they are.)
