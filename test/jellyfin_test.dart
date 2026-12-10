@@ -153,7 +153,18 @@ class FakeJellyfin {
       if (types.startsWith('Series')) {
         all = q['parentId'] == 'tv'
             ? [
-                {'Id': 'silo', 'Name': 'Silo', 'Overview': 'People live underground.', 'Genres': ['Sci-Fi'], 'ProductionYear': 2023},
+                {
+                  'Id': 'silo',
+                  'Name': 'Silo',
+                  'Overview': 'People live underground.',
+                  'Genres': ['Sci-Fi'],
+                  'ProductionYear': 2023,
+                  // Ratings and the cast (Part 7).
+                  'CommunityRating': 8.1,
+                  'People': [
+                    {'Name': 'Rebecca Ferguson', 'Role': 'Juliette', 'Type': 'Actor', 'Id': 'rf', 'PrimaryImageTag': 'rftag'},
+                  ],
+                },
                 // Season 1 has its own poster; season 2 has none (10 Dec 2026, media redesign Part 6).
                 if (types.contains('Season')) ...[
                   {'Id': 'silo-s1', 'Type': 'Season', 'Name': 'Season 1', 'ImageTags': {'Primary': 's1tag'}},
@@ -364,6 +375,12 @@ void main() {
       expect(File(videos.byId('jf:${entry.id}:ep2')!.seasonCover!).existsSync(), isTrue);
       expect(videos.byId('jf:${entry.id}:ep3')!.seasonCover, isNull);
       expect(server.requests.any((r) => r.contains('/Items/silo-s1/Images/Primary')), isTrue);
+      // The show's details, with the cast member's photo downloaded (Part 7).
+      final show = videos.collectionInfo(videos.collectionNamed('Silo')!)!;
+      expect(show.audience, 8.1);
+      expect(show.cast.single.name, 'Rebecca Ferguson');
+      await until(() => File(show.cast.single.photo!).existsSync());
+      expect(server.requests.where((r) => r.contains('/Items/rf/Images/Primary')).length, 1); // once, not per episode
     });
 
     test('nothing secret goes in the files: the token is in protected storage', () async {

@@ -9,6 +9,10 @@
 // (a series, a film, a folder of home videos), built from the videos by VideoLibraryModel.
 import 'package:path/path.dart' as p;
 
+import 'video_info.dart';
+
+export 'video_info.dart';
+
 /// The shape of a video's or a collection's picture on the Videos tab (Settings › Videos sets
 /// the usual one; Edit details / Edit collection can give each its own; 0.1.40).
 enum PictureShape {
@@ -89,6 +93,12 @@ class VideoItem {
   /// show, `poster.jpg` / `folder.jpg` in its season folder, or a server's season picture.
   final String? seasonCover;
 
+  /// Its ratings and extra details (Part 7): from its .nfo or the server; null when none.
+  final VideoInfo? info;
+
+  /// Its series' ratings and extra details (tvshow.nfo, or the server's series).
+  final VideoInfo? showInfo;
+
   /// Subtitle files beside the video (same name, or in a Subs folder); offered as choices.
   final List<String> subtitles;
 
@@ -137,6 +147,8 @@ class VideoItem {
     this.thumb,
     this.cover,
     this.seasonCover,
+    this.info,
+    this.showInfo,
     this.subtitles = const [],
     this.addedMs,
     this.scan = 0,
@@ -213,6 +225,8 @@ class VideoItem {
         thumb: thumb ?? this.thumb,
         cover: cover,
         seasonCover: seasonCover,
+        info: info,
+        showInfo: showInfo,
         subtitles: subtitles,
         addedMs: addedMs,
         scan: scan,
@@ -252,6 +266,8 @@ class VideoItem {
         thumb: thumb ?? this.thumb,
         cover: cover ?? this.cover,
         seasonCover: seasonCover ?? this.seasonCover,
+        info: info,
+        showInfo: showInfo,
         subtitles: subtitles,
         addedMs: addedMs,
         scan: scan,
@@ -291,6 +307,8 @@ class VideoItem {
         if (thumb != null) 'thumb': thumb,
         if (cover != null) 'cover': cover,
         if (seasonCover != null) 'seasonCover': seasonCover,
+        if (info != null) 'info': info!.toJson(),
+        if (showInfo != null) 'showInfo': showInfo!.toJson(),
         if (subtitles.isNotEmpty) 'subtitles': subtitles,
         if (addedMs != null) 'addedMs': addedMs,
         if (scan != 0) 'scan': scan,
@@ -326,6 +344,8 @@ class VideoItem {
       thumb: j['thumb'] as String?,
       cover: j['cover'] as String?,
       seasonCover: j['seasonCover'] as String?,
+      info: VideoInfo.fromJson(j['info']),
+      showInfo: VideoInfo.fromJson(j['showInfo']),
       subtitles: (j['subtitles'] as List? ?? const []).cast<String>(),
       addedMs: j['addedMs'] as int?,
       scan: (j['scan'] as int?) ?? 0,

@@ -159,6 +159,16 @@ class _ShowPageState extends State<_ShowPage> with _EpisodeSelection {
                 itemCount: picked.$2.length,
                 itemBuilder: (_, i) => episodeRow(picked.$2[i], next, () => order),
               ),
+              // Cast and details (Part 7).
+              if (model.collectionInfo(c) case final info? when !info.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: videoInfoSections(context, info, show: true, tagline: false)),
+                  ),
+                ),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ]);
           }),
@@ -177,6 +187,14 @@ class _ShowPageState extends State<_ShowPage> with _EpisodeSelection {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900), child: SelectableText(description)),
+          ),
+        ),
+      // The tagline (Part 7); the cast and details go after the episodes.
+      if (context.read<VideoLibraryModel>().collectionInfo(c)?.tagline case final t?)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(t, key: const ValueKey('info-tagline'), style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 16)),
           ),
         ),
       if (subtitles.isNotEmpty)
@@ -276,6 +294,7 @@ class _ShowTitle extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       SelectableTitle(c.name, maxLines: 2, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
       Text(facts, key: const ValueKey('show-facts'), style: TextStyle(color: AppColors.textDim)),
+      RatingsLine(info: model.collectionInfo(c)),
       Text(
         watched == 0 ? 'Not started' : (watched == episodes ? 'All watched' : '$watched of $episodes watched'),
         key: const ValueKey('show-watched'),

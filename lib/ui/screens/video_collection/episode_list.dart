@@ -292,6 +292,8 @@ class EpisodeRow extends StatelessWidget {
                 Text(
                   [
                     if (video.duration > Duration.zero) videoLength(video.duration),
+                    // The episode's own audience score (Part 7).
+                    ?scoreText(video.info),
                     if (isNext) (place?.inProgress ?? false) ? 'Carry on from here' : 'Up next',
                   ].join(' · '),
                   style: TextStyle(color: AppColors.textDim, fontSize: 12),

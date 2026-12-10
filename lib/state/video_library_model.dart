@@ -586,6 +586,20 @@ class VideoLibraryModel extends ChangeNotifier {
     return null;
   }
 
+  /// A film's or a show's ratings and extra details (Part 7, 10 Dec 2026): a film's own (its main
+  /// video's, the first part's for a film in parts), else what its videos' series says.
+  VideoInfo? collectionInfo(VideoCollection c) {
+    if (opensAsFilm(c)) {
+      for (final v in c.main) {
+        if (v.info != null) return v.info!.or(v.showInfo);
+      }
+    }
+    for (final v in c.videos) {
+      if (v.showInfo != null) return v.showInfo;
+    }
+    return null;
+  }
+
   /// A season's poster (10 Dec 2026, media redesign Part 6): the one most of [list]'s videos
   /// share (from the season's folder, or downloaded from its server), else null.
   String? seasonCoverFile(List<VideoItem> list) {

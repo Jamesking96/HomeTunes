@@ -35,7 +35,7 @@ const _taggedExtensions = {'.mp4', '.m4v', '.mov'};
 /// once (keeping their thumbnail, length and "added" date).
 // 3: .nfo files; 4: season titles; 5: season sub numbers (1.2); 6: `<set>` is a suggested film
 // collection, not the collection's name.
-const videoScanVersion = 6;
+const videoScanVersion = 7; // 7 (10 Dec 2026, Part 7): .nfo ratings and extra details
 
 /// Picture names that are a collection's poster, best first (lower case, without extension).
 const _posterNames = ['poster', 'folder', 'cover', 'season-all-poster', 'show', 'movie'];
@@ -207,6 +207,8 @@ VideoItem readVideo(String path, int modifiedMs, int sizeBytes,
     addedMs: addedMs,
     scan: videoScanVersion,
     showPlot: show?.plot,
+    info: nfo?.info,
+    showInfo: show?.info,
     nfoMs: nfoMs,
   );
 }

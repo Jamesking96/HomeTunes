@@ -14,6 +14,7 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import '../models/video_info.dart';
 import '../models/video_item.dart' show genreLine, genresIn;
 
 /// What an .nfo file says. Null means it doesn't say.
@@ -30,6 +31,9 @@ class NfoInfo {
 
   /// A series' season titles (`<namedseason number="1">Offline News</namedseason>` in tvshow.nfo).
   final Map<int, String> namedSeasons;
+
+  /// Ratings and extra details (Part 7, 10 Dec 2026); null when it has none.
+  final VideoInfo? info;
   const NfoInfo({
     this.title,
     this.showTitle,
@@ -40,6 +44,7 @@ class NfoInfo {
     this.genre,
     this.plot,
     this.namedSeasons = const {},
+    this.info,
   });
 }
 
@@ -93,6 +98,7 @@ NfoInfo parseNfo(String xml) {
         ...genresIn(_unescape(m[1]!)),
     ]),
     plot: tag('plot') ?? tag('outline'),
+    info: _infoOf(xml, tag),
     namedSeasons: {
       for (final m in RegExp(r'''<namedseason\s[^>]*number\s*=\s*["']?(\d+)["']?[^>]*>([\s\S]*?)</namedseason\s*>''',
               caseSensitive: false)
@@ -103,6 +109,76 @@ NfoInfo parseNfo(String xml) {
 }
 
 String? _nonEmpty(String s) => s.isEmpty ? null : s;
+
+/// The ratings and extra details in an .nfo (Part 7): Kodi's `<ratings>` (each
+/// `<rating name="imdb">` with a `<value>`), Jellyfin's `<rating>` and `<criticrating>`,
+/// `<tagline>`, every `<studio>`, `<director>`, `<credits>` / `<writer>`, `<originaltitle>`, `<premiered>` / `<aired>`, the ids
+/// (`<uniqueid type="imdb">`, `<imdbid>`, `<tmdbid>`, an `<id>` starting "tt") and every `<actor>`.
+VideoInfo? _infoOf(String xml, String? Function(String name, [String? within]) tag) {
+  List<String> all(String name) {
+    final seen = <String>{};
+    return [
+      for (final m in RegExp('<$name(?:\\s[^>]*)?>([\\s\\S]*?)</$name\\s*>', caseSensitive: false).allMatches(xml))
+        if (_unescape(m[1]!).trim() case final v when v.isNotEmpty && !v.contains('<') && seen.add(v.toLowerCase())) v,
+    ];
+  }
+
+  // Kodi's <ratings>: the default one (or IMDb's, else the first out of 10) is the audience
+  // score; a Rotten Tomatoes / critics one out of 100 is the critics' score.
+  double? audience;
+  int? critics;
+  final ratings = RegExp(r'<ratings(?:\s[^>]*)?>([\s\S]*?)</ratings\s*>', caseSensitive: false).firstMatch(xml)?[1];
+  if (ratings != null) {
+    double? best, first;
+    for (final m in RegExp(r'<rating(\s[^>]*)?>([\s\S]*?)</rating\s*>', caseSensitive: false).allMatches(ratings)) {
+      final attrs = (m[1] ?? '').toLowerCase();
+      final name = RegExp(r'''name\s*=\s*["']([^"']*)''').firstMatch(attrs)?[1] ?? '';
+      final max = double.tryParse(RegExp(r'''max\s*=\s*["']?([\d.]+)''').firstMatch(attrs)?[1] ?? '') ?? 10;
+      final value = double.tryParse(tag('value', m[2]!) ?? '');
+      if (value == null) continue;
+      if (max > 10 || name.contains('tomato') || name.contains('critic')) {
+        critics ??= VideoInfo.percent(max == 100 ? value : value / max * 100);
+      } else {
+        final s = VideoInfo.score(max == 10 ? value : value / max * 10);
+        if (s == null) continue;
+        first ??= s;
+        if (attrs.contains('default="true"') || attrs.contains("default='true'")) best = s;
+        if (name == 'imdb') best ??= s;
+      }
+    }
+    audience = best ?? first;
+  }
+  final plain = RegExp(r'<rating(?:\s[^>]*)?>\s*([\d.]+)\s*</rating\s*>', caseSensitive: false).firstMatch(xml)?[1];
+  audience ??= VideoInfo.score(plain);
+  critics ??= VideoInfo.percent(tag('criticrating'));
+
+  String? id(String type) {
+    final u = RegExp('<uniqueid[^>]*type\\s*=\\s*["\']$type["\'][^>]*>([^<]+)</uniqueid', caseSensitive: false).firstMatch(xml)?[1];
+    return _nonEmpty((u ?? tag('${type}id') ?? '').trim());
+  }
+
+  final plainId = tag('id');
+  final cast = <CastMember>[];
+  for (final m in RegExp(r'<actor(?:\s[^>]*)?>([\s\S]*?)</actor\s*>', caseSensitive: false).allMatches(xml)) {
+    final name = tag('name', m[1]!);
+    if (name == null || name.contains('<')) continue;
+    cast.add(CastMember(name, role: tag('role', m[1]!)));
+  }
+  final info = VideoInfo(
+    audience: audience,
+    critics: critics,
+    tagline: tag('tagline'),
+    studios: all('studio'),
+    directors: all('director'),
+    writers: [...{...all('credits'), ...all('writer')}],
+    originalTitle: tag('originaltitle'),
+    premiered: tag('premiered') ?? tag('aired'),
+    imdbId: id('imdb') ?? (plainId != null && plainId.startsWith('tt') ? plainId : null),
+    tmdbId: id('tmdb'),
+    cast: cast,
+  );
+  return info.isEmpty ? null : info;
+}
 
 String _unescape(String s) {
   final cdata = RegExp(r'^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$').firstMatch(s);
