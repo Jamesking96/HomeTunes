@@ -23,7 +23,10 @@ import 'storage.dart';
 class AppBackup {
   // Written into every backup so we can recognise our own files and their age.
   static const format = 'hometunes-backup';
-  static const version = 1;
+
+  /// 2 (0.2.18): backups say what they are ([BackupContents.kind]): one profile, or everything on
+  /// the device with every profile (services/system_backup.dart). Version 1 files still restore.
+  static const version = 2;
   static const fileExtension = 'htbackup';
 
   /// The data files that make up HomeTunes' state.
@@ -141,7 +144,30 @@ class AppBackup {
     }
 
     // 3. Cover images, stored as text (base64) keyed by their path under the app folder.
-    //    art/custom/ holds covers the user chose, which can't be recreated, so they always go in.
+    final art = await collectArt(storage, includeCoverCache: includeCoverCache);
+
+    // 4. Wrap it all up with a label and version, then compress.
+    return pack({'files': files, 'art': art});
+  }
+
+  /// Labels [body] as a HomeTunes backup (format, version, when, made on) and compresses it.
+  static Uint8List pack(Map<String, dynamic> body) {
+    final json = {
+      'format': format,
+      'version': version,
+      'created': DateTime.now().toIso8601String(),
+      'from': Platform.operatingSystem,
+      ...body,
+    };
+    return Uint8List.fromList(gzip.encode(utf8.encode(jsonEncode(json))));
+  }
+
+  /// The pictures HomeTunes keeps under art/, as base64 text keyed by "art/...". art/custom/
+  /// (covers the user chose) and art/profiles/ (profile pictures, 0.2.18) can't be made again, so
+  /// they always go in; covers read from music files only with [includeCoverCache]; pictures
+  /// from servers never (they're downloaded again).
+  static Future<Map<String, String>> collectArt(Storage storage, {required bool includeCoverCache}) async {
+    final root = storage.root.path;
     final art = <String, String>{};
     final artDir = Directory(storage.artDir);
     if (await artDir.exists()) {
@@ -153,22 +179,27 @@ class AppBackup {
         // needed. The videos' ones (0.2.5) were thousands of files, most of a backup's size: the
         // TV ran out of memory restoring one (and making its own copy first).
         if (parts.length > 1 && serverArt.contains(parts[1])) continue;
-        final custom = parts.contains('custom');
-        if (!custom && !includeCoverCache) continue;
-        art[p.split(rel).join('/')] = base64Encode(await e.readAsBytes());
+        final keep = parts.contains('custom') || (parts.length > 1 && parts[1] == 'profiles');
+        if (!keep && !includeCoverCache) continue;
+        art[parts.join('/')] = base64Encode(await e.readAsBytes());
       }
     }
+    return art;
+  }
 
-    // 4. Wrap it all up with a label and version, then compress.
-    final json = {
-      'format': format,
-      'version': version,
-      'created': DateTime.now().toIso8601String(),
-      'from': Platform.operatingSystem,
-      'files': files,
-      'art': art,
-    };
-    return Uint8List.fromList(gzip.encode(utf8.encode(jsonEncode(json))));
+  /// Writes a backup's pictures into [root]'s art folder (ones already there are kept: files are
+  /// named by their contents). Server pictures in older backups, and anything that wouldn't land
+  /// inside art/, are skipped.
+  static Future<void> restoreArt(String root, Map<String, String> art) async {
+    for (final e in art.entries) {
+      final top = e.key.split('/');
+      if (top.length > 1 && serverArt.contains(top[1])) continue;
+      final dest = safeArtDestination(root, e.key);
+      if (dest == null) continue;
+      if (await dest.exists()) continue;
+      await dest.parent.create(recursive: true);
+      await dest.writeAsBytes(base64Decode(e.value), flush: true);
+    }
   }
 
   /// Reads a backup file's bytes. Throws [FormatException] if it isn't one, or if it's bigger
@@ -192,11 +223,30 @@ class AppBackup {
     if (v is! int || v > version) {  // older versions are fine
       throw const FormatException('This backup was made by a newer HomeTunes. Update the app first.');
     }
+    final kind = switch (json['kind']) {
+      'profile' => BackupKind.profile,
+      'everything' => BackupKind.everything,
+      _ => BackupKind.older,
+    };
+    final people = <PersonBackup>[
+      for (final x in (json['people'] is List ? json['people'] as List : const []))
+        if (x is Map && x['files'] is Map)
+          PersonBackup(
+            entry: x['entry'] is Map ? Map<String, dynamic>.from(x['entry'] as Map) : null,
+            files: Map<String, dynamic>.from(x['files'] as Map),
+          ),
+    ];
+    final profiles = json['profiles'];
     return BackupContents(
       files: Map<String, dynamic>.from(json['files'] as Map? ?? const {}),
       art: Map<String, String>.from(json['art'] as Map? ?? const {}),
       created: DateTime.tryParse(json['created'] as String? ?? ''),
       from: json['from'] as String?,
+      kind: kind == BackupKind.profile && people.isEmpty ? BackupKind.older : kind,
+      people: people,
+      profilesOn: profiles is Map && profiles['on'] == true,
+      openLast: !(profiles is Map && profiles['openLast'] == false),
+      lastPerson: profiles is Map && profiles['last'] is int ? profiles['last'] as int : null,
     );
   }
 
@@ -212,14 +262,18 @@ class AppBackup {
   /// ([personalFiles]); the shared ones, and settings.json and videos.json in their one-file
   /// form, go in the data folder (LibraryModel and VideoLibraryModel move the personal parts into
   /// the profile as they load them).
+  ///
+  /// [onlyShared] (0.2.18, everything backups): only the shared files are written; each person's
+  /// own are put back by SystemBackup, into their profile.
   static Future<RestoreResult> restore(Storage storage, BackupContents backup,
-      {required bool merge, Storage? personal}) async {
+      {required bool merge, Storage? personal, bool onlyShared = false}) async {
     final root = storage.root.path;
     Storage whose(String name) => personalFiles.contains(name) ? (personal ?? storage) : storage;
 
     // Every file must really be saved: a restore that half-worked must say so (0.1.16; the
     // results of these writes used to be ignored).
     Future<void> put(String name, Object json) async {
+      if (onlyShared && personalFiles.contains(name)) return;
       if (!await whose(name).write(name, json)) {
         throw FileSystemException('Couldn\'t save the ${Storage.describe(name)} from the backup', name);
       }
@@ -227,16 +281,7 @@ class AppBackup {
 
     // Cover images first, so the data never points at a picture that isn't there. Server
     // pictures in older backups are skipped: they're downloaded again (0.2.5).
-    for (final e in backup.art.entries) {
-      final top = e.key.split('/');
-      if (top.length > 1 && serverArt.contains(top[1])) continue;
-      final dest = safeArtDestination(root, e.key);
-      // Safety: anything that wouldn't land inside art/ is skipped (see safeArtDestination).
-      if (dest == null) continue;
-      if (await dest.exists()) continue;  // files are named by content
-      await dest.parent.create(recursive: true);
-      await dest.writeAsBytes(base64Decode(e.value), flush: true);
-    }
+    await restoreArt(root, backup.art);
 
     // Helpers: one data file from the backup (with paths made local again, and paths that
     // could be misused taken out, see [sanitize]), and the same file as it is on this device
@@ -633,7 +678,8 @@ class AppBackup {
           }
         }
       }
-    } else if (name == 'videos.json') {
+    } else if (name == 'videos.json' || name == 'video_edits.json') {
+      // (video_edits.json: a person's own part of it, in profile backups since 0.2.18.)
       // A video's thumbnail must be in the app's art folder (they're made there); anything else
       // is dropped and made again.
       final artDir = p.normalize(p.join(root, 'art'));
@@ -727,9 +773,43 @@ class AppBackup {
   }
 }
 
+/// What a backup holds (0.2.18).
+enum BackupKind {
+  /// Made before 0.2.18: the shared things plus the person who was using HomeTunes.
+  older,
+
+  /// One person's own things and their profile (services/system_backup.dart).
+  profile,
+
+  /// Everything on the device: the shared things and every profile.
+  everything,
+}
+
+/// One person in a backup (0.2.18).
+class PersonBackup {
+  /// Their profile as profiles.json keeps it (name, colour, icon, picture, PIN), or null for the
+  /// one person of a device with profiles off and none made yet.
+  final Map<String, dynamic>? entry;
+
+  /// Their own data files (name -> JSON as stored, paths still portable): settings.json holds
+  /// just their own settings, my_servers.json their server sign-ins (never a password).
+  final Map<String, dynamic> files;
+
+  const PersonBackup({required this.entry, required this.files});
+
+  String get name {
+    final n = entry?['name'];
+    return n is String && n.trim().isNotEmpty ? n.trim() : 'You';
+  }
+
+  bool get hasPin => entry?['pin'] is String;
+  bool get hasPhoto => entry?['photo'] is String;
+}
+
 /// What's in a backup file.
 class BackupContents {
-  /// Data file name -> its JSON content, as stored (paths still portable).
+  /// Data file name -> its JSON content, as stored (paths still portable). For [BackupKind.profile]
+  /// none; for [BackupKind.everything] only the shared ones (each person's are in [people]).
   final Map<String, dynamic> files;
   /// Cover image path ("art/...") -> the picture as base64 text.
   final Map<String, String> art;
@@ -739,7 +819,29 @@ class BackupContents {
   /// Operating system it was made on ("windows", "android"…).
   final String? from;
 
-  const BackupContents({required this.files, required this.art, this.created, this.from});
+  /// What it holds (0.2.18).
+  final BackupKind kind;
+
+  /// The people in it (0.2.18): one for a profile backup, everyone for an everything one.
+  final List<PersonBackup> people;
+
+  /// Everything backups: profiles were switched on, HomeTunes opened with the last one used, and
+  /// which of [people] that was.
+  final bool profilesOn;
+  final bool openLast;
+  final int? lastPerson;
+
+  const BackupContents({
+    required this.files,
+    required this.art,
+    this.created,
+    this.from,
+    this.kind = BackupKind.older,
+    this.people = const [],
+    this.profilesOn = false,
+    this.openLast = true,
+    this.lastPerson,
+  });
 
   Map<String, dynamic> _file(String name) =>
       files[name] is Map ? Map<String, dynamic>.from(files[name] as Map) : const {};

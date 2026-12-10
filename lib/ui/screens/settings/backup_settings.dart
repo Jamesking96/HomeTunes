@@ -5,6 +5,7 @@
 // LibraryModel.createBackup / restoreBackup. This page just handles the file picker, the
 // "what's in this backup?" dialog, and reloading the other models after a restore.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:provider/provider.dart';
 
 import '../../../services/app_backup.dart';
 import '../../../services/device_backups.dart';
+import '../../../state/backup_coordinator.dart';
 import '../../../state/bookmarks_model.dart';
 import '../../../state/downloads_model.dart';
 import '../../../state/equalizer_model.dart';
@@ -20,6 +22,7 @@ import '../../../state/listening_model.dart';
 import '../../../state/lyrics_model.dart';
 import '../../../state/play_history.dart';
 import '../../../state/playlists_model.dart';
+import '../../../state/profiles_model.dart';
 import '../../../state/servers_model.dart';
 import '../../../state/video_library_model.dart';
 import '../../theme.dart';
@@ -39,28 +42,93 @@ class BackupSettingsState extends State<BackupSettings> {
   bool _includeCoverCache = true;
   bool _working = false; // true while exporting/reading/restoring; disables the buttons
 
-  /// Suggested file name, e.g. "HomeTunes-backup-2026-09-25.htbackup".
-  String get _fileName {
+  /// Suggested file name, e.g. "HomeTunes-everything-2026-11-15-0930.htbackup" or
+  /// "HomeTunes-Bubu-2026-11-15-0930.htbackup" (the time too, so two on one day don't clash).
+  String _fileName(String what) {
     final d = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
-    return 'HomeTunes-backup-${d.year}-${two(d.month)}-${two(d.day)}.${AppBackup.fileExtension}';
+    final safe = what.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+    return 'HomeTunes-${safe.isEmpty ? 'backup' : safe}-${d.year}-${two(d.month)}-${two(d.day)}-${two(d.hour)}${two(d.minute)}.${AppBackup.fileExtension}';
   }
 
-  /// Builds the backup in memory, then asks where to save it.
+  /// The coordinator for profile and everything backups (0.2.18); null without profiles (tests).
+  BackupCoordinator? _coordinator(BuildContext context) {
+    final profiles = Provider.of<ProfilesModel?>(context, listen: false);
+    if (profiles == null) return null;
+    final lib = context.read<LibraryModel>();
+    return BackupCoordinator(
+      data: lib.storage,
+      library: lib,
+      profiles: profiles,
+      servers: Provider.of<ServersModel?>(context, listen: false),
+    );
+  }
+
+  /// Which backup to make (0.2.18): this profile, or everything. Null: cancelled.
+  Future<bool?> _askWhich(BuildContext context, BackupCoordinator c) async {
+    final me = c.myName;
+    final mine = c.profiles.on ? '$me\'s profile' : 'Your things';
+    const everything = 'Everything on this device';
+    final mineText = 'Playlists, likes, places, edits, settings, server sign-ins'
+        '${c.profiles.on ? ', picture and PIN' : ''}. No passwords.';
+    final everythingText = '${c.profiles.profiles.length > 1 ? 'All ${c.profiles.profiles.length} profiles' : 'Your profile'}, '
+        'folders, servers, the library and settings. No passwords.';
+    if (tvModeOf(context)) {
+      bool? chosen;
+      await showTvOptions(context, title: 'Export backup', subtitle: 'What should the backup hold?', options: [
+        TvOption(everything, Icons.devices, subtitle: everythingText, () => chosen = true),
+        TvOption(mine, Icons.person, subtitle: mineText, () => chosen = false),
+      ]);
+      return chosen;
+    }
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(title: const Text('What should the backup hold?'), children: [
+        ListTile(
+          leading: const Icon(Icons.devices),
+          title: const Text(everything),
+          subtitle: Text(everythingText),
+          onTap: () => Navigator.pop(ctx, true),
+        ),
+        ListTile(
+          leading: const Icon(Icons.person),
+          title: Text(mine),
+          subtitle: Text(mineText),
+          onTap: () => Navigator.pop(ctx, false),
+        ),
+      ]),
+    );
+  }
+
+  /// Asks which backup, builds it in memory, then asks where to save it.
   Future<void> _export() async {
     final lib = context.read<LibraryModel>();
     final messenger = ScaffoldMessenger.of(context);
     final tv = tvModeOf(context);
+    final c = _coordinator(context);
+    final everything = c == null ? null : await _askWhich(context, c);
+    if (c != null && everything == null) return;
+    if (!mounted) return;
     setState(() => _working = true);
     try {
-      final bytes = await lib.createBackup(
-        includeCoverCache: _includeCoverCache,
-      );
+      final Uint8List bytes;
+      final String what;
+      if (c == null) {
+        bytes = await lib.createBackup(includeCoverCache: _includeCoverCache);
+        what = 'backup';
+      } else if (everything!) {
+        bytes = await c.backUpEverything(includeCoverCache: _includeCoverCache);
+        what = 'everything';
+      } else {
+        bytes = await c.backUpProfile();
+        what = c.myName;
+      }
+      final name = _fileName(what);
       // A TV (14 Nov 2026): no "save a file" screen there, so it goes in HomeTunes' own backups
       // folder on the TV (Import backup… finds it there).
       final tvFolder = tv ? await deviceBackupFolder() : null;
       if (tvFolder != null) {
-        final file = await saveDeviceBackup(tvFolder, _fileName, bytes);
+        final file = await saveDeviceBackup(tvFolder, name, bytes);
         final mb = (bytes.length / (1024 * 1024)).toStringAsFixed(1);
         messenger.showSnackBar(SnackBar(content: Text('Backup saved on this TV ($mb MB): ${file.uri.pathSegments.last}')));
         return;
@@ -68,7 +136,7 @@ class BackupSettingsState extends State<BackupSettings> {
       // The picker is given the bytes and writes the file itself (on Android the app can't
       // write to the chosen place directly). Null means the user cancelled.
       final saved = await FilePicker.saveFile(
-        fileName: _fileName,
+        fileName: name,
         bytes: bytes,
         dialogTitle: 'Save HomeTunes backup',
       );
@@ -97,9 +165,25 @@ class BackupSettingsState extends State<BackupSettings> {
     final videos = Provider.of<VideoLibraryModel?>(context, listen: false);
     final downloads = Provider.of<DownloadsModel?>(context, listen: false);
     final messenger = ScaffoldMessenger.of(context);
+    final coordinator = _coordinator(context);
     // The page can be rebuilt while the restore runs (on the TV, Settings redraws as the
     // settings reload), so the result is shown over the whole app, not from this page (0.2.5).
-    final appContext = Navigator.of(context, rootNavigator: true).context;
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final appContext = rootNav.context;
+    // After a restore the other models read their files again. Videos and downloads too (0.2.5):
+    // they weren't, so their old data stayed in memory and was saved back over what had just
+    // been restored (seen on the TV, 29 Oct).
+    Future<void> reloadOthers() async {
+      await playlists.load();
+      await listening.load();
+      await bookmarks.load();
+      await lyrics.load();
+      await equalizer.load();
+      await history?.load();
+      await servers?.load();
+      await videos?.load();
+      await downloads?.load();
+    }
 
     // 1. Pick and read the file. A file that isn't a backup (or is from a newer HomeTunes)
     //    throws a FormatException whose message is already written for the user.
@@ -136,6 +220,12 @@ class BackupSettingsState extends State<BackupSettings> {
     }
     if (!mounted) return;
     setState(() => _working = false);
+
+    // Profile and everything backups (0.2.18) have their own questions.
+    if (coordinator != null && backup.kind != BackupKind.older) {
+      await _importNew(coordinator, backup, rootNav: rootNav, messenger: messenger, reloadOthers: reloadOthers);
+      return;
+    }
 
     // 2. Show what's in it and ask how to restore. true = Merge, false = Replace,
     //    null = Cancel (or tapped outside the dialog).
@@ -176,19 +266,7 @@ class BackupSettingsState extends State<BackupSettings> {
     //    (reloadOthers), and finally we explain anything that couldn't be brought across.
     setState(() => _working = true);
     try {
-      final result = await lib.restoreBackup(backup, merge: merge, reloadOthers: () async {
-        await playlists.load();
-        await listening.load();
-        await bookmarks.load();
-        await lyrics.load();
-        await equalizer.load();
-        await history?.load();
-        await servers?.load();
-        // Videos and downloads too (0.2.5): they weren't reloaded, so their old data stayed in
-        // memory and was saved back over what had just been restored (seen on the TV, 29 Oct).
-        await videos?.load();
-        await downloads?.load();
-      });
+      final result = await lib.restoreBackup(backup, merge: merge, reloadOthers: reloadOthers);
       if (!appContext.mounted) return;
       await showDialog<void>(
         context: appContext,
@@ -201,14 +279,132 @@ class BackupSettingsState extends State<BackupSettings> {
                   'places are kept and are picked up when you add the folder they\'re in.'),
             if (result.missingFolders.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text('These music folders don\'t exist on this device, so they weren\'t added. '
-                  'Use "Add folder" to point HomeTunes at your music here:'),
+              const Text('These folders aren\'t on this device (a USB drive that isn\'t plugged in, or another '
+                  'computer\'s), so they weren\'t added. Add them again in Settings › Folders & scanning:'),
               for (final f in result.missingFolders)
                 Text('• $f', style: TextStyle(fontSize: 12, color: AppColors.textDim)),
             ],
             if (result.needsPassword) ...[
               const SizedBox(height: 12),
               const Text('The server password wasn\'t in the backup: enter it under Settings › Servers.'),
+            ],
+          ]),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Restore failed: $e')));
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  /// Restores a profile or everything backup (0.2.18): shows what's in it, asks how, restores,
+  /// then says what happened.
+  Future<void> _importNew(BackupCoordinator c, BackupContents backup,
+      {required NavigatorState rootNav,
+      required ScaffoldMessengerState messenger,
+      required Future<void> Function() reloadOthers}) async {
+    final made = backup.created == null ? '' : 'Made ${_date(backup.created!)}${backup.from != null ? ' on ${_os(backup.from!)}' : ''}';
+    final note = TextStyle(color: AppColors.textDim, fontSize: 13);
+    String person(PersonBackup x) {
+      final extras = [if (x.hasPhoto) 'picture', if (x.hasPin) 'PIN'];
+      return '• ${x.name}${extras.isEmpty ? '' : ' (${extras.join(' and ')})'}';
+    }
+
+    // The question. Everything: true = Merge, false = Replace. A profile: how to put it back.
+    Object? answer;
+    if (backup.kind == BackupKind.everything) {
+      answer = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Restore everything?'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (made.isNotEmpty) Text(made),
+              const SizedBox(height: 8),
+              Text(backup.profilesOn
+                  ? '${backup.people.length} profile${backup.people.length == 1 ? '' : 's'}:'
+                  : 'Profiles were off on that device.'),
+              if (backup.profilesOn) for (final x in backup.people) Text(person(x)),
+              const SizedBox(height: 8),
+              Text('Also: folders, servers and sign-ins (no passwords), the library and settings.', style: note),
+              const SizedBox(height: 12),
+              Text(
+                'Replace: this device becomes the backup\'s – its profiles, and theirs only.\n'
+                'Merge: the backup\'s profiles join these (one with the same name is the same person, '
+                'and their things are combined); folders and servers are added.\n\n'
+                'Your music and video files aren\'t touched. A copy of everything as it is now is saved first.',
+                style: note,
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Merge')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Replace')),
+          ],
+        ),
+      );
+    } else {
+      final x = backup.people.first;
+      final mine = c.profiles.on ? c.myName : 'your things';
+      answer = await showDialog<ProfileRestore>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Restore ${x.name}\'s profile?'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (made.isNotEmpty) Text(made),
+              const SizedBox(height: 8),
+              Text(person(x)),
+              Text('Playlists, likes, places, edits, settings and server sign-ins (no passwords).', style: note),
+              const SizedBox(height: 12),
+              Text(
+                'Add as a new profile: ${x.name} joins the profiles here'
+                '${c.profiles.on ? '' : ' (profiles are switched on, and what\'s here now becomes a profile called "Me")'}.\n'
+                'Merge: ${x.name}\'s things are added to $mine.\n'
+                'Replace: $mine become${c.profiles.on ? 's' : ''} ${x.name}\'s'
+                '${c.profiles.on ? ' (name, picture and PIN too)' : ''}.\n\n'
+                'A copy of everything as it is now is saved first.',
+                style: note,
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, ProfileRestore.addNew), child: const Text('Add as a new profile')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, ProfileRestore.mergeIntoMine), child: const Text('Merge')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, ProfileRestore.replaceMine), child: const Text('Replace')),
+          ],
+        ),
+      );
+    }
+    if (answer == null || !mounted) return;
+
+    setState(() => _working = true);
+    try {
+      final result = answer is bool
+          ? await c.restoreEverything(backup, merge: answer, reloadOthers: reloadOthers)
+          : await c.restoreProfile(backup, answer as ProfileRestore, reloadOthers: reloadOthers);
+      if (!rootNav.mounted) return;
+      await showDialog<void>(
+        context: rootNav.context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Backup restored'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (result.added.isNotEmpty)
+              Text('Added: ${result.added.join(', ')}. Switch to ${result.added.length == 1 ? 'it' : 'them'} from the profile menu.'),
+            if (c.profiles.on && c.profiles.current != null) Text('Using HomeTunes now: ${c.profiles.current!.name}.'),
+            if (result.missingFolders.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('These folders aren\'t on this device (a USB drive that isn\'t plugged in, or another '
+                  'computer\'s), so they weren\'t added. Add them again in Settings › Folders & scanning:'),
+              for (final f in result.missingFolders) Text('• $f', style: TextStyle(fontSize: 12, color: AppColors.textDim)),
+            ],
+            if (result.hasServers) ...[
+              const SizedBox(height: 12),
+              const Text('Server passwords are never in a backup: enter them under Settings › Servers.'),
             ],
           ]),
           actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
@@ -242,9 +438,10 @@ class BackupSettingsState extends State<BackupSettings> {
     final lib = context.watch<LibraryModel>();
     final busy = _working || lib.busy;
     return SettingsPageList(
-      intro: 'Save everything HomeTunes keeps – music and audiobook folders, server (not its password), playlists, Liked Songs, song and '
-            'book edits, covers, your place in each audiobook, bookmarks, equaliser presets, settings and the library – to one file, '
-            'to restore later or move to another device.',
+      intro: 'Save HomeTunes to one file, to restore later or move to another device. Choose either everything on this device '
+            '(every profile with its picture and PIN, folders, servers and sign-ins, the library, covers and settings) or just one '
+            'profile (its playlists, likes, edits, places in books and videos, bookmarks, settings and server sign-ins). '
+            'Passwords are never saved in a backup.',
       children: [
       SettingTarget('backup-covers', child: SwitchListTile(
         title: const Text('Include cover images from music files'),

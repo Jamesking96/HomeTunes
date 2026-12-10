@@ -20,6 +20,7 @@ import 'backup_settings.dart';
 import 'edits_settings.dart';
 import 'library_settings.dart';
 import 'music_settings.dart';
+import 'notification_settings.dart';
 import 'online_settings.dart';
 import 'playback_settings.dart';
 import 'profile_settings.dart';
@@ -46,6 +47,7 @@ Widget settingsPageBody(SettingsPage page) => switch (page) {
       SettingsPage.videos => const VideoSettings(),
       SettingsPage.music => const MusicSettings(),
       SettingsPage.profiles => const ProfileSettings(),
+      SettingsPage.notifications => const NotificationSettingsPage(),
     };
 
 /// Settings: a list of pages with a search box. Wide windows show the list and

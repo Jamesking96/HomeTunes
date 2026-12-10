@@ -51,6 +51,32 @@ extension LibraryBackup on LibraryModel {
     return result;
   }
 
+  /// Profile and everything backups (0.2.18, state/backup_coordinator.dart): runs [write] (which
+  /// puts the backup's files in place) while nothing else in the library is changing, saving
+  /// [undo] (a backup of everything as it was) to [beforeRestorePath] first. Then reads the
+  /// library again. The caller reloads the other models and the profiles, then calls
+  /// [afterRestore].
+  Future<void> restoreWith(Uint8List undo, Future<void> Function() write) async {
+    await _enqueue(() async {
+      error = null;
+      status = 'Restoring backup…';
+      _changed();
+      try {
+        await File(beforeRestorePath).writeAsBytes(undo, flush: true);
+        await write();
+        await load();
+      } finally {
+        status = null;
+      }
+    });
+  }
+
+  /// After a restore: rescan (a backup from another device has different paths) and sync.
+  Future<void> afterRestore() async {
+    await scanLocal();
+    if (_client != null && _remote.isEmpty) await syncServer();
+  }
+
   // ---- writing edits into the music files ----
 
   /// Local songs whose HomeTunes edits could be written into their files.

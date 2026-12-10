@@ -25,12 +25,20 @@ void main() {
     for (final k in ['folders', 'videoFolders', 'server', 'onlineCovers']) {
       expect(w[k], SettingScope.shared, reason: k);
     }
-    for (final k in ['alwaysOnTop', 'videoDirectDrawing', 'tvMode', 'tvSounds', 'scaleWithWindow', 'sidebarWidth', 'sidebarFolded']) {
+    for (final k in ['alwaysOnTop', 'videoDirectDrawing', 'videoTrimEdge', 'tvMode', 'tvSounds', 'scaleWithWindow', 'sidebarWidth', 'sidebarFolded']) {
       expect(w[k], SettingScope.device, reason: k);
     }
     for (final k in ['theme', 'gaplessPlayback', 'skipBackSeconds', 'subtitleSize', 'quickLinks', 'artistPictures', 'seriesInfo']) {
       expect(w[k], SettingScope.profile, reason: k);
     }
+  });
+
+  test('the green line fix (0.2.18) starts on, and a saved "off" is kept', () {
+    final s = AppSettings();
+    expect(s.video.videoTrimEdge, isTrue);
+    s.video.videoTrimEdge = false;
+    final back = AppSettings()..load(s.toJson());
+    expect(back.video.videoTrimEdge, isFalse);
   });
 
   test('the three parts together are the whole of settings.json', () {

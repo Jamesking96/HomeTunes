@@ -44,6 +44,7 @@ import '../../state/video_tracks.dart';
 import '../nav.dart';
 import '../theme.dart';
 import '../widgets/always_on_top_button.dart';
+import '../widgets/get_subtitles.dart';
 import '../widgets/listening_controls.dart' show SpeedButton;
 import '../widgets/seek_preview_overlay.dart';
 import '../widgets/video_controls_look.dart';
