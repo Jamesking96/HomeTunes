@@ -1,7 +1,7 @@
 // Live check of the timeline previews made on the PC (10 Dec 2026, media redesign Part 4): asks the
 // PC's HomeTunes service for a Jellyfin video's preview sheets with HomeTunes' own code, cuts out
 // the pictures at a few spots and saves them in C:\Temp\ht\preview (changes nothing).
-//   flutter test tool/preview_sheets_probe_test.dart --dart-define=SERVICE=http://10.0.0.5:8097 --dart-define=ITEM=<Jellyfin item id>
+//   flutter test tool/preview_sheets_probe_test.dart --dart-define=SERVICE=http://<PC's address>:8097 --dart-define=ITEM=<Jellyfin item id>
 // ignore_for_file: avoid_print
 import 'dart:io';
 
@@ -10,11 +10,11 @@ import 'package:hometunes/services/preview_sheets.dart';
 import 'package:hometunes/services/seek_preview.dart';
 
 void main() {
-  const service = String.fromEnvironment('SERVICE', defaultValue: 'http://10.0.0.5:8097');
-  const item = String.fromEnvironment('ITEM', defaultValue: '');
+  const service = String.fromEnvironment('SERVICE');
+  const item = String.fromEnvironment('ITEM');
   const out = String.fromEnvironment('OUT', defaultValue: r'C:\Temp\ht\preview');
 
-  test('the PC service\'s preview sheets, through HomeTunes\' own code', () async {
+  test('the PC service\'s preview sheets, through HomeTunes\' own code', skip: service.isEmpty || item.isEmpty ? 'needs SERVICE and ITEM' : null, () async {
     final sheets = ServicePreviewSheets(Uri.parse(service), item);
     final info = await sheets.info();
     expect(info, isNotNull, reason: 'the service has no previews for $item');

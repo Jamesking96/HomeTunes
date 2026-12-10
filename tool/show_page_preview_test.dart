@@ -35,7 +35,7 @@ void main() {
         final loader = FontLoader('Roboto')..addFont(Future.value(ByteData.sublistView(File(f).readAsBytesSync())));
         await loader.load();
       }
-      final icons = File(r'C:\Users\you\flutter\bin\cache\artifacts\material_fonts\materialicons-regular.otf');
+      final icons = File(p.join(Platform.environment['FLUTTER_ROOT'] ?? '', 'bin', 'cache', 'artifacts', 'material_fonts', 'materialicons-regular.otf'));
       if (icons.existsSync()) {
         await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
       }

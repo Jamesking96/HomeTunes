@@ -1,7 +1,7 @@
 // Draws a film's page (10 Dec 2026, media redesign Part 2) off-screen and saves pictures to
 // C:\Temp\ht\preview (nothing is shown on screen): on a computer, a phone and the TV. Uses two
-// real pictures from HomeTunes' server picture cache when they're there (PICTURES points at the
-// folder; the names are below), else plain ones.
+// real pictures when given (PICTURES: a folder; WIDE and POSTER: the file names in it), else plain
+// ones.
 //   flutter test tool/film_page_preview_test.dart
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -26,10 +26,9 @@ import 'package:provider/provider.dart';
 
 void main() {
   const out = String.fromEnvironment('OUT', defaultValue: r'C:\Temp\ht\preview');
-  const pictures = String.fromEnvironment('PICTURES',
-      defaultValue: r'C:\Users\you\AppData\Roaming\com.hometunes\HomeTunes\hometunes\art\server-video\server');
-  const wideName = 'wide.jpg';
-  const posterName = 'poster.jpg';
+  const pictures = String.fromEnvironment('PICTURES');
+  const wideName = String.fromEnvironment('WIDE', defaultValue: 'wide.jpg');
+  const posterName = String.fromEnvironment('POSTER', defaultValue: 'poster.jpg');
 
   testWidgets('film page previews', (tester) async {
     late Directory dir;
@@ -41,7 +40,7 @@ void main() {
         await loader.load();
       }
       // The icons (the tests draw none otherwise).
-      final icons = File(r'C:\Users\you\flutter\bin\cache\artifacts\material_fonts\materialicons-regular.otf');
+      final icons = File(p.join(Platform.environment['FLUTTER_ROOT'] ?? '', 'bin', 'cache', 'artifacts', 'material_fonts', 'materialicons-regular.otf'));
       if (icons.existsSync()) {
         await (FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())))).load();
       }
