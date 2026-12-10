@@ -304,13 +304,13 @@ class _VideoPageState extends State<_VideoPage> {
       shuffle: widget.shuffle,
       onOpenPage: _bringBack,
     )..addListener(_redraw);
-    _preview.setVideo(_session.file);
+    _preview.setVideo(_session.file, sheets: _session.previewSheets);
     // The first video's first picture is on screen (this only happens once per player).
     _controller.waitUntilFirstFrameRendered.then((_) => _session.shown());
   }
 
   void _redraw() {
-    _preview.setVideo(_session.file); // the next video in the collection: its own pictures
+    _preview.setVideo(_session.file, sheets: _session.previewSheets); // the next video: its own pictures
     if (mounted) setState(() {});
   }
 

@@ -202,7 +202,7 @@ class _TvVideoViewState extends State<TvVideoView> {
     _bar.addListener(_barChanged);
     _playingSub = _engine.playingStream.listen((_) => _poke());
     _s.shownId.addListener(_newVideo);
-    widget.previewer?.setVideo(_s.file);
+    widget.previewer?.setVideo(_s.file, sheets: _s.previewSheets);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _barNode.requestFocus();
     });
@@ -225,7 +225,7 @@ class _TvVideoViewState extends State<TvVideoView> {
   }
 
   void _changed() {
-    widget.previewer?.setVideo(_s.file);
+    widget.previewer?.setVideo(_s.file, sheets: _s.previewSheets);
     if (!mounted) return;
     setState(() {});
     // Up next appeared: the controls step aside and its Play now has focus.
@@ -532,10 +532,11 @@ class _TvVideoViewState extends State<TvVideoView> {
                 // Holding OK in the player: its options, Watch from the beginning first (23 Oct).
                 onHold: () => _panel(() => _more(context, v)),
                 onMoved: _poke,
-                // No picture box where there can't be a picture (0.2.5): a server's video isn't
-                // previewed (its stream would be fetched twice), and the box stood there empty
-                // and black over the bar.
-                preview: widget.previewer == null || _s.file == null || !_s.settings.settings.video.videoSeekPreview
+                // No picture box where there can't be a picture (0.2.5): a server's video is only
+                // previewed from the sheets made on the PC (10 Dec 2026), not its stream.
+                preview: widget.previewer == null ||
+                        (_s.file == null && _s.previewSheets == null) ||
+                        !_s.settings.settings.video.videoSeekPreview
                     ? null
                     : (target, length) => _PreviewPicture(previewer: widget.previewer!, target: target, length: length),
               ),

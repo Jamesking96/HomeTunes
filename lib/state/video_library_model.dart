@@ -18,6 +18,7 @@ import '../models/video_group.dart';
 import '../models/video_item.dart';
 import '../services/music_permission.dart';
 import '../services/path_safety.dart';
+import '../services/preview_sheets.dart';
 import '../services/storage.dart';
 import '../services/video_names.dart' show describeVideoPath, videoCategoryNames;
 import '../services/video_genre_lookup.dart';
@@ -664,6 +665,18 @@ class VideoLibraryModel extends ChangeNotifier {
   /// A server video's downloaded copy here (downloads, 0.2.3; set by DownloadsModel): the file
   /// and its subtitle files, as an address to play. Null when it isn't downloaded.
   VideoAddress? Function(VideoItem v)? downloadedCopy;
+
+  /// A server video's timeline preview sheets (10 Dec 2026; set by ServerVideosModel: from the PC
+  /// service beside its Jellyfin server).
+  PreviewSheets? Function(VideoItem v)? serverPreviewSheets;
+
+  /// [v]'s timeline preview sheets made ahead of time on the PC: from the PC service for a server
+  /// video, else from beside its file. Null when there are none (the live preview is used then).
+  PreviewSheets? previewSheets(VideoItem v) {
+    if (isServerVideo(v)) return serverPreviewSheets?.call(v);
+    final file = playableFile(v);
+    return file == null ? null : FolderPreviewSheets.beside(file);
+  }
 
   /// A server video started playing (0.2.3: DownloadsModel downloads the next episodes ahead).
   void Function(VideoItem v)? onServerVideoStarted;

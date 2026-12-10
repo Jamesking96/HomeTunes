@@ -443,31 +443,34 @@ class SeekPreviewOverlayState extends State<SeekPreviewOverlay> {
       bottom: height - _barTop + 2,
       child: IgnorePointer(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // 10 Dec 2026: the picture box only once there's a picture to put in it (it stood there
+          // empty and black for server videos, and while the first picture was on its way); until
+          // then, just the time.
           if (previewer != null)
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Colors.white70, width: 1.5),
-                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: AspectRatio(
-                aspectRatio: ratio,
-                child: ValueListenableBuilder<SeekFrame?>(
-                  valueListenable: previewer.frame,
-                  builder: (context, frame, _) {
-                    // The picture for this spot if it's kept, else the newest one until it comes.
-                    final picture = previewer.keptFor(at, widget.length()) ?? frame?.picture;
-                    if (picture == null) return const SizedBox.expand();
-                    return Image.memory(picture,
+            ValueListenableBuilder<SeekFrame?>(
+              valueListenable: previewer.frame,
+              builder: (context, frame, _) {
+                // The picture for this spot if it's kept, else the newest one until it comes.
+                final picture = previewer.keptFor(at, widget.length()) ?? frame?.picture;
+                if (picture == null) return const SizedBox.shrink();
+                return Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white70, width: 1.5),
+                    boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: AspectRatio(
+                    aspectRatio: ratio,
+                    child: Image.memory(picture,
                         key: const ValueKey('seek-preview-picture'),
                         gaplessPlayback: true,
                         fit: BoxFit.cover,
-                        filterQuality: FilterQuality.medium);
-                  },
-                ),
-              ),
+                        filterQuality: FilterQuality.medium),
+                  ),
+                );
+              },
             ),
           const SizedBox(height: 4),
           DecoratedBox(

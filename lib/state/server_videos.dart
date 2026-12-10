@@ -29,6 +29,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/video_item.dart';
 import '../services/jellyfin_client.dart';
+import '../services/preview_sheets.dart' show PreviewSheets, ServicePreviewSheets;
 import '../services/secret_store.dart';
 import '../services/server_probe.dart' show candidateUrls;
 import '../services/storage.dart';
@@ -129,6 +130,15 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     videos.remote = this;
     videos.serverFilmSets = boxSets;
     videos.onGroupsChanged = _groupsChanged;
+    videos.serverPreviewSheets = previewSheetsFor;
+  }
+
+  /// A server video's timeline preview sheets, from the PC service beside its Jellyfin server
+  /// (10 Dec 2026). Whether it has any is only known by asking.
+  PreviewSheets? previewSheetsFor(VideoItem v) {
+    final service = subtitleServiceFor(v);
+    final item = remoteItemOf(v.id);
+    return service == null || item == null ? null : ServicePreviewSheets(service.base, item);
   }
 
   // ---- sharing film collections (9 Nov 2026; docs/ai-context/09_COLLECTION_SHARING_PLAN.md) ----
@@ -1156,6 +1166,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       videos.remote = null;
       videos.serverFilmSets = null;
       videos.onGroupsChanged = null;
+      videos.serverPreviewSheets = null;
     }
     for (final c in _clients.values) {
       c.close();

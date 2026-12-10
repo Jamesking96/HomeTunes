@@ -17,6 +17,7 @@ import '../services/engine/engines.dart' show VideoBuffer;
 import '../services/engine/video_engine.dart';
 import '../services/path_safety.dart';
 import '../services/playback_log.dart';
+import '../services/preview_sheets.dart' show PreviewSheets;
 import '../services/subsonic_client.dart' show hideSecrets;
 import '../services/video_drawing.dart' show VideoDrawing;
 import '../services/video_names.dart';
@@ -313,6 +314,10 @@ class VideoSession extends ChangeNotifier {
   String? get file => _file;
   String? _file;
 
+  /// The video's timeline preview sheets made ahead of time on the PC, or null (10 Dec 2026).
+  PreviewSheets? get previewSheets => _previewSheets;
+  PreviewSheets? _previewSheets;
+
   /// Where the video on the page now is playing from (a file, or a server address; 0.2.1).
   VideoAddress? get address => _address;
   VideoAddress? _address;
@@ -490,6 +495,7 @@ class VideoSession extends ChangeNotifier {
     if (!converted) _reportStopped();
     final v = videos.byId(id);
     _file = null;
+    _previewSheets = null;
     _address = null;
     shownId.value = id;
     // Picture subtitles drawn in (14 Nov 2026) go with this video only; the next one picks them
@@ -570,6 +576,8 @@ class VideoSession extends ChangeNotifier {
     // The seek preview opens the same video in a hidden player: files only (a server stream would
     // be fetched twice).
     _file = address.remote ? null : address.uri;
+    // Previews made ahead of time on the PC (10 Dec 2026): beside the file, or from the PC service.
+    _previewSheets = videos.previewSheets(v);
     _showInBar();
     // One thing at a time: the music pauses while a video plays.
     if (music.playing) await music.pause();
