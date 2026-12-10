@@ -391,7 +391,8 @@ class _EditDetailsState extends State<_EditDetails> {
         const SizedBox(height: 6),
         Text(
           'Changes are saved in HomeTunes only – your music files aren\'t modified.'
-          '${_single ? ' Leave a field blank to use the value from the file.' : ''}',
+          '${_single ? ' An emptied album, number, year or genre stays empty; a blank title or artist uses the '
+              'file\'s. ↶ puts back the file\'s value.' : ''}',
           style: TextStyle(color: AppColors.textDim, fontSize: 12),
         ),
         if (anyEdited) ...[
@@ -454,12 +455,34 @@ class _EditDetailsState extends State<_EditDetails> {
   /// that's been typed in shows "keep each one's own" instead (mixedValueDecoration).
   Widget? _suffixFor(_Field f) {
     if (_mixed.contains(f) && _ctrl[f]!.text.isNotEmpty) return null;
-    if (_manyAlbums || !context.watch<prefs.OnlineSettings>().onlineDetails) return null;
-    return IconButton(
-      tooltip: 'Find ${_label(f).toLowerCase()} online',
-      icon: const Icon(Icons.travel_explore, size: 20),
-      onPressed: _saving ? null : () => _lookUp(f),
-    );
+    // One song: ↶ puts back the file's value for just this box (10 Dec 2026).
+    final fileValue = _fileValueIfDifferent(f);
+    final revert = fileValue == null
+        ? null
+        : IconButton(
+            key: ValueKey('revert-${f.name}'),
+            tooltip: fileValue.isEmpty ? 'Back to the file\'s (none)' : 'Back to the file\'s: $fileValue',
+            icon: const Icon(Icons.undo, size: 20),
+            onPressed: _saving ? null : () => setState(() => _ctrl[f]!.text = fileValue),
+          );
+    final online = _manyAlbums || !context.watch<prefs.OnlineSettings>().onlineDetails
+        ? null
+        : IconButton(
+            tooltip: 'Find ${_label(f).toLowerCase()} online',
+            icon: const Icon(Icons.travel_explore, size: 20),
+            onPressed: _saving ? null : () => _lookUp(f),
+          );
+    if (revert == null || online == null) return revert ?? online;
+    return Row(mainAxisSize: MainAxisSize.min, children: [revert, online]);
+  }
+
+  /// One song: the file's own value for [f] when the box shows something else, else null.
+  String? _fileValueIfDifferent(_Field f) {
+    if (!_single) return null;
+    final original = context.read<LibraryModel>().originalById(_tracks.first.id);
+    if (original == null) return null;
+    final v = _valueOf(original, f);
+    return v == _ctrl[f]!.text.trim() ? null : v;
   }
 
   /// Under a single song's field, show the file's value when it's been changed. (Under a --:--

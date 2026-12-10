@@ -39,7 +39,9 @@ class TrackEdit {
   final Set<String> cleared;
 
   /// The details that can be cleared (the ones a Track can hold as null).
-  static const clearableFields = {'trackNumber', 'discNumber', 'year', 'genre', 'narrator', 'series', 'seriesIndex'};
+  /// 10 Dec 2026: the album too ("When I remove a Album name … it should be left empty and not
+  /// revert to the default"); a song with none is listed under its artist's "No album".
+  static const clearableFields = {'trackNumber', 'discNumber', 'year', 'genre', 'narrator', 'series', 'seriesIndex', 'album'};
 
   const TrackEdit({
     this.title,
@@ -115,7 +117,7 @@ class TrackEdit {
     return TrackEdit(
       title: other.title ?? title,
       artist: other.artist ?? artist,
-      album: other.album ?? album,
+      album: pick('album', album, other.album),
       albumArtist: other.albumArtist ?? albumArtist,
       trackNumber: pick('trackNumber', trackNumber, other.trackNumber),
       discNumber: pick('discNumber', discNumber, other.discNumber),
@@ -136,6 +138,7 @@ class TrackEdit {
 
   /// This edit's value for a clearable field (by name), or null.
   Object? _valueOf(String field) => switch (field) {
+        'album' => album,
         'trackNumber' => trackNumber,
         'discNumber' => discNumber,
         'year' => year,
@@ -200,6 +203,7 @@ class TrackEdit {
 
   /// A Track's value for a clearable field (by name).
   static Object? _trackValue(Track t, String field) => switch (field) {
+        'album' => t.album.isEmpty ? null : t.album,
         'trackNumber' => t.trackNumber,
         'discNumber' => t.discNumber,
         'year' => t.year,
@@ -218,7 +222,7 @@ class TrackEdit {
         source: t.source,
         title: title ?? t.title,
         artist: artist ?? t.artist,
-        album: album ?? t.album,
+        album: cleared.contains('album') ? '' : (album ?? t.album),
         albumArtist: albumArtist ?? t.albumArtist,
         trackNumber: cleared.contains('trackNumber') ? null : (trackNumber ?? t.trackNumber),
         discNumber: cleared.contains('discNumber') ? null : (discNumber ?? t.discNumber),

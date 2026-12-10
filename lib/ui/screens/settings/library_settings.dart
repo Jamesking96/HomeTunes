@@ -417,7 +417,7 @@ class _MissingSongsTile extends StatelessWidget {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(t.path ?? '${t.artist} · ${t.album}',
+                    subtitle: Text(t.path ?? t.artistAndAlbum,
                         maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
               ]),

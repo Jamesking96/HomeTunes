@@ -4,7 +4,8 @@
 // the file's own details; the video file itself is never changed, but with "Also save into .nfo
 // files" ticked the details are also written into an .nfo beside it (widgets/save_nfo.dart).
 // For one video every box can be
-// changed or emptied, and "Undo my changes" goes back to what the file says. For several, a box
+// changed or emptied (10 Dec 2026: an emptied collection stays empty too), ↶ beside a box puts
+// back what the file says for that box, and "Undo my changes" for all of them. For several, a box
 // whose value differs between them starts empty with "--:--" as its hint, and only boxes that are
 // typed in are applied (titles can't be set for several at once, as they'd all get the same one).
 import 'package:flutter/material.dart';
@@ -37,7 +38,9 @@ class _EditVideos extends StatefulWidget {
 class _EditVideosState extends State<_EditVideos> {
   late final bool _several = widget.videos.length > 1;
   late final _title = TextEditingController(text: _several ? '' : widget.videos.single.title);
-  late final _collection = TextEditingController(text: _common((v) => v.collection) ?? '');
+  // An emptied collection (10 Dec 2026) shows as an empty box, not as "No collection".
+  late final _collection = TextEditingController(
+      text: _common((v) => (_model.editOf(v.id)?.cleared.contains('collection') ?? false) ? null : v.collection) ?? '');
   late final _year = TextEditingController(text: _common((v) => v.year?.toString()) ?? '');
   late final _genre = TextEditingController(text: _common((v) => v.genre) ?? '');
   late final _description = TextEditingController(text: _common((v) => v.description) ?? '');
@@ -123,6 +126,16 @@ class _EditVideosState extends State<_EditVideos> {
         return t.isEmpty || t == _common(get) ? null : t;
       }
 
+      // A box that showed a value they all share and has been emptied removes it from them all
+      // (10 Dec 2026); a --:-- box left empty keeps each one's own.
+      bool emptied(TextEditingController c, String? Function(VideoItem) get) =>
+          c.text.trim().isEmpty && (_common(get) ?? '').isNotEmpty;
+      final clear = {
+        if (emptied(_collection, (v) => v.collection)) 'collection',
+        if (emptied(_year, (v) => v.year?.toString())) 'year',
+        if (emptied(_genre, (v) => v.genre)) 'genre',
+        if (emptied(_description, (v) => v.description)) 'description',
+      };
       final collection = typed(_collection, (v) => v.collection);
       final genre = typed(_genre, (v) => v.genre);
       final description = typed(_description, (v) => v.description);
@@ -138,7 +151,7 @@ class _EditVideosState extends State<_EditVideos> {
           description: description,
           season: typedSeason ? season : null,
           subSeason: typedSeason ? subSeason : null,
-          clear: {if (typedSeason && subSeason == null) 'subSeason'},
+          clear: {...clear, if (typedSeason && subSeason == null) 'subSeason'},
         );
       }
     }
@@ -164,6 +177,24 @@ class _EditVideosState extends State<_EditVideos> {
     // What the file itself says, shown under a box when it's been changed.
     String? fileSays(String? value, String now) =>
         raw != null && (value ?? '') != now.trim() && (value ?? '').isNotEmpty ? 'File: $value' : null;
+    // One video: ↶ puts back the file's own value for that box (10 Dec 2026).
+    Widget? revert(String name, TextEditingController c, String? value) {
+      if (raw == null || (value ?? '') == c.text.trim()) return null;
+      return IconButton(
+        key: ValueKey('revert-$name'),
+        tooltip: (value ?? '').isEmpty ? 'Back to the file\'s (none)' : 'Back to the file\'s: $value',
+        icon: const Icon(Icons.undo, size: 20),
+        onPressed: _saving
+            ? null
+            : () => setState(() {
+                  c.text = value ?? '';
+                  _numberError = _yearError = null;
+                }),
+      );
+    }
+
+    Widget? both(Widget? a, Widget? b) => a == null || b == null ? a ?? b : Row(mainAxisSize: MainAxisSize.min, children: [a, b]);
+    void redraw(String _) => setState(() {});
 
     return AlertDialog(
       title: Text(_several ? 'Edit ${widget.videos.length} videos' : 'Edit video details'),
@@ -180,26 +211,38 @@ class _EditVideosState extends State<_EditVideos> {
               key: const ValueKey('video-title'),
               controller: _title,
               enabled: !_several,
+              onChanged: redraw,
               decoration: InputDecoration(
                 labelText: 'Title',
                 hintText: _several ? 'Each keeps its own title' : null,
                 helperText: fileSays(raw?.title, _title.text),
+                suffixIcon: revert('title', _title, raw?.title),
               ),
             )),
             const SizedBox(height: 8),
             TvTextField(field: TextField(
               key: const ValueKey('video-collection'),
               controller: _collection,
+              onChanged: redraw,
               decoration: InputDecoration(
                 labelText: 'Collection',
                 hintText: _hint((v) => v.collection) ?? 'Groups videos together, e.g. a series or a trip',
-                helperText: fileSays(raw?.collection, _collection.text),
+                // Emptied: where it'll be listed (↶ says what the file has).
+                helperText: (!_several && _collection.text.trim().isEmpty
+                        ? (widget.videos.single.season == null && widget.videos.single.episode == null
+                            ? 'Empty: listed on its own'
+                            : 'Empty: listed under "$noCollectionName"')
+                        : null) ??
+                    fileSays(raw?.collection, _collection.text),
                 // Pick one that's already in use.
-                suffixIcon: PopupMenuButton<String>(
-                  tooltip: 'Choose a collection',
-                  icon: const Icon(Icons.arrow_drop_down),
-                  onSelected: (c) => setState(() => _collection.text = c),
-                  itemBuilder: (_) => [for (final c in model.collectionNames) PopupMenuItem(value: c, child: Text(c))],
+                suffixIcon: both(
+                  revert('collection', _collection, raw?.collection),
+                  PopupMenuButton<String>(
+                    tooltip: 'Choose a collection',
+                    icon: const Icon(Icons.arrow_drop_down),
+                    onSelected: (c) => setState(() => _collection.text = c),
+                    itemBuilder: (_) => [for (final c in model.collectionNames) PopupMenuItem(value: c, child: Text(c))],
+                  ),
                 ),
               ),
             )),
@@ -212,7 +255,12 @@ class _EditVideosState extends State<_EditVideos> {
                   controller: _year,
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() => _yearError = null),
-                  decoration: InputDecoration(labelText: 'Year', hintText: _hint((v) => v.year?.toString()), errorText: _yearError),
+                  decoration: InputDecoration(
+                    labelText: 'Year',
+                    hintText: _hint((v) => v.year?.toString()),
+                    errorText: _yearError,
+                    suffixIcon: revert('year', _year, raw?.year?.toString()),
+                  ),
                 )),
               ),
               const SizedBox(width: 12),
@@ -220,16 +268,20 @@ class _EditVideosState extends State<_EditVideos> {
                 child: TvTextField(field: TextField(
                   key: const ValueKey('video-genre'),
                   controller: _genre,
+                  onChanged: redraw,
                   decoration: InputDecoration(
                     labelText: 'Genre',
                     // Several: "Comedy, Drama" (4 Nov 2026).
                     hintText: _hint((v) => v.genre) ?? 'Comedy, Drama',
-                    suffixIcon: GenreLookupButton(
-                      controller: _genre,
-                      name: () => _collection.text.trim().isEmpty ? widget.videos.first.collection : _collection.text,
-                      type: () => videoType(widget.videos.first.category),
-                      year: () => int.tryParse(_year.text.trim()),
-                      onFound: () => setState(() {}),
+                    suffixIcon: both(
+                      revert('genre', _genre, raw?.genre),
+                      GenreLookupButton(
+                        controller: _genre,
+                        name: () => _collection.text.trim().isEmpty ? widget.videos.first.collection : _collection.text,
+                        type: () => videoType(widget.videos.first.category),
+                        year: () => int.tryParse(_year.text.trim()),
+                        onFound: () => setState(() {}),
+                      ),
                     ),
                   ),
                 )),
@@ -251,6 +303,7 @@ class _EditVideosState extends State<_EditVideos> {
                     helperText: '0 = specials, 1.2 = part 2 of season 1',
                     helperMaxLines: 2,
                     errorText: _numberError,
+                    suffixIcon: revert('season', _season, raw?.seasonLabel),
                   ),
                 )),
               ),
@@ -263,7 +316,7 @@ class _EditVideosState extends State<_EditVideos> {
                     controller: _episode,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setState(() => _numberError = null),
-                    decoration: const InputDecoration(labelText: 'Episode'),
+                    decoration: InputDecoration(labelText: 'Episode', suffixIcon: revert('episode', _episode, raw?.episode?.toString())),
                   )),
                 ),
             ]),
@@ -273,7 +326,12 @@ class _EditVideosState extends State<_EditVideos> {
               controller: _description,
               minLines: 2,
               maxLines: 6,
-              decoration: InputDecoration(labelText: 'Description', hintText: _hint((v) => v.description)),
+              onChanged: redraw,
+              decoration: InputDecoration(
+                labelText: 'Description',
+                hintText: _hint((v) => v.description),
+                suffixIcon: revert('description', _description, raw?.description),
+              ),
             )),
             const SizedBox(height: 12),
             // Look: the shape of its picture on the Videos tab.

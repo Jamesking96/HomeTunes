@@ -745,12 +745,14 @@ class VideoLibraryModel extends ChangeNotifier {
       if (playableFile(v) == null) continue;
       final c = collectionOf(v);
       final series = c != null && c.videos.any((x) => x.season != null || x.episode != null);
+      final emptied = _edits[v.id]?.cleared.contains('collection') ?? false;
       jobs.add(NfoJob(
         nfoPathFor(v.path),
         series ? 'episodedetails' : 'movie',
         {
           'title': v.title,
-          if (series) 'showtitle': v.collection,
+          // An emptied collection (10 Dec 2026) isn't written as "No collection".
+          if (series) 'showtitle': emptied ? null : v.collection,
           if (series) 'season': v.season?.toString(),
           if (series) 'episode': v.episode?.toString(),
           // A film's `<set>` is the film collection it's in (9 Nov 2026), so Jellyfin, Kodi and
@@ -762,7 +764,7 @@ class VideoLibraryModel extends ChangeNotifier {
           'plot': v.description,
         },
       ));
-      if (series) touched[c.key] = c;
+      if (series && !emptied) touched[c.key] = c;
     }
     for (final c in touched.values) {
       final folder = _seriesFolder(c, roots);

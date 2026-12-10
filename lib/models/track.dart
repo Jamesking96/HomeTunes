@@ -106,6 +106,10 @@ class Track {
   /// Key that groups tracks into an album.
   String get albumKey => '${albumArtist.toLowerCase()}\u0000${album.toLowerCase()}';
 
+  /// "Artist · Album", or just the artist when it has no album (10 Dec 2026: an album can be
+  /// emptied on purpose).
+  String get artistAndAlbum => album.isEmpty ? artist : '$artist · $album';
+
   /// A copy with a new cover, length or chapters. Only these three can change after a scan
   /// (e.g. a cover found online, or the real length learned while playing).
   Track copyWith({String? art, Duration? duration, List<Chapter>? chapters}) => Track(
@@ -223,6 +227,10 @@ class Chapter {
 }
 
 /// An album built by grouping tracks.
+/// The title of an artist's songs with no album (10 Dec 2026: the album emptied on purpose, or a
+/// server song with none): one "No album" per artist.
+const noAlbumTitle = 'No album';
+
 class Album {
   /// The shared [Track.albumKey] of its tracks.
   final String key;

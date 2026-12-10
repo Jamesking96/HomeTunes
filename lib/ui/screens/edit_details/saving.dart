@@ -8,8 +8,8 @@ extension _EditDetailsSaving on _EditDetailsState {
   Future<void> _saveChanges() async {
     final lib = context.read<LibraryModel>();
 
-    // Blank box = no value. (For one song, title, artist, album and album artist can't be
-    // blank, so a blank box there means "use the file's value".)
+    // Blank box = no value. (For one song, title, artist and album artist can't be blank, so a
+    // blank box there means "use the file's value". The album can: 10 Dec 2026.)
     String? text(_Field f) {
       final v = _ctrl[f]!.text.trim();
       return v.isEmpty ? null : v;
@@ -50,6 +50,7 @@ extension _EditDetailsSaving on _EditDetailsState {
           art: _resetCover ? null : (_newCover ?? keptArt),
           cleared: {
             for (final (f, name) in const [
+              (_Field.album, 'album'),
               (_Field.trackNumber, 'trackNumber'),
               (_Field.discNumber, 'discNumber'),
               (_Field.year, 'year'),
@@ -90,7 +91,7 @@ extension _EditDetailsSaving on _EditDetailsState {
       final ids = [for (final t in _tracks) t.id];
       if (_resetCover) await lib.resetCovers(ids);
       // A box that showed a value all the songs shared and has been emptied removes that
-      // detail (year and genre only; the others can't be blank). A --:-- box left empty keeps
+      // detail (album, year and genre; the others can't be blank). A --:-- box left empty keeps
       // each song's own value.
       bool emptied(_Field f) =>
           _fields.contains(f) && !_mixed.contains(f) && (_initial[f] ?? '').isNotEmpty && _ctrl[f]!.text.trim().isEmpty;
@@ -102,6 +103,7 @@ extension _EditDetailsSaving on _EditDetailsState {
         genre: changedText(_Field.genre),
         art: _newCover,
         cleared: {
+          if (emptied(_Field.album)) 'album',
           if (emptied(_Field.year)) 'year',
           if (emptied(_Field.genre)) 'genre',
         },

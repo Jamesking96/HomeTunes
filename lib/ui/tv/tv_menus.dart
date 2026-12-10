@@ -159,7 +159,7 @@ List<TvOption> songOptions(BuildContext context, Track t, {List<TvOption> extra 
 Future<void> showSongOptions(BuildContext context, Track t, {List<TvOption> extra = const []}) => showTvOptions(
       context,
       title: t.title,
-      subtitle: '${t.artist} · ${t.album}',
+      subtitle: t.artistAndAlbum,
       picture: Artwork(track: t, size: 64, radius: 0),
       options: songOptions(context, t, extra: extra),
     );
