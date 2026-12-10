@@ -124,7 +124,9 @@ class _VideoJob {
     final nfoStamps = [stamp(nfoFile), stamp(showFile)].whereType<int>();
     final nfoMs = nfoStamps.isEmpty ? null : nfoStamps.reduce((a, b) => a + b);
     if (unchanged && (prev['scan'] as int? ?? 0) >= videoScanVersion && prev['nfoMs'] == nfoMs) {
-      return {...prev, 'subtitles': subs}..removeWhere((k, v) => k == 'subtitles' && (v as List).isEmpty);
+      final season = findSeasonCover(info.collectionFolder, file.path, prev['season'] as int?, _files);
+      return {...prev, 'subtitles': subs, 'seasonCover': season}
+        ..removeWhere((k, v) => v == null || (k == 'subtitles' && (v as List).isEmpty));
     }
     final json = readVideo(file.path, modified, stat.size,
             info: info,
@@ -134,6 +136,7 @@ class _VideoJob {
             nfoMs: nfoMs)
         .toJson();
     json['cover'] = findCover(info.collectionFolder, file.path, _files);
+    json['seasonCover'] = findSeasonCover(info.collectionFolder, file.path, json['season'] as int?, _files);
     json['subtitles'] = subs;
     json.removeWhere((k, v) => v == null || (k == 'subtitles' && (v as List).isEmpty));
     // Re-read because the rules changed, not the file: keep what was learned about it.
@@ -228,6 +231,32 @@ String? findCover(String collectionFolder, String videoPath, List<File> Function
     if (p.basenameWithoutExtension(f).toLowerCase() == video) return f;
   }
   return null;
+}
+
+/// A season's own poster (10 Dec 2026, media redesign Part 6), for a video in [season]:
+/// `season01-poster.jpg` / `season1-poster.jpg` (`season-specials-poster.jpg` for specials) in the
+/// show's folder, else `poster.jpg`, `folder.jpg` or `cover.jpg` in the video's own folder when that's
+/// a folder inside the show's ("Season 01"). Null when there's none, or for a video with no season.
+String? findSeasonCover(String collectionFolder, String videoPath, int? season, List<File> Function(String dir) files) {
+  if (season == null) return null;
+  String? pick(String dir, Set<String> names) {
+    for (final f in files(dir)) {
+      final ext = p.extension(f.path).toLowerCase();
+      if (_pictureExtensions.contains(ext) && names.contains(p.basenameWithoutExtension(f.path).toLowerCase())) return f.path;
+    }
+    return null;
+  }
+
+  final two = season.toString().padLeft(2, '0');
+  final beside = pick(collectionFolder, {
+    'season$two-poster',
+    'season$season-poster',
+    if (season == 0) 'season-specials-poster',
+  });
+  if (beside != null) return beside;
+  final dir = p.dirname(videoPath);
+  if (p.equals(dir, collectionFolder) || !p.isWithin(collectionFolder, dir)) return null;
+  return pick(dir, const {'poster', 'folder', 'cover'});
 }
 
 /// Subtitle files for a video: beside it with the same name ("Film.srt", "Film.en.srt"), or in a

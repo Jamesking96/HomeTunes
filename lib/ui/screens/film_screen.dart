@@ -104,7 +104,7 @@ class FilmPage extends StatelessWidget {
           SizedBox(
             height: heroHeight,
             child: Stack(fit: StackFit.expand, children: [
-              _Backdrop(file: backdrop, blur: picture == null),
+              PageBackdrop(file: backdrop, blur: picture == null),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -335,9 +335,10 @@ class _Actions extends StatelessWidget {
   }
 }
 
-/// The picture behind the top of the page, or the theme's surface when there's none.
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.file, required this.blur});
+/// The picture behind the top of the page, or the theme's surface when there's none (a film's
+/// page, and a show's).
+class PageBackdrop extends StatelessWidget {
+  const PageBackdrop({super.key, required this.file, required this.blur});
   final String? file;
   final bool blur;
 

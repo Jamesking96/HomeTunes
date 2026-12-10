@@ -8,7 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/video_item.dart';
 import '../../state/video_filters.dart' show resumeAt;
-import '../../state/video_groups.dart' show isFilm, opensAsFilm;
+import '../../state/video_groups.dart' show isFilm, opensAsFilm, opensAsShow;
 import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../screens/film_screen.dart' show filmSubtitleNames, filmVideo;
@@ -79,12 +79,21 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
     final group = (_group ?? (withNext < 0 ? 0 : withNext)).clamp(0, groups.isEmpty ? 0 : groups.length - 1);
     final videos = groups.isEmpty ? const <VideoItem>[] : groups[group].$2;
 
+    // A show (10 Dec 2026, media redesign Part 6): the season showing has its own poster when it
+    // has one; years, seasons and episodes, genres; Continue S2 E3 from 12:40; a watched button.
+    final show = opensAsShow(c);
+    final allWatched = watched == c.main.length && c.main.isNotEmpty;
+    final years = [for (final v in c.main) ?v.year]..sort();
+    final seasons = {for (final v in c.main) if (v.season != null && v.season! > 0) v.seasonLabel};
+    final nextPlace = next == null ? null : model.placeOf(next.id);
     final play = next == null
         ? null
         : TvButton(
             key: const ValueKey('tv-page-play'),
             label: nextStarted
-                ? 'Continue ${next.episodeLabel ?? ''}'.trim()
+                ? (show
+                    ? 'Continue ${next.episodeLabel ?? ''} from ${videoLengthOf(resumeAt(nextPlace, next.duration))}'.replaceAll('  ', ' ')
+                    : 'Continue ${next.episodeLabel ?? ''}'.trim())
                 : (watched == 0 ? 'Play' : 'Play ${next.episodeLabel ?? next.title}'),
             icon: Icons.play_arrow,
             primary: true,
@@ -96,12 +105,24 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
       startAt: _startAt,
       header: TvDetailHeader(
         picture: DownloadProgressOverlay(
-            ids: [for (final v in c.videos) v.id], child: tvFilePicture(model.coverFile(c), Icons.video_library_outlined)),
-        pictureWidth: shape == PictureShape.wide ? 240 : 130,
-        aspectRatio: shape.aspect,
-        kind: c.category ?? 'Collection',
+            ids: [for (final v in c.videos) v.id],
+            child: tvFilePicture(
+                (show && groups.length > 1 ? model.seasonCoverFile(videos) : null) ?? model.coverFile(c), Icons.video_library_outlined)),
+        pictureWidth: show ? (model.ownCollectionShapeOf(c) == PictureShape.wide ? 240 : 130) : (shape == PictureShape.wide ? 240 : 130),
+        aspectRatio: show ? (model.ownCollectionShapeOf(c) ?? PictureShape.tall).aspect : shape.aspect,
+        kind: c.category ?? (show ? 'Show' : 'Collection'),
         title: c.name,
-        lines: [
+        lines: show
+            ? [
+                [
+                  if (years.isNotEmpty) years.first == years.last ? '${years.first}' : '${years.first}–${years.last}',
+                  if (seasons.length > 1) '${seasons.length} seasons',
+                  '${c.main.length} episode${c.main.length == 1 ? '' : 's'}',
+                  ...c.genres,
+                ].join(' · '),
+                watched == 0 ? 'Not started' : (allWatched ? 'All watched' : '$watched of ${c.main.length} watched'),
+              ]
+            : [
           [if (c.year != null) '${c.year}', ?c.genre].join(' · '),
           [
             '${c.main.length} video${c.main.length == 1 ? '' : 's'}',
@@ -120,6 +141,14 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
               icon: Icons.shuffle,
               onPressed: () => tvPlayShuffled(context, c),
             ),
+          if (show)
+            TvIconButton(
+              key: const ValueKey('tv-show-watched'),
+              icon: allWatched ? Icons.check_circle : Icons.check_circle_outline,
+              label: allWatched ? 'Mark all as not watched' : 'Mark all as watched',
+              on: allWatched,
+              onPressed: () => model.setWatched([for (final v in c.main) v.id], !allWatched),
+            ),
           TvIconButton(
             icon: fav ? Icons.favorite : Icons.favorite_border,
             label: fav ? 'Remove from favourites' : 'Add to favourites',
@@ -137,7 +166,10 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
                     : null),
           ),
         ],
-        below: c.description == null ? null : TvDescription(c.description!, lines: 2, title: c.name),
+        below: switch (c.description ?? (show ? c.main.map((v) => v.showPlot).whereType<String>().firstOrNull : null)) {
+          null => null,
+          final d => TvDescription(d, lines: 2, title: c.name),
+        },
         after: groups.length > 1
             ? Focus(
                 focusNode: _seasons,

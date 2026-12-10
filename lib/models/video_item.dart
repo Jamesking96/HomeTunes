@@ -85,6 +85,10 @@ class VideoItem {
   /// A poster picture in the collection's folder (poster.jpg, folder.jpg…), if there is one.
   final String? cover;
 
+  /// The season's own poster (10 Dec 2026, media redesign Part 6): `season01-poster.jpg` beside the
+  /// show, `poster.jpg` / `folder.jpg` in its season folder, or a server's season picture.
+  final String? seasonCover;
+
   /// Subtitle files beside the video (same name, or in a Subs folder); offered as choices.
   final List<String> subtitles;
 
@@ -132,6 +136,7 @@ class VideoItem {
     this.sizeBytes,
     this.thumb,
     this.cover,
+    this.seasonCover,
     this.subtitles = const [],
     this.addedMs,
     this.scan = 0,
@@ -207,6 +212,7 @@ class VideoItem {
         sizeBytes: sizeBytes,
         thumb: thumb ?? this.thumb,
         cover: cover,
+        seasonCover: seasonCover,
         subtitles: subtitles,
         addedMs: addedMs,
         scan: scan,
@@ -222,7 +228,7 @@ class VideoItem {
       _with(thumb: thumb, duration: duration, width: width, height: height);
 
   /// A copy with other pictures: a server video's still and poster, once downloaded (0.2.1).
-  VideoItem withPictures({String? thumb, String? cover}) => VideoItem(
+  VideoItem withPictures({String? thumb, String? cover, String? seasonCover}) => VideoItem(
         id: id,
         path: path,
         title: title,
@@ -245,6 +251,7 @@ class VideoItem {
         sizeBytes: sizeBytes,
         thumb: thumb ?? this.thumb,
         cover: cover ?? this.cover,
+        seasonCover: seasonCover ?? this.seasonCover,
         subtitles: subtitles,
         addedMs: addedMs,
         scan: scan,
@@ -283,6 +290,7 @@ class VideoItem {
         if (sizeBytes != null) 'sizeBytes': sizeBytes,
         if (thumb != null) 'thumb': thumb,
         if (cover != null) 'cover': cover,
+        if (seasonCover != null) 'seasonCover': seasonCover,
         if (subtitles.isNotEmpty) 'subtitles': subtitles,
         if (addedMs != null) 'addedMs': addedMs,
         if (scan != 0) 'scan': scan,
@@ -317,6 +325,7 @@ class VideoItem {
       sizeBytes: j['sizeBytes'] as int?,
       thumb: j['thumb'] as String?,
       cover: j['cover'] as String?,
+      seasonCover: j['seasonCover'] as String?,
       subtitles: (j['subtitles'] as List? ?? const []).cast<String>(),
       addedMs: j['addedMs'] as int?,
       scan: (j['scan'] as int?) ?? 0,

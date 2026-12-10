@@ -212,14 +212,16 @@ void main() {
       tester,
     ) async {
       await tester.runAsync(scanSilo);
-      tester.view.physicalSize = const Size(1100, 1000);
+      tester.view.physicalSize = const Size(1100, 1600); // a show's page: the episodes under the season cards
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(app(const VideoCollectionScreen(name: 'Silo')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Season 1 – Offline News'), findsWidgets); // heading and contents chip
+      expect(find.textContaining('Season 1 – Offline News'), findsWidgets); // its card and heading
 
-      // Name season 2.
+      // Name season 2 (a show's page lists one season at a time: media redesign Part 6).
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('season-title:Season 2')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('season-title-field')), 'Outside');
@@ -229,6 +231,8 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.textContaining('Season 2 – Outside'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 1')));
+      await tester.pumpAndSettle();
 
       // Right-click an episode › Select: select mode, with a bar.
       final c = videos.collectionNamed('Silo')!;
@@ -265,30 +269,33 @@ void main() {
 
     testWidgets('collection page: right-click (or hold) a season heading › Select all in it', (tester) async {
       await tester.runAsync(scanSilo);
-      tester.view.physicalSize = const Size(1100, 1000);
+      tester.view.physicalSize = const Size(1100, 1600); // a show's page: the episodes under the season cards
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(app(const VideoCollectionScreen(name: 'Silo')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('heading-Season 2')), buttons: kSecondaryButton);
+      // A show's page (media redesign Part 6): the season cards have the season's menu.
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('group-rename')), findsOneWidget);
-      expect(find.byKey(const ValueKey('group-fold')), findsOneWidget);
+      expect(find.byKey(const ValueKey('group-fold')), findsNothing); // nothing to fold
       await tester.tap(find.byKey(const ValueKey('group-select-all')));
       await tester.pumpAndSettle();
       expect(find.text('3 selected'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')));
+      await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(find.byKey(const ValueKey('season-tick:Season 2'))).value, isTrue);
 
       // Press and hold works too, and adds the other season.
-      await tester.longPress(find.byKey(const ValueKey('heading-Season 1')));
+      await tester.longPress(find.byKey(const ValueKey('season-card:Season 1')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('group-select-all')));
       await tester.pumpAndSettle();
       expect(find.text('6 selected'), findsOneWidget);
 
       // A fully ticked season offers Unselect instead.
-      await tester.tap(find.byKey(const ValueKey('heading-Season 2')), buttons: kSecondaryButton);
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('group-select-all')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('group-unselect')));
@@ -296,7 +303,7 @@ void main() {
       expect(find.text('3 selected'), findsOneWidget);
 
       // Mark a season watched from its menu.
-      await tester.tap(find.byKey(const ValueKey('heading-Season 2')), buttons: kSecondaryButton);
+      await tester.tap(find.byKey(const ValueKey('season-card:Season 2')), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('group-watched')));
