@@ -7,8 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/video_item.dart';
+import '../../state/video_filters.dart' show resumeAt;
+import '../../state/video_groups.dart' show isFilm, opensAsFilm;
 import '../../state/video_library_model.dart';
 import '../nav.dart';
+import '../screens/film_screen.dart' show filmSubtitleNames, filmVideo;
 import '../screens/video_collection_screen.dart' show collectionLength;
 import '../theme.dart';
 import '../widgets/download_ui.dart' show DownloadProgressBar, DownloadProgressOverlay;
@@ -52,6 +55,8 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
     final nav = context.read<AppNav>();
     final c = model.collectionNamed(widget.name);
     if (c == null) return const TvMissingPage(icon: Icons.video_library_outlined, title: 'This collection isn\'t in your videos any more');
+    // A film has its own page (10 Dec 2026, media redesign Part 2).
+    if (opensAsFilm(c)) return _TvFilmPage(film: c);
     final fav = model.isFavourite(c);
     final next = model.nextUp(c);
     final watched = model.watchedCount(c);
@@ -149,6 +154,100 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
       TvBackRung(node: _seasons),
       TvBackRung(holds: (f) => f.context?.findAncestorWidgetOfExactType<_EpisodeRow>() != null),
     ], child: page);
+  }
+}
+
+/// A film's page on the TV (10 Dec 2026, media redesign Part 2): its poster, name, year, length,
+/// genres, subtitles and film collections; Play / Continue from 1:12:05 (focused first), Start over,
+/// watched, the heart and More options; its description; then its parts and extras as rows.
+class _TvFilmPage extends StatelessWidget {
+  const _TvFilmPage({required this.film});
+  final VideoCollection film;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = context.watch<VideoLibraryModel>();
+    final nav = context.read<AppNav>();
+    final c = film;
+    final v = filmVideo(model, c);
+    final ids = [for (final x in c.main) x.id];
+    final place = model.placeOf(v.id);
+    final started = place?.inProgress ?? false;
+    final watched = ids.isNotEmpty && ids.every((id) => model.placeOf(id)?.watched ?? false);
+    final fav = model.isFavourite(c);
+    final part = c.main.length > 1 ? ' part ${c.main.indexOf(v) + 1}' : '';
+    final length = c.main.fold(Duration.zero, (a, x) => a + x.duration);
+    // A film's poster is tall, unless the user gave this film its own shape.
+    final shape = model.ownCollectionShapeOf(c) ?? PictureShape.tall;
+    final subtitles = {for (final x in c.main) ...filmSubtitleNames(x)}.toList();
+    final groups = isFilm(c) ? model.groups.of(c.key) : const [];
+    final description = c.description ?? c.main.map((x) => x.description).whereType<String>().firstOrNull;
+    final rows = [if (c.main.length > 1) ...c.main, for (final x in c.videos) if (x.extra) x];
+    return TvDetailPage<VideoItem>(
+      itemHeight: 66,
+      header: TvDetailHeader(
+        picture: DownloadProgressOverlay(
+            ids: [for (final x in c.videos) x.id], child: tvFilePicture(model.coverFile(c), Icons.movie_outlined)),
+        pictureWidth: shape == PictureShape.wide ? 240 : 130,
+        aspectRatio: shape.aspect,
+        kind: 'Film',
+        title: c.name,
+        lines: [
+          [
+            if (c.year != null) '${c.year}',
+            if (length > Duration.zero) collectionLength(length),
+            if (c.main.length > 1) '${c.main.length} parts',
+            ...c.genres,
+          ].join(' · '),
+          if (started && v.duration > Duration.zero)
+            '${(place!.progress(v.duration) * 100).round()}% watched · ${videoLengthOf(v.duration - place.position)} left'
+          else if (watched)
+            'Watched',
+          if (subtitles.isNotEmpty) 'Subtitles: ${subtitles.join(', ')}',
+          if (groups.isNotEmpty) 'In ${groups.map((g) => g.name).join(', ')}',
+        ],
+        buttons: [
+          TvButton(
+            key: const ValueKey('tv-film-play'),
+            label: started ? 'Continue$part from ${videoLengthOf(resumeAt(place, v.duration))}' : 'Play$part',
+            icon: Icons.play_arrow,
+            primary: true,
+            onPressed: () => nav.openVideo(v),
+          ),
+          if (started || watched)
+            TvButton(
+              key: const ValueKey('tv-film-start-over'),
+              label: 'Start over',
+              icon: Icons.replay,
+              onPressed: () async {
+                await model.setWatched(ids, false);
+                if (c.main.isNotEmpty) nav.openVideo(c.main.first);
+              },
+            ),
+          TvIconButton(
+            key: const ValueKey('tv-film-watched'),
+            icon: watched ? Icons.check_circle : Icons.check_circle_outline,
+            label: watched ? 'Mark as not watched' : 'Mark as watched',
+            on: watched,
+            onPressed: () => model.setWatched(ids, !watched),
+          ),
+          TvIconButton(
+            icon: fav ? Icons.favorite : Icons.favorite_border,
+            label: fav ? 'Remove from favourites' : 'Add to favourites',
+            on: fav,
+            onPressed: () => model.setFavourite(c, !fav),
+          ),
+          TvIconButton(
+            icon: Icons.more_horiz,
+            label: 'More options',
+            onPressed: () => showCollectionOptions(context, c, onPage: true),
+          ),
+        ],
+        below: description == null ? null : TvDescription(description, lines: 3, title: c.name),
+      ),
+      items: rows,
+      itemBuilder: (context, x, i, node) => _EpisodeRow(video: x, node: node, isNext: false),
+    );
   }
 }
 
