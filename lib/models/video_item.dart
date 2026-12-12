@@ -277,6 +277,45 @@ class VideoItem {
         setName: setName,
       );
 
+  /// A copy with other ratings and extra details (Part 7 step 3): its own, and its series'.
+  VideoItem withInfo(VideoInfo? info) => _copy(info: info, showInfo: showInfo);
+  VideoItem withShowInfo(VideoInfo? showInfo) => _copy(info: info, showInfo: showInfo);
+
+  VideoItem _copy({required VideoInfo? info, required VideoInfo? showInfo}) => VideoItem(
+        id: id,
+        path: path,
+        title: title,
+        collection: collection,
+        category: category,
+        season: season,
+        episode: episode,
+        subSeason: subSeason,
+        part: part,
+        seasonTitle: seasonTitle,
+        extra: extra,
+        specialTitle: specialTitle,
+        year: year,
+        genre: genre,
+        description: description,
+        duration: duration,
+        width: width,
+        height: height,
+        modifiedMs: modifiedMs,
+        sizeBytes: sizeBytes,
+        thumb: thumb,
+        cover: cover,
+        seasonCover: seasonCover,
+        info: info,
+        showInfo: showInfo,
+        subtitles: subtitles,
+        addedMs: addedMs,
+        scan: scan,
+        showPlot: showPlot,
+        nfoMs: nfoMs,
+        videoCodec: videoCodec,
+        setName: setName,
+      );
+
   /// A copy marked special with [title] (0.1.66), or not special when null.
   VideoItem withSpecial(String? title) =>
       title == specialTitle ? this : _with(specialTitle: title, clear: title == null ? const {'specialTitle'} : const {});
@@ -381,6 +420,9 @@ class VideoEdit {
   /// 'episode', 'subSeason', and since 10 Dec 2026 'collection').
   final Set<String> cleared;
 
+  /// Changes to its ratings and extra details (Part 7 step 3, 12 Dec 2026).
+  final InfoEdit? info;
+
   const VideoEdit({
     this.title,
     this.collection,
@@ -392,6 +434,7 @@ class VideoEdit {
     this.genre,
     this.description,
     this.cleared = const {},
+    this.info,
   });
 
   bool get isEmpty =>
@@ -404,12 +447,14 @@ class VideoEdit {
       year == null &&
       genre == null &&
       description == null &&
-      cleared.isEmpty;
+      cleared.isEmpty &&
+      (info?.isEmpty ?? true);
 
   /// The video as the user wants to see it. An emptied collection (10 Dec 2026): a film (no
   /// season or episode) stands on its own under its title; an episode goes under [noCollectionName].
   VideoItem applyTo(VideoItem v) {
-    final out = _applyDetails(v);
+    var out = _applyDetails(v);
+    if (info case final i? when !i.isEmpty) out = out.withInfo(i.apply(out.info));
     if (!cleared.contains('collection')) return out;
     return out._with(collection: out.season == null && out.episode == null ? out.title : noCollectionName);
   }
@@ -442,6 +487,7 @@ class VideoEdit {
     String? genre,
     String? description,
     Set<String> clear = const {},
+    InfoEdit? info,
   }) {
     final set = {
       if (collection != null) 'collection',
@@ -464,6 +510,7 @@ class VideoEdit {
       genre: clear.contains('genre') ? null : (genre ?? this.genre),
       description: clear.contains('description') ? null : (description ?? this.description),
       cleared: {for (final c in cleared) if (!set.contains(c)) c, ...clear},
+      info: info ?? this.info,
     );
   }
 
@@ -480,6 +527,7 @@ class VideoEdit {
     int? episode,
     int? subSeason,
     bool seasonKnown = false,
+    InfoEdit? info,
   }) {
     String? differs(String typed, String? was) {
       final t = typed.trim();
@@ -506,6 +554,7 @@ class VideoEdit {
         if (seasonKnown && episode == null && original.episode != null) 'episode',
         if (seasonKnown && season != null && subSeason == null && original.subSeason != null) 'subSeason',
       },
+      info: info == null || info.isEmpty ? null : info,
     );
   }
 
@@ -520,6 +569,7 @@ class VideoEdit {
         if (genre != null) 'genre': genre,
         if (description != null) 'description': description,
         if (cleared.isNotEmpty) 'cleared': cleared.toList()..sort(),
+        if (info case final i? when !i.isEmpty) 'info': i.toJson(),
       };
 
   factory VideoEdit.fromJson(Map<String, dynamic> j) => VideoEdit(
@@ -533,6 +583,7 @@ class VideoEdit {
         genre: j['genre'] as String?,
         description: j['description'] as String?,
         cleared: {...(j['cleared'] as List? ?? const []).cast<String>()},
+        info: InfoEdit.fromJson(j['info']),
       );
 }
 

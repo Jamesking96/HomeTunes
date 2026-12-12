@@ -28,6 +28,7 @@ import 'services/playback_log.dart';
 import 'services/storage.dart';
 import 'services/video_drawing.dart' show setVideoEdgeTrim;
 import 'services/video_genre_lookup.dart';
+import 'services/video_rating_lookup.dart';
 import 'services/video_thumbnails.dart';
 import 'state/bookmarks_model.dart';
 import 'state/downloads_model.dart';
@@ -154,6 +155,8 @@ Future<void> main() async {
     ..thumbnailer = VideoThumbnailer(p.join(storage.artDir, 'video'))
     // Genres for collections with none (4 Nov 2026; Settings › Online lookups can switch it off).
     ..genreLookup = VideoGenreLookup();
+  // Ratings for films and shows with none (Part 7 step 4; Settings › Online lookups).
+  videos.ratingLookup = VideoRatingLookup(omdbKey: videos.omdbKey);
   await safely('videos', videos.load);
 
   // Books whose folder moved get a new id: their listening place follows (after each rebuild,

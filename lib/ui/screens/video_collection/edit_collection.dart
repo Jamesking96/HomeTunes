@@ -11,6 +11,7 @@ import '../../../state/video_types.dart' show collectionType, videoType;
 import '../../widgets/genre_lookup_button.dart';
 import '../../theme.dart';
 import '../../widgets/save_nfo.dart';
+import '../../widgets/video_info_form.dart';
 import '../video_pictures.dart';
 import '../../tv/tv_keyboard.dart' show TvTextField;
 
@@ -196,12 +197,16 @@ class _EditCollectionState extends State<_EditCollection> {
   bool _saving = false;
   // Look: the collection's own picture shape, or the usual one (null).
   late PictureShape? _shape = context.read<VideoLibraryModel>().ownCollectionShapeOf(c);
+  // Ratings and details (Part 7 step 3): a film's own, or the show's.
+  late final _info = VideoInfoForm(
+      context.read<VideoLibraryModel>().collectionInfo(c), context.read<VideoLibraryModel>().collectionInfoAsFound(c));
 
   @override
   void dispose() {
     for (final t in [_name, _category, _year, _genre, _description]) {
       t.dispose();
     }
+    _info.dispose();
     super.dispose();
   }
 
@@ -212,9 +217,16 @@ class _EditCollectionState extends State<_EditCollection> {
       setState(() => _yearError = 'A year like 2019');
       return;
     }
+    final typedInfo = _info.read();
+    if (typedInfo == null) {
+      setState(() {}); // shows what's wrong under the box
+      return;
+    }
     setState(() => _saving = true);
     final model = context.read<VideoLibraryModel>();
     final name = _name.text.trim();
+    // Before a rename, which carries a show's details across.
+    await model.setCollectionInfo(c, typedInfo);
     final category = _category.text.trim();
     final genre = _genre.text.trim();
     // Before a rename, which carries the shape across.
@@ -321,6 +333,7 @@ class _EditCollectionState extends State<_EditCollection> {
               usual: model.library.settings.video.collectionPictureShape,
               onChanged: (s) => setState(() => _shape = s),
             ),
+            _info.build(context, redraw: () => setState(() {}), enabled: !_saving),
             const SizedBox(height: 8),
             const SaveNfoCheckbox(),
           ]),

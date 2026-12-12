@@ -499,6 +499,8 @@ class LibraryModel extends ChangeNotifier {
 
   Future<void> setOnlineVideoGenres(bool on) => settings.online.setOnlineVideoGenres(on);
 
+  Future<void> setOnlineVideoRatings(bool on) => settings.online.setOnlineVideoRatings(on);
+
   Future<void> setOnlineCovers(bool on) => settings.online.setOnlineCovers(on);
 
   /// Writes the scanned/synced songs (and the missing ones being kept) to library.json.

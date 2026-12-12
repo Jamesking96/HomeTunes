@@ -198,6 +198,32 @@ String _unescape(String s) {
 String _escape(String s) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/// Tags written once per line of their value (Part 7 step 3).
+const nfoListTags = {'studio', 'director', 'credits'};
+
+/// The .nfo fields for the ratings and details a user changed (Part 7 step 3): [changed] names
+/// the [VideoInfo.fields] they edited, [info] is the details as they are now. Ratings are written
+/// Jellyfin's way (`<rating>`, `<criticrating>`), and Kodi's `<ratings>` block goes so the two
+/// can't disagree; writers go in `<credits>` (Jellyfin's `<writer>` is taken out).
+Map<String, String?> nfoInfoFields(Set<String> changed, VideoInfo? info) {
+  final i = info ?? VideoInfo.none;
+  String? lines(List<String> l) => l.isEmpty ? null : l.join('\n');
+  return {
+    if (changed.contains('audience') || changed.contains('critics')) ...{
+      'ratings': null,
+      'rating': i.audience?.toStringAsFixed(1),
+      'criticrating': i.critics?.toString(),
+    },
+    if (changed.contains('tagline')) 'tagline': i.tagline,
+    if (changed.contains('studios')) 'studio': lines(i.studios),
+    if (changed.contains('directors')) 'director': lines(i.directors),
+    if (changed.contains('writers')) ...{'writer': null, 'credits': lines(i.writers)},
+    if (changed.contains('originalTitle')) 'originaltitle': i.originalTitle,
+    if (changed.contains('premiered')) 'premiered': i.premiered,
+    if (changed.contains('cast')) 'actor': lines([for (final c in i.cast) '${c.name}\t${c.role ?? ''}']),
+  };
+}
+
 /// One .nfo file to write: its path, its top element ("episodedetails", "movie", "tvshow"), and
 /// the tags to set, in order. A null value removes that tag.
 class NfoJob {
@@ -243,7 +269,22 @@ String updateNfo(String? existing, String root, Map<String, String?> fields) {
                 : tag.toLowerCase() == 'genre'
                     // One <genre> per genre (4 Nov 2026), as Jellyfin and Kodi read them.
                     ? [for (final g in genresIn(value)) '  <genre>${_escape(g)}</genre>\n'].join()
-                    : '  <$tag>${_escape(value)}</$tag>\n';
+                    : nfoListTags.contains(tag.toLowerCase())
+                        // One tag per line of the value (Part 7 step 3): studios, directors, writers.
+                        ? [
+                            for (final l in value.split('\n'))
+                              if (l.trim().isNotEmpty) '  <$tag>${_escape(l.trim())}</$tag>\n'
+                          ].join()
+                        : tag.toLowerCase() == 'actor'
+                            // One <actor> per line: "name\trole".
+                            ? [
+                                for (final l in value.split('\n'))
+                                  if (l.split('\t').first.trim() case final name when name.isNotEmpty)
+                                    '  <actor>\n    <name>${_escape(name)}</name>\n'
+                                        '${l.contains('\t') && l.split('\t')[1].trim().isNotEmpty ? '    <role>${_escape(l.split('\t')[1].trim())}</role>\n' : ''}'
+                                        '  </actor>\n'
+                              ].join()
+                            : '  <$tag>${_escape(value)}</$tag>\n';
     if (first != null) {
       text = text.replaceRange(first.start, first.end, line);
       // Any repeats (the other <genre> tags) go: the new line has them all.

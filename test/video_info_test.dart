@@ -181,6 +181,45 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('Edit collection › Ratings and details: typed, checked, saved, and ↶ puts one back', (tester) async {
+      VideoItem ep(int e) => VideoItem(
+            id: 'jf:den:$e',
+            path: 'jellyfin://den/$e.mkv',
+            title: 'Episode $e',
+            collection: 'Silo',
+            category: 'TV',
+            season: 1,
+            episode: e,
+            showInfo: const VideoInfo(audience: 8.1, tagline: 'Old line'),
+          );
+      await tester.runAsync(() async => videos.setServerVideos('den', [ep(1), ep(2)]));
+      final silo = videos.collectionNamed('Silo')!;
+      await pump(tester, Builder(builder: (context) => TextButton(onPressed: () => showEditCollection(context, silo), child: const Text('open'))));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('info-section')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('info-audience')), '11');
+      await tester.enterText(find.byKey(const ValueKey('info-tagline')), 'New line');
+      await tester.enterText(find.byKey(const ValueKey('info-cast')), 'Rebecca Ferguson as Juliette\nCommon');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('A score from 0.1 to 10, like 7.8'), findsOneWidget);
+      // ↶ puts the audience score back to what the server says.
+      await tester.tap(find.byKey(const ValueKey('revert-info-audience')));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Save'));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pumpAndSettle();
+      final info = videos.collectionInfo(videos.collectionNamed('Silo')!)!;
+      expect(info.audience, 8.1);
+      expect(info.tagline, 'New line');
+      expect(info.cast.map((c) => '${c.name}/${c.role}'), ['Rebecca Ferguson/Juliette', 'Common/null']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets('a show\'s page: the show\'s ratings, and each episode\'s on its row', (tester) async {
       VideoItem ep(int e, double score) => VideoItem(
             id: 'jf:den:$e',

@@ -8,6 +8,7 @@
   "onlineLyrics": false,
   "onlineVideoArt": false,
   "onlineVideoGenres": false,
+  "onlineVideoRatings": false,
   "serverBooks": false,
   "gaplessPlayback": false,
   "replayGain": "album",

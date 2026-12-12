@@ -57,6 +57,24 @@ class VideoInfo {
 
   static const none = VideoInfo();
 
+  /// The details the user can edit (Part 7 step 3), by name.
+  static const fields = ['audience', 'critics', 'tagline', 'studios', 'directors', 'writers', 'originalTitle', 'premiered', 'cast'];
+
+  Object? valueAt(String field) => switch (field) {
+        'audience' => audience,
+        'critics' => critics,
+        'tagline' => tagline,
+        'studios' => studios,
+        'directors' => directors,
+        'writers' => writers,
+        'originalTitle' => originalTitle,
+        'premiered' => premiered,
+        'cast' => [for (final c in cast) c.toJson()],
+        _ => null,
+      };
+
+  bool emptyAt(String field) => switch (valueAt(field)) { null => true, final List l => l.isEmpty, _ => false };
+
   bool get isEmpty =>
       audience == null &&
       critics == null &&
@@ -159,3 +177,78 @@ List<String> ratingTexts(VideoInfo? info) => [
 
 /// An episode's score on its row: "8.4/10".
 String? scoreText(VideoInfo? info) => info?.audience == null ? null : '${info!.audience!.toStringAsFixed(1)}/10';
+
+/// The user's changes to ratings and extra details (Part 7 step 3, 12 Dec 2026): what they set
+/// ([set]; empty fields mean "as the file / server says") and what they emptied on purpose
+/// ([cleared], by field name: [VideoInfo.fields]).
+class InfoEdit {
+  final VideoInfo set;
+  final Set<String> cleared;
+  const InfoEdit({this.set = VideoInfo.none, this.cleared = const {}});
+
+  bool get isEmpty => set.isEmpty && cleared.isEmpty;
+
+  /// The names of the fields this edit changes.
+  Set<String> get changed => {...cleared, for (final f in VideoInfo.fields) if (!set.emptyAt(f)) f};
+
+  /// [base] as the user wants it. Null when nothing is left.
+  VideoInfo? apply(VideoInfo? base) {
+    if (isEmpty) return base;
+    final b = base ?? VideoInfo.none;
+    T pick<T>(String f, T mine, T theirs, T empty) => cleared.contains(f) ? empty : (set.emptyAt(f) ? theirs : mine);
+    final out = VideoInfo(
+      audience: pick('audience', set.audience, b.audience, null),
+      critics: pick('critics', set.critics, b.critics, null),
+      tagline: pick('tagline', set.tagline, b.tagline, null),
+      studios: pick('studios', set.studios, b.studios, const []),
+      directors: pick('directors', set.directors, b.directors, const []),
+      writers: pick('writers', set.writers, b.writers, const []),
+      originalTitle: pick('originalTitle', set.originalTitle, b.originalTitle, null),
+      premiered: pick('premiered', set.premiered, b.premiered, null),
+      imdbId: b.imdbId,
+      tmdbId: b.tmdbId,
+      cast: pick('cast', set.cast, b.cast, const []),
+    );
+    return out.isEmpty ? null : out;
+  }
+
+  /// The edit that turns [original] into [typed] (what the boxes say): only what differs is kept,
+  /// and an emptied box is remembered as cleared.
+  static InfoEdit fromForm(VideoInfo? original, VideoInfo typed) {
+    final o = original ?? VideoInfo.none;
+    final keep = <String>{}, clear = <String>{};
+    for (final f in VideoInfo.fields) {
+      if (_eq(o.valueAt(f), typed.valueAt(f))) continue;
+      typed.emptyAt(f) ? clear.add(f) : keep.add(f);
+    }
+    T only<T>(String f, T v, T empty) => keep.contains(f) ? v : empty;
+    return InfoEdit(
+      set: VideoInfo(
+        audience: only('audience', typed.audience, null),
+        critics: only('critics', typed.critics, null),
+        tagline: only('tagline', typed.tagline, null),
+        studios: only('studios', typed.studios, const []),
+        directors: only('directors', typed.directors, const []),
+        writers: only('writers', typed.writers, const []),
+        originalTitle: only('originalTitle', typed.originalTitle, null),
+        premiered: only('premiered', typed.premiered, null),
+        cast: only('cast', typed.cast, const []),
+      ),
+      cleared: clear,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (!set.isEmpty) 'set': set.toJson(),
+        if (cleared.isNotEmpty) 'cleared': cleared.toList()..sort(),
+      };
+
+  static InfoEdit? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final e = InfoEdit(
+      set: VideoInfo.fromJson(j['set']) ?? VideoInfo.none,
+      cleared: {for (final c in j['cleared'] is List ? j['cleared'] as List : const []) if (c is String && VideoInfo.fields.contains(c)) c},
+    );
+    return e.isEmpty ? null : e;
+  }
+}
