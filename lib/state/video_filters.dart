@@ -1,6 +1,7 @@
 // Videos (0.1.40): the Videos tab's search, "show" chips, filters and sort orders, as plain functions
 // (no Flutter), so they're unit tested directly (test/videos_test.dart).
 import '../models/video_item.dart';
+import 'video_groups.dart' show collectionScore, criticsFilterChoices, criticsFilterValues, infoOfCollection, ratingFilterChoices, ratingFilterValues, videoScore;
 import 'library_index.dart' show sortKey;
 import 'filters.dart';
 import 'sort_order.dart';
@@ -10,7 +11,7 @@ import 'source_filter.dart';
 enum VideoShow { all, continueWatching, unwatched, watched }
 
 /// The sort menu. Some sorts split the grid into headed groups.
-enum VideoSort { collection, season, title, genre, recentlyAdded, recentlyWatched, year, longest }
+enum VideoSort { collection, season, title, genre, recentlyAdded, recentlyWatched, year, longest, rating }
 
 String videoShowLabel(VideoShow s) => switch (s) {
       VideoShow.all => 'All',
@@ -28,6 +29,7 @@ String videoSortLabel(VideoSort s) => switch (s) {
       VideoSort.recentlyWatched => 'Recently watched',
       VideoSort.year => 'Year',
       VideoSort.longest => 'Length',
+      VideoSort.rating => 'Rating',
     };
 
 /// What each video sort orders by, for Ascending / Descending (0.1.69).
@@ -36,6 +38,7 @@ SortWords videoSortWords(VideoSort s) => switch (s) {
       VideoSort.season => SortWords.order,
       VideoSort.recentlyAdded || VideoSort.recentlyWatched || VideoSort.year => SortWords.date,
       VideoSort.longest => SortWords.length,
+      VideoSort.rating => SortWords.number,
     };
 
 /// Whether a video with [place] belongs under chip [show].
@@ -149,6 +152,14 @@ List<(String?, List<VideoItem>)> sortVideos(
           return c != 0 ? c : _byTitle(a, b);
         }))
       ];
+    case VideoSort.rating:
+      // Highest rated first (Part 7); videos with no rating after, by title.
+      return [
+        (null, list..sort((a, b) {
+          final c = (videoScore(b) ?? -1).compareTo(videoScore(a) ?? -1);
+          return c != 0 ? c : _byTitle(a, b);
+        }))
+      ];
     case VideoSort.longest:
       return [
         (null, list..sort((a, b) {
@@ -239,6 +250,10 @@ final videoFilterFields = <FilterField<VideoItem>>[
   FilterField('Length', (v) => [?videoLengthGroup(v.duration)], order: _inOrder(videoLengthGroups)),
   FilterField('Picture', (v) => [?videoQuality(v)], order: _inOrder(videoQualityGroups)),
   FilterField('File type', (v) => [v.format]),
+  // Ratings (Part 7): a minimum audience score, and a minimum critics' score.
+  FilterField('Rating', (v) => ratingFilterValues(videoScore(v)), order: _inOrder(ratingFilterChoices)),
+  FilterField('Critics', (v) => criticsFilterValues(v.info?.critics ?? v.showInfo?.critics),
+      order: _inOrder(criticsFilterChoices), onlyWhenSeveral: true),
 ];
 
 /// The videos that have every picked value.
@@ -248,7 +263,7 @@ List<VideoItem> filterVideos(List<VideoItem> videos, Filters filters) =>
 // ---- the Collections and Favourites sub-tabs ----
 
 /// The Collections tab's sort menu.
-enum CollectionSort { category, name, genre, recentlyAdded, recentlyWatched, mostVideos, year }
+enum CollectionSort { category, name, genre, recentlyAdded, recentlyWatched, mostVideos, year, rating }
 
 String collectionSortLabel(CollectionSort s) => switch (s) {
       CollectionSort.category => 'Category',
@@ -258,13 +273,14 @@ String collectionSortLabel(CollectionSort s) => switch (s) {
       CollectionSort.recentlyWatched => 'Recently watched',
       CollectionSort.mostVideos => 'Most videos',
       CollectionSort.year => 'Year',
+      CollectionSort.rating => 'Rating',
     };
 
 /// What each collection sort orders by, for Ascending / Descending (0.1.69).
 SortWords collectionSortWords(CollectionSort s) => switch (s) {
       CollectionSort.category || CollectionSort.name || CollectionSort.genre => SortWords.text,
       CollectionSort.recentlyAdded || CollectionSort.recentlyWatched || CollectionSort.year => SortWords.date,
-      CollectionSort.mostVideos => SortWords.number,
+      CollectionSort.mostVideos || CollectionSort.rating => SortWords.number,
     };
 
 /// What the Collections tab can be filtered by.
@@ -273,6 +289,9 @@ final collectionFilterFields = <FilterField<VideoCollection>>[
   FilterField('Category', (c) => [if (c.category != null && c.category!.trim().isNotEmpty) c.category!.trim()]),
   FilterField('Genre', (c) => c.genres),
   FilterField('Decade', (c) => [?decadeOf(c.year)]),
+  FilterField('Rating', (c) => ratingFilterValues(collectionScore(c)), order: _inOrder(ratingFilterChoices)),
+  FilterField('Critics', (c) => criticsFilterValues(infoOfCollection(c)?.critics),
+      order: _inOrder(criticsFilterChoices), onlyWhenSeveral: true),
 ];
 
 /// Collections whose name, category, genre or year contain every word of [query].
@@ -317,5 +336,9 @@ List<(String?, List<VideoCollection>)> sortCollections(
       return [(null, out..sort((a, b) => b.videos.length != a.videos.length ? b.videos.length.compareTo(a.videos.length) : byName(a, b)))];
     case CollectionSort.year:
       return [(null, out..sort((a, b) => (b.year ?? 0) != (a.year ?? 0) ? (b.year ?? 0).compareTo(a.year ?? 0) : byName(a, b)))];
+    case CollectionSort.rating:
+      // Highest rated first (Part 7); collections with no rating after, A–Z.
+      final score = {for (final c in out) c: collectionScore(c) ?? -1};
+      return [(null, out..sort((a, b) => score[b] != score[a] ? score[b]!.compareTo(score[a]!) : byName(a, b)))];
   }
 }

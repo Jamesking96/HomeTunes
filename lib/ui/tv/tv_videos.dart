@@ -19,7 +19,7 @@ import '../../models/video_group.dart';
 import '../../models/video_item.dart';
 import '../../state/library_index.dart' show sortKey;
 import '../../state/library_model.dart';
-import '../../state/video_groups.dart' show isFilm;
+import '../../state/video_groups.dart' show collectionScore, isFilm, videoScore;
 import '../../state/video_library_model.dart';
 import '../../state/video_types.dart';
 import '../nav.dart';
@@ -49,7 +49,8 @@ enum TvVideoSort {
   recentlyAdded('Recently added'),
   recentlyWatched('Recently watched'),
   mostEpisodes('Most episodes'),
-  notWatchedFirst('Not watched first');
+  notWatchedFirst('Not watched first'),
+  rating('Rating');
 
   const TvVideoSort(this.label);
   final String label;
@@ -94,10 +95,12 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
         TvVideoSort.recentlyAdded => [...list]..sort((a, b) => b.addedMs.compareTo(a.addedMs)),
         TvVideoSort.recentlyWatched => [...list]..sort((a, b) => v.lastWatchedMs(b).compareTo(v.lastWatchedMs(a))),
         TvVideoSort.mostEpisodes => byMostEpisodes(list),
+        TvVideoSort.rating => [...list]..sort((a, b) => (collectionScore(b) ?? -1).compareTo(collectionScore(a) ?? -1)),
         TvVideoSort.notWatchedFirst => byNotWatchedFirst<VideoCollection>(list, (c) => _stateOf(v, c), (c) => c.name),
       });
 
   List<VideoItem> _sortedVideos(VideoLibraryModel v, List<VideoItem> list) => _reversed(switch (_sort) {
+        TvVideoSort.rating => [...list]..sort((a, b) => (videoScore(b) ?? -1).compareTo(videoScore(a) ?? -1)),
         TvVideoSort.title || TvVideoSort.mostEpisodes => [...list]..sort((a, b) => sortKey(a.title).compareTo(sortKey(b.title))),
         TvVideoSort.genre => byGenre<VideoItem>(list, (x) => x.genres, (x) => '${x.collection} ${x.title}'),
         TvVideoSort.recentlyAdded => [...list]..sort((a, b) => (b.addedMs ?? 0).compareTo(a.addedMs ?? 0)),
