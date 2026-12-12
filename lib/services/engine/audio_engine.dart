@@ -4,11 +4,13 @@
 // the app (media_kit_audio_engine.dart), and a fake one in tests (test/fake_audio_engine.dart).
 // It's exactly what PlayerModel uses, nothing more.
 
-/// One file or stream to play, starting part-way in when [start] is given.
+/// One file or stream to play, starting part-way in when [start] is given. [headers] go with a
+/// stream's request (a Jellyfin song's sign-in, Part 5: never in the address).
 class EngineMedia {
-  const EngineMedia(this.uri, {this.start});
+  const EngineMedia(this.uri, {this.start, this.headers});
   final String uri;
   final Duration? start;
+  final Map<String, String>? headers;
 }
 
 abstract class AudioEngine {

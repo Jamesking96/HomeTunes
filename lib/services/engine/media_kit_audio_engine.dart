@@ -37,9 +37,9 @@ class MediaKitAudioEngine implements AudioEngine {
 
   @override
   Future<void> openList(List<EngineMedia> items, {required bool play}) =>
-      _player.open(Playlist([for (final m in items) Media(m.uri, start: m.start)], index: 0), play: play);
+      _player.open(Playlist([for (final m in items) Media(m.uri, start: m.start, httpHeaders: m.headers)], index: 0), play: play);
   @override
-  Future<void> add(EngineMedia item) => _player.add(Media(item.uri, start: item.start));
+  Future<void> add(EngineMedia item) => _player.add(Media(item.uri, start: item.start, httpHeaders: item.headers));
   @override
   Future<void> remove(int index) => _player.remove(index);
   @override

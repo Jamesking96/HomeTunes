@@ -342,7 +342,10 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
       final ahead = _songToLoadAhead();
       _engineIds = [t.id, if (ahead != null) ahead.$1.id];
       // Replace the engine's whole list with [this song, next song] and start at the first.
-      await _player.openList([EngineMedia(uri, start: start), if (ahead != null) EngineMedia(ahead.$2)], play: true);
+      await _player.openList([
+        EngineMedia(uri, start: start, headers: library.playHeaders(t)),
+        if (ahead != null) EngineMedia(ahead.$2, headers: library.playHeaders(ahead.$1)),
+      ], play: true);
       // Make sure the new song actually starts, even if playback was paused
       // (e.g. pressing Next while paused, or after the previous song ended).
       if (!_player.isPlaying) await _player.play();
@@ -450,7 +453,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
         _engineIds.removeLast();
       }
       if (want != null) {
-        await _player.add(EngineMedia(want.$2));
+        await _player.add(EngineMedia(want.$2, headers: library.playHeaders(want.$1)));
         _engineIds.add(want.$1.id);
       }
     } catch (e) {

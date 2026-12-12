@@ -83,6 +83,9 @@ extension LibraryServer on LibraryModel {
           // The server may have been forgotten or switched off while we synced.
           if (!identical(c, _client)) return;
           _remote = result.tracks;
+          // Songs Jellyfin has too are shown once, from Jellyfin (Part 5).
+          final moved = _matchDuplicates();
+          if (moved.isNotEmpty) await _remapIds(moved);
           await _saveLibrary();
           if (result.failedAlbums > 0) {
             error = 'Synced, but ${result.failedAlbums} album(s) could not be read from the server.';

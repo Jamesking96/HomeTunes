@@ -24,6 +24,7 @@ import '../../../services/subsonic_client.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
 import '../../../state/server_books.dart';
+import '../../../state/server_music.dart';
 import '../../../state/server_reader.dart';
 import '../../../state/server_videos.dart';
 import '../../../state/servers_model.dart';
@@ -570,6 +571,8 @@ class _ServerTypesNote extends StatelessWidget {
 ServerReader? _readerFor(BuildContext context, ServerEntry s, MediaKind kind, {bool listen = true}) {
   if (s.isMain || !s.type.playsKind(kind)) return null;
   if (kind == MediaKind.videos && s.type == ServerType.jellyfin) return Provider.of<ServerVideosModel?>(context, listen: listen);
+  // A Jellyfin server's music (Part 5, 12 Dec 2026).
+  if (kind == MediaKind.music && s.type == ServerType.jellyfin) return Provider.of<JellyfinMusic?>(context, listen: listen);
   if (kind == MediaKind.audiobooks && s.type == ServerType.audiobookshelf) {
     return Provider.of<ServerBooksModel?>(context, listen: listen);
   }
@@ -585,21 +588,24 @@ Future<void> showServerLibraries(BuildContext context, ServerReader model, Serve
         listenable: model,
         builder: (ctx, _) {
           final views = model.libraryChoicesOf(server);
-          final videos = model.readsKind == MediaKind.videos;
+          final kind = model.readsKind;
+          final (what, tab) = switch (kind) {
+            MediaKind.videos => ('video', 'videos out of the Videos tab'),
+            MediaKind.music => ('music', 'songs out of your library'),
+            MediaKind.audiobooks => ('book', 'books out of the Books tab'),
+          };
           return AlertDialog(
             title: Text('${server.name}: libraries'),
             content: SizedBox(
               width: 420,
               child: views.isEmpty
-                  ? Text('No ${videos ? 'video' : 'book'} libraries found yet. Use Sync now to read the server.')
+                  ? Text('No $what libraries found yet. Use Sync now to read the server.')
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          videos
-                              ? 'Untick a library to leave its videos out of the Videos tab.'
-                              : 'Untick a library to leave its books out of the Books tab.',
+                          'Untick a library to leave its $tab.',
                           style: TextStyle(fontSize: 12, color: AppColors.textDim),
                         ),
                         const SizedBox(height: 8),

@@ -39,6 +39,7 @@ import 'library_model.dart';
 import 'listening_model.dart';
 import 'playlists_model.dart';
 import 'remote_books.dart';
+import 'remote_music.dart';
 import 'remote_videos.dart';
 import 'server_videos.dart' show ServerVideosModel, serverSubtitle, serverSubtitleFiles;
 import 'source_filter.dart';
@@ -654,7 +655,7 @@ class DownloadsModel extends ChangeNotifier {
   int download(Iterable<DownloadItem> items, DownloadQuality quality, {DownloadOrigin origin = DownloadOrigin.manual}) {
     var added = 0;
     for (final it in items) {
-      if (!isRemoteVideoId(it.id) && !isRemoteBookId(it.id) && !it.id.startsWith('server:')) continue; // only server things
+      if (!isRemoteVideoId(it.id) && !isRemoteBookId(it.id) && !isServerSongId(it.id)) continue; // only server things
       final old = _entries[it.id];
       if (old != null) {
         if (old.state == DownloadState.failed) {
@@ -1404,6 +1405,14 @@ class AppDownloadSources implements DownloadSources {
           ? null
           : (url: r.url, headers: r.headers, ext: r.ext, subtitles: const <({String url, String format})>[], hls: false);
     }
+    // A Jellyfin song (Part 5): the original file, with the sign-in in a header.
+    if (isRemoteMusicId(t.id)) {
+      if (library.remoteMusic == null || !await library.remoteMusic!.prepare(t)) return null;
+      final s = library.remoteMusic!.streamFor(t);
+      return s == null
+          ? null
+          : (url: s.url, headers: s.headers, ext: s.ext, subtitles: const <({String url, String format})>[], hls: false);
+    }
     final url = library.serverDownloadUrl(t, kbps: e.quality.limit);
     if (url == null) return null;
     return (
@@ -1425,6 +1434,7 @@ class AppDownloadSources implements DownloadSources {
     final t = library.byId(e.id);
     if (t == null) return 'This song isn\'t on the server any more.';
     if (isRemoteBookId(t.id)) return library.remoteBooks?.problemFor(t) ?? 'The Audiobookshelf server can\'t be reached.';
+    if (isRemoteMusicId(t.id)) return library.remoteMusic?.problemFor(t) ?? 'The Jellyfin server can\'t be reached.';
     return 'The music server isn\'t connected (Settings › Servers).';
   }
 }

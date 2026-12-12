@@ -46,6 +46,7 @@ import 'state/player_model.dart';
 import 'state/playlists_model.dart';
 import 'state/selection_model.dart';
 import 'state/server_books.dart';
+import 'state/server_music.dart';
 import 'state/server_videos.dart';
 import 'state/servers_model.dart';
 import 'state/sleep_timer.dart';
@@ -206,6 +207,17 @@ Future<void> main() async {
     appVersion: updates.currentVersion ?? '0',
   );
   await safely('server videos', serverVideos.load);
+  // Music from Jellyfin servers (Part 5, 12 Dec 2026): read in the same sync as their videos;
+  // what was read last time shows at once.
+  final serverMusic = JellyfinMusic(
+    storage: profile.storage,
+    library: library,
+    servers: servers,
+    host: serverVideos,
+    artDir: storage.artDir,
+  );
+  serverVideos.music = serverMusic;
+  await safely('server music', serverMusic.load);
   // Audiobooks from Audiobookshelf servers (0.2.7): what was read last time shows at once; the
   // servers are read again once the app is up. Places go both ways (ListeningModel.onPlaceSaved).
   final serverBooks = ServerBooksModel(
@@ -418,6 +430,7 @@ class _AppProfileHost implements ProfileHost {
     serverVideos.knowServers();
     serverBooks.knowServers();
     await serverVideos.useStorage(personal);
+    await serverVideos.music?.useStorage(personal);
     await serverBooks.useStorage(personal);
     servers.announce();
     listening.adoptMoved(library.books);
@@ -539,6 +552,8 @@ class HomeTunesApp extends StatelessWidget {
         if (history != null) ChangeNotifierProvider<PlayHistory>.value(value: history!),
         if (servers != null) ChangeNotifierProvider<ServersModel>.value(value: servers!),
         if (serverVideos != null) ChangeNotifierProvider<ServerVideosModel>.value(value: serverVideos!),
+        // Music from Jellyfin servers (Part 5): Settings › Servers and the reading notice.
+        if (serverVideos?.music != null) ChangeNotifierProvider<JellyfinMusic>.value(value: serverVideos!.music!),
         if (serverBooks != null) ChangeNotifierProvider<ServerBooksModel>.value(value: serverBooks!),
         // Downloads (0.2.3). Read as DownloadsModel? (download_ui.dart's downloadsOf), so it's
         // provided under the nullable type and screens work without it in tests.

@@ -82,6 +82,26 @@ Map<String, String> matchMovedTracks(Iterable<Track> gone, Iterable<Track> added
   return result;
 }
 
+/// The songs two servers both have (Part 5, 12 Dec 2026): the music server's [subsonic] songs and
+/// a Jellyfin server's [jellyfin] ones, matched by title, artist, album and track number, with
+/// lengths within 2 seconds. Only one-to-one matches count, so two copies of an album are never
+/// mixed up. Returns music-server id → Jellyfin id.
+Map<String, String> matchDuplicateSongs(Iterable<Track> subsonic, Iterable<Track> jellyfin) {
+  final bySignature = <String, List<Track>>{};
+  for (final t in jellyfin) {
+    (bySignature[signature(t)] ??= []).add(t);
+  }
+  final claimed = <String, int>{};
+  final pick = <String, String>{};
+  for (final s in subsonic) {
+    final same = [for (final t in bySignature[signature(s)] ?? const <Track>[]) if (_closeLength(s, t)) t.id];
+    if (same.length != 1) continue;
+    pick[s.id] = same.single;
+    claimed[same.single] = (claimed[same.single] ?? 0) + 1;
+  }
+  return {for (final e in pick.entries) if (claimed[e.value] == 1) e.key: e.value};
+}
+
 /// Path split into lower-case parts, whichever slashes it uses.
 List<String> pathParts(String path) =>
     path.toLowerCase().split(RegExp(r'[\\/]+')).where((s) => s.isNotEmpty).toList();

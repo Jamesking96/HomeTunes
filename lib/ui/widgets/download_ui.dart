@@ -17,6 +17,7 @@ import '../../state/downloads_model.dart';
 import '../../state/library_model.dart';
 import '../nav.dart';
 import '../../state/remote_books.dart' show isRemoteBookId;
+import '../../state/remote_music.dart' show isServerSongId;
 import '../theme.dart';
 
 /// The downloads, or null where the app doesn't provide them.
@@ -94,7 +95,7 @@ List<DownloadOption> downloadOptions(
 }
 
 /// Whether [id] is something from a server (only those can be downloaded).
-bool isServerDownloadId(String id) => id.startsWith('server:') || id.startsWith('jf:') || isRemoteBookId(id);
+bool isServerDownloadId(String id) => isServerSongId(id) || id.startsWith('jf:') || isRemoteBookId(id);
 
 /// Audiobookshelf books (0.2.7) only come as the original file (the server doesn't make smaller
 /// copies), so there's no copy to choose.

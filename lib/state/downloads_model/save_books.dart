@@ -30,7 +30,7 @@ extension SaveBooks on DownloadsModel {
 
   /// The parts of [b] that come from a server (only those can be saved).
   static List<Track> serverParts(Book b) =>
-      [for (final t in b.parts) if (isRemoteBookId(t.id) || t.id.startsWith('server:')) t];
+      [for (final t in b.parts) if (isRemoteBookId(t.id) || isServerSongId(t.id)) t];
 
   /// Saves book [b] into [root] (one of [bookFolders]). When all its files are here it's copied
   /// now and the new folder's path is returned; otherwise the missing ones are downloaded and it's

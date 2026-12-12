@@ -176,7 +176,7 @@ void main() {
       );
       expect(r.ok, isTrue);
       expect(r.message, contains('Jellyfin server called "Den", version 10.9.1'));
-      expect(r.message, contains('HomeTunes plays its videos now'));
+      expect(r.message, contains('HomeTunes plays its videos and music now')); // music: Part 5
       expect(seen.single.toString(), 'http://den:8096/System/Info/Public');
       expect(seen.single.toString(), isNot(contains('secret')));
 
@@ -289,12 +289,13 @@ void main() {
     expect(added.type, ServerType.jellyfin); // the first kind that holds videos
     expect(added.uses, {MediaKind.videos});
     expect(find.text('Den'), findsNWidgets(3)); // in Music, Audiobooks and Videos
-    // Jellyfin's videos play since 0.2.1; its music and audiobooks are still to come.
+    // Jellyfin's videos play since 0.2.1 and its music since Part 5 (12 Dec 2026); its
+    // audiobooks are still to come.
     for (final k in MediaKind.values) {
       final card = find.byKey(ValueKey('server-${added.id}-${k.name}'));
       expect(
         find.descendant(of: card, matching: find.text('Coming later')),
-        k == MediaKind.videos ? findsNothing : findsOneWidget,
+        k == MediaKind.audiobooks ? findsOneWidget : findsNothing,
         reason: k.name,
       );
     }

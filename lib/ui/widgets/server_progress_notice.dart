@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/library_model.dart';
 import '../../state/server_books.dart';
+import '../../state/server_music.dart';
 import '../../state/server_reader.dart';
 import '../../state/server_videos.dart';
 import '../../state/servers_model.dart';
@@ -69,6 +70,7 @@ class _ServerProgressNoticeState extends State<ServerProgressNotice> {
     final readers = <ServerReader>[
       ?Provider.of<ServerVideosModel?>(context, listen: false),
       ?Provider.of<ServerBooksModel?>(context, listen: false),
+      ?Provider.of<JellyfinMusic?>(context, listen: false),
     ];
     // Settings › Notifications (0.2.18): shown, quiet (a small spinning icon) or off, and where.
     final rules = NotificationSettings.active;

@@ -71,6 +71,9 @@ class JellyfinView {
   final String? collectionType;
   const JellyfinView(this.id, this.name, this.collectionType);
 
+  /// Libraries of music (Part 5, 12 Dec 2026).
+  bool get holdsMusic => collectionType == 'music';
+
   /// Libraries that hold videos HomeTunes shows.
   bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'mixed', 'folders'}.contains(collectionType);
 
@@ -443,6 +446,15 @@ class JellyfinClient {
   }
 
   // ---- addresses (the token goes in [mediaHeaders], never in these) ----
+
+  /// A song's original file, as it is on the server (Part 5, 12 Dec 2026).
+  Uri audioUri(String itemId, {String? container}) => uri(
+        container == null || container.isEmpty ? '/Audio/$itemId/stream' : '/Audio/$itemId/stream.$container',
+        {'static': 'true', 'deviceId': deviceId},
+      );
+
+  /// What's asked for each song (Part 5).
+  static const musicFields = ['Genres', 'ProductionYear', 'MediaSources', 'ProviderIds', 'DateCreated', 'ParentId'];
 
   /// The original file, as it is on the server ("direct play").
   Uri streamUri(String itemId, {String? mediaSourceId, String? container}) => uri(

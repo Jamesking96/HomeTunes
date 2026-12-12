@@ -45,7 +45,7 @@ enum ServerType {
     MediaKind.music,
     MediaKind.audiobooks,
     MediaKind.videos,
-  }, 'http://192.168.1.20:8096', plays: {MediaKind.videos}),
+  }, 'http://192.168.1.20:8096', plays: {MediaKind.videos, MediaKind.music}),
   plex('Plex', 'Plex Media Server.', {
     MediaKind.music,
     MediaKind.audiobooks,

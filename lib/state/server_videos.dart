@@ -37,6 +37,7 @@ import '../services/subsonic_client.dart' show isPlainHttpToInternet;
 import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
 import 'remote_videos.dart';
+import 'server_music.dart';
 import 'server_reader.dart';
 import 'servers_model.dart';
 import 'video_group_suggestions.dart' show ServerFilmSet;
@@ -111,7 +112,7 @@ class _ServerState {
       };
 }
 
-class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, ServerReader {
+class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, ServerReader, JellyfinHost {
   ServerVideosModel({
     required this.storage,
     required this.servers,
@@ -374,6 +375,26 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// The Jellyfin servers switched on for videos.
   List<ServerEntry> get videoServers => [for (final s in servers.all) if (_isVideoServer(s)) s];
 
+  // ---- music (Part 5, 12 Dec 2026) ----
+
+  /// Reads the music of the servers switched on for Music, in the same sync (main.dart sets it).
+  JellyfinMusic? music;
+
+  /// Read at all: switched on for videos, or for music.
+  bool _readsServer(ServerEntry s) => _isVideoServer(s) || (music != null && JellyfinMusic.readsMusic(s));
+
+  /// The Jellyfin servers read (for videos, music or both).
+  List<ServerEntry> get readServers => [for (final s in servers.all) if (_readsServer(s)) s];
+
+  @override
+  Future<JellyfinClient> signedIn(ServerEntry s) => _signedIn(s);
+
+  @override
+  JellyfinClient? clientNow(String serverId) {
+    final c = _clients[serverId];
+    return c != null && c.token != null ? c : null;
+  }
+
   _ServerState _of(String id) => _state[id] ??= _ServerState();
 
   /// The key the server's token is kept under in protected storage.
@@ -514,7 +535,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// background often, and each opening read some 6,000 videos again), the first read waits
   /// until it's due; what was read last time shows meanwhile.
   void start() {
-    final reads = [for (final s in videoServers) _state[s.id]?.syncedMs];
+    final reads = [for (final s in readServers) _state[s.id]?.syncedMs];
     final oldest = reads.isEmpty || reads.contains(null) ? null : reads.whereType<int>().reduce(min);
     final every = syncEvery() ?? resyncEvery;
     if (oldest != null && now() - oldest >= 0 && now() - oldest < every.inMilliseconds) {
@@ -550,7 +571,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   }
 
   /// Reads every Jellyfin server that's switched on for videos.
-  Future<void> syncAll() => Future.wait([for (final s in videoServers) sync(s)]);
+  Future<void> syncAll() => Future.wait([for (final s in readServers) sync(s)]);
 
   // ---- following Settings › Servers ----
 
@@ -572,17 +593,23 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         final st = _of(cur.id);
         st.base = null;
         st.userId = null;
-        if (_isVideoServer(cur)) unawaited(sync(cur));
-      } else if (_isVideoServer(cur) && !_isVideoServer(old)) {
-        unawaited(sync(cur));
-      } else if (!_isVideoServer(cur) && _isVideoServer(old)) {
-        // Switched off for videos: they leave the Videos tab (their places stay, for switching back).
-        videos.removeServerVideos(cur.id);
-        notifyListeners();
+        if (_readsServer(cur)) unawaited(sync(cur));
+      } else {
+        final musicOn = JellyfinMusic.readsMusic(cur), musicWas = JellyfinMusic.readsMusic(old);
+        if ((_isVideoServer(cur) && !_isVideoServer(old)) || (musicOn && !musicWas)) {
+          unawaited(sync(cur));
+        }
+        if (!_isVideoServer(cur) && _isVideoServer(old)) {
+          // Switched off for videos: they leave the Videos tab (their places stay, for switching back).
+          videos.removeServerVideos(cur.id);
+          notifyListeners();
+        }
+        // Switched off for music: its songs leave the library (Part 5).
+        if (!musicOn && musicWas) unawaited(music?.forget(cur.id));
       }
     }
     for (final cur in now.values) {
-      if (!_known.containsKey(cur.id) && _isVideoServer(cur)) unawaited(sync(cur));
+      if (!_known.containsKey(cur.id) && _readsServer(cur)) unawaited(sync(cur));
     }
     _known = now;
   }
@@ -609,6 +636,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     await secrets?.delete(tokenKey(s));
     _state.remove(s.id);
     videos.removeServerVideos(s.id, forget: removed);
+    await music?.forget(s.id, removed: removed);
     try {
       final dir = Directory(_pictureDir(s.id));
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -723,7 +751,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       final oldViews = jsonEncode(st.views);
       st.views = [for (final v in views) if (v.holdsVideos) v];
       final viewsChanged = jsonEncode(st.views) != oldViews;
-      final shown = [for (final v in st.views) if (!st.hidden.contains(v.id)) v];
+      // Only read for videos when it's switched on for them (it may be read for music only).
+      final shown = [for (final v in st.views) if (!st.hidden.contains(v.id) && _isVideoServer(servers.byId(s.id) ?? s)) v];
       // The pictures already here, listed once in the background (0.2.12; see videoFromJellyfin).
       final existing = await _picturesHere(s.id);
       final found = <VideoItem>[];
@@ -804,6 +833,10 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         st.status = null;
         notifyListeners();
       }
+      // Its music (Part 5), before the videos' pictures (which can take a while).
+      final m = music;
+      final cur = servers.byId(s.id) ?? s;
+      if (m != null && JellyfinMusic.readsMusic(cur) && generation == _generation) await m.read(cur, c, views);
       await _fetchPictures(s, c, pictures, existing);
     } on JellyfinException catch (e) {
       st.status = null;
