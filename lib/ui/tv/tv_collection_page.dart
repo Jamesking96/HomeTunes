@@ -15,6 +15,7 @@ import '../screens/film_screen.dart' show filmSubtitleNames, filmVideo;
 import '../screens/video_collection_screen.dart' show collectionLength;
 import '../theme.dart';
 import '../widgets/download_ui.dart' show DownloadProgressBar, DownloadProgressOverlay;
+import '../widgets/video_info_ui.dart' show tvInfoLines;
 import 'tv_browse.dart';
 import 'tv_detail.dart';
 import 'tv_focus.dart' show TvBackRung, TvBackSteps;
@@ -121,6 +122,7 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
                   ...c.genres,
                 ].join(' · '),
                 watched == 0 ? 'Not started' : (allWatched ? 'All watched' : '$watched of ${c.main.length} watched'),
+                ...tvInfoLines(model.collectionInfo(c)),
               ]
             : [
           [if (c.year != null) '${c.year}', ?c.genre].join(' · '),
@@ -235,6 +237,7 @@ class _TvFilmPage extends StatelessWidget {
             '${(place!.progress(v.duration) * 100).round()}% watched · ${videoLengthOf(v.duration - place.position)} left'
           else if (watched)
             'Watched',
+          ...tvInfoLines(model.collectionInfo(c)),
           if (subtitles.isNotEmpty) 'Subtitles: ${subtitles.join(', ')}',
           if (groups.isNotEmpty) 'In ${groups.map((g) => g.name).join(', ')}',
         ],
@@ -328,6 +331,7 @@ class _EpisodeRow extends StatelessWidget {
       title: label == null ? video.title : '$label · ${video.title}',
       subtitle: [
         ?length,
+        ?scoreText(video.info),
         if (watched) 'Watched' else if (started) '${(place!.progress(video.duration) * 100).round()}% watched',
       ].join(' · '),
       trailing: watched ? Icon(Icons.check_circle, size: 20, color: AppColors.textDim) : null,

@@ -22,6 +22,7 @@ import '../services/preview_sheets.dart';
 import '../services/storage.dart';
 import '../services/video_names.dart' show describeVideoPath, videoCategoryNames;
 import '../services/video_genre_lookup.dart';
+import '../services/video_rating_lookup.dart';
 import '../services/video_nfo.dart';
 import '../services/video_scanner.dart';
 import '../services/video_thumbnails.dart';
@@ -54,7 +55,7 @@ class VideoLibraryModel extends ChangeNotifier {
   /// The person's edits (0.2.13; were in [fileName]): edits, chosen pictures and posters, picture
   /// shapes, season titles, special seasons, collection descriptions.
   static const editsFileName = 'video_edits.json';
-  static const editKeys = {'edits', 'pictures', 'posters', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions'};
+  static const editKeys = {'edits', 'pictures', 'posters', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', 'showInfoEdits'};
 
   /// The person's places (0.2.13; were in [fileName]): places and watched, favourite collections,
   /// speeds, shuffle choices, audio and subtitle choices.
@@ -82,6 +83,8 @@ class VideoLibraryModel extends ChangeNotifier {
     library.settings.video.addListener(_onLibraryChanged);
     // "Find video genres online" switched on: look up what's missing (4 Nov 2026).
     library.settings.online.addListener(_scheduleGenreLookup);
+    // And ratings (Part 7 step 4).
+    library.settings.online.addListener(_scheduleRatingLookup);
   }
 
   // What the scan found (the files' own details), the user's edits and places, by video id.
@@ -370,6 +373,10 @@ class VideoLibraryModel extends ChangeNotifier {
   // subtitle choice last made in each, all by collection key (lower-case name).
   Set<String> _favourites = {};
   Map<String, String> _descriptions = {};
+
+  /// A show's ratings and extra details as the user changed them (Part 7 step 3), by collection
+  /// key; put on its videos' series details when they're grouped. A film's are on its video's edit.
+  Map<String, InfoEdit> _showInfoEdits = {};
   Map<String, ({TrackPick? audio, TrackPick? subtitles})> _trackChoices = {};
 
   bool isFavourite(VideoCollection c) => _favourites.contains(c.key);
@@ -483,6 +490,112 @@ class VideoLibraryModel extends ChangeNotifier {
     }
   }
 
+  // ---- ratings found online (Part 7 step 4, 12 Dec 2026) ----
+  // Like genres: a film or show with no audience score anywhere is looked up
+  // (services/video_rating_lookup.dart), at most once a month when nothing was found, a second
+  // apart. Kept by collection key and laid under the files, the server and the user's edits.
+
+  /// Looks ratings up online; null (none: tests) unless main.dart sets one.
+  VideoRatingLookup? ratingLookup;
+
+  /// The secret store key for the user's OMDb key (Settings › Online lookups).
+  static const omdbKeyName = 'omdb-api-key';
+
+  Map<String, ({double? audience, int? critics, String? source, int at})> _foundRatings = {};
+  final Map<String, DateTime> _ratingFailedAt = {};
+  Timer? _ratingTimer;
+  bool _ratingRunning = false;
+
+  /// Where [c]'s rating was found online ("TVmaze"…), when it was.
+  String? foundRatingSourceOf(VideoCollection c) {
+    final f = _foundRatings[c.key];
+    return f == null || (f.audience == null && f.critics == null) ? null : f.source;
+  }
+
+  bool get _ratingsOnline => ratingLookup != null && library.settings.online.onlineVideoRatings;
+
+  /// Whether the user emptied [c]'s audience score on purpose (then it isn't looked up).
+  bool _ratingEmptied(VideoCollection c) =>
+      (_showInfoEdits[c.key]?.cleared.contains('audience') ?? false) ||
+      c.main.any((v) => _edits[v.id]?.info?.cleared.contains('audience') ?? false);
+
+  List<VideoCollection> _ratingCandidates() {
+    final now = DateTime.now();
+    return [
+      for (final c in collections)
+        if (collectionScore(c) == null &&
+            !_ratingEmptied(c) &&
+            (collectionType(c) != null || c.year != null || c.videos.any((v) => v.season != null)) &&
+            (_foundRatings[c.key] == null ||
+                (_foundRatings[c.key]!.audience == null &&
+                    _foundRatings[c.key]!.critics == null &&
+                    now.difference(DateTime.fromMillisecondsSinceEpoch(_foundRatings[c.key]!.at)) > genreRetryAfter)) &&
+            (_ratingFailedAt[c.key] == null || now.difference(_ratingFailedAt[c.key]!) > genreFailedWait))
+          c,
+    ];
+  }
+
+  void _scheduleRatingLookup() {
+    if (!_ratingsOnline || _ratingRunning || _ratingTimer != null) return;
+    _ratingTimer = Timer(genreLookupDelay, () {
+      _ratingTimer = null;
+      unawaited(lookUpMissingRatings());
+    });
+  }
+
+  /// Looks up every film and show with no rating, one at a time.
+  Future<void> lookUpMissingRatings({Duration gap = const Duration(seconds: 1)}) async {
+    if (!_ratingsOnline || _ratingRunning) return;
+    _ratingRunning = true;
+    var unshown = 0;
+    try {
+      for (final c in _ratingCandidates()) {
+        if (!_ratingsOnline || _disposed) break;
+        final RatingFind found;
+        try {
+          found = await ratingLookup!.find(c.name,
+              type: collectionType(c), year: c.year, imdbId: infoOfCollection(c)?.imdbId);
+        } catch (_) {
+          _ratingFailedAt[c.key] = DateTime.now();
+          continue;
+        }
+        if (_disposed) break;
+        if (!found.found && found.incomplete) {
+          _ratingFailedAt[c.key] = DateTime.now();
+        } else {
+          _foundRatings[c.key] =
+              (audience: found.audience, critics: found.critics, source: found.source, at: DateTime.now().millisecondsSinceEpoch);
+          if (found.found && ++unshown >= genresShownEvery) {
+            unshown = 0;
+            _rebuild(lookUp: false);
+          }
+          _saveSoon();
+        }
+        if (gap > Duration.zero) await Future<void>.delayed(gap);
+      }
+    } finally {
+      _ratingRunning = false;
+      if (unshown > 0 && !_disposed) _rebuild(lookUp: false);
+    }
+  }
+
+  /// The user's OMDb key (Settings › Online lookups), or null.
+  Future<String?> omdbKey() async => library.secrets?.read(omdbKeyName);
+
+  /// Saves (or, empty, removes) the OMDb key, and looks again at films and shows nothing was
+  /// found for (a key makes films findable).
+  Future<void> setOmdbKey(String key) async {
+    final k = key.trim();
+    final store = library.secrets;
+    if (store != null) {
+      k.isEmpty ? await store.delete(omdbKeyName) : await store.write(omdbKeyName, k);
+    }
+    _foundRatings.removeWhere((_, f) => f.audience == null && f.critics == null);
+    _ratingFailedAt.clear();
+    _saveSoon();
+    _scheduleRatingLookup();
+  }
+
   /// How many genres found online are shown together (0.2.12).
   static const genresShownEvery = 20;
 
@@ -586,6 +699,58 @@ class VideoLibraryModel extends ChangeNotifier {
     return null;
   }
 
+  /// A film's or a show's ratings and extra details (Part 7, 10 Dec 2026): a film's own (its main
+  /// video's, the first part's for a film in parts), else what its videos' series says.
+  VideoInfo? collectionInfo(VideoCollection c) => infoOfCollection(c);
+
+  /// [c]'s ratings and extra details as its files and server say, without the user's changes
+  /// (what Edit details' ↶ puts back, and what an edit is worked out against).
+  VideoInfo? collectionInfoAsFound(VideoCollection c) => infoOfCollection(VideoCollection(
+        name: c.name,
+        category: c.category,
+        videos: [for (final v in c.videos) _rawById[v.id] ?? v],
+      ));
+
+  /// Saves the ratings and extra details typed for [c] (Part 7 step 3): a film's on its video(s),
+  /// a show's on the collection. [typed] is everything the boxes say.
+  Future<void> setCollectionInfo(VideoCollection c, VideoInfo typed) async {
+    final edit = InfoEdit.fromForm(collectionInfoAsFound(c), typed);
+    if (opensAsFilm(c)) {
+      await setEdits({
+        for (final v in c.main) v.id: (_edits[v.id] ?? const VideoEdit()).merge(info: edit),
+      });
+      // merge() keeps the old edit's info when given an empty one: drop it here.
+      if (edit.isEmpty) {
+        for (final v in c.main) {
+          final e = _edits[v.id];
+          if (e == null) continue;
+          final without = VideoEdit(
+            title: e.title,
+            collection: e.collection,
+            category: e.category,
+            season: e.season,
+            episode: e.episode,
+            subSeason: e.subSeason,
+            year: e.year,
+            genre: e.genre,
+            description: e.description,
+            cleared: e.cleared,
+          );
+          without.isEmpty ? _edits.remove(v.id) : _edits[v.id] = without;
+        }
+        _rebuild(lookUp: false);
+        await _save();
+      }
+      return;
+    }
+    edit.isEmpty ? _showInfoEdits.remove(c.key) : _showInfoEdits[c.key] = edit;
+    _rebuild(lookUp: false);
+    await _save();
+  }
+
+  /// Whether [c]'s ratings or details were changed by the user (for writing tvshow.nfo).
+  InfoEdit? showInfoEditOf(VideoCollection c) => _showInfoEdits[c.key];
+
   /// A season's poster (10 Dec 2026, media redesign Part 6): the one most of [list]'s videos
   /// share (from the season's folder, or downloaded from its server), else null.
   String? seasonCoverFile(List<VideoItem> list) {
@@ -637,6 +802,7 @@ class VideoLibraryModel extends ChangeNotifier {
           genre: edit.genre,
           description: edit.description,
           cleared: edit.cleared,
+          info: edit.info,
         );
       }
       if (edit.isEmpty) {
@@ -658,6 +824,8 @@ class VideoLibraryModel extends ChangeNotifier {
       if (_favourites.remove(oldKey)) _favourites.add(newKey);
       final d = _descriptions.remove(oldKey);
       if (d != null) _descriptions[newKey] = d;
+      final si = _showInfoEdits.remove(oldKey);
+      if (si != null) _showInfoEdits[newKey] = si;
       final t = _trackChoices.remove(oldKey);
       if (t != null) _trackChoices[newKey] = t;
       final poster = _posters.remove(oldKey);
@@ -790,6 +958,8 @@ class VideoLibraryModel extends ChangeNotifier {
           'year': v.year?.toString(),
           'genre': v.genre,
           'plot': v.description,
+          // Ratings and details the user changed (Part 7 step 3); the rest of what's there stays.
+          ...nfoInfoFields(_edits[v.id]?.info?.changed ?? const {}, v.info),
         },
       ));
       if (series && !emptied) touched[c.key] = c;
@@ -802,6 +972,7 @@ class VideoLibraryModel extends ChangeNotifier {
         'year': c.year?.toString(),
         'genre': c.genre,
         'plot': c.description,
+        ...nfoInfoFields(_showInfoEdits[c.key]?.changed ?? const {}, infoOfCollection(c)),
       }));
     }
     if (jobs.isEmpty) return (written: 0, errors: const <String>[]);
@@ -1198,11 +1369,27 @@ class VideoLibraryModel extends ChangeNotifier {
         for (final d in j['groupsDismissed'] as List) if (d is String) d,
     };
     _foundGenres = foundGenres;
+    _foundRatings = {
+      if (j['foundRatings'] is Map)
+        for (final e in (j['foundRatings'] as Map).entries)
+          if (e.key is String && e.value is Map && (e.value as Map)['at'] is int)
+            e.key as String: (
+              audience: VideoInfo.score((e.value as Map)['audience']),
+              critics: VideoInfo.percent((e.value as Map)['critics']),
+              source: (e.value as Map)['source'] is String ? (e.value as Map)['source'] as String : null,
+              at: (e.value as Map)['at'] as int,
+            ),
+    };
     _scanned = scanned;
     _edits = edits;
     _places = places;
     _favourites = favourites;
     _descriptions = descriptions;
+    _showInfoEdits = {
+      if (j['showInfoEdits'] is Map)
+        for (final e in (j['showInfoEdits'] as Map).entries)
+          if (e.key is String) e.key as String: ?InfoEdit.fromJson(e.value),
+    };
     _trackChoices = choices;
     saveNfo = j['saveNfo'] != false;
     shareGroups = j['shareGroups'] != false;
@@ -1300,6 +1487,17 @@ class VideoLibraryModel extends ChangeNotifier {
       if (_dismissedSuggestions.isNotEmpty) 'groupsDismissed': _dismissedSuggestions.toList()..sort(),
       if (_favourites.isNotEmpty) 'favourites': _favourites.toList()..sort(),
       if (_descriptions.isNotEmpty) 'descriptions': _descriptions,
+      if (_showInfoEdits.isNotEmpty) 'showInfoEdits': {for (final e in _showInfoEdits.entries) e.key: e.value.toJson()},
+      if (_foundRatings.isNotEmpty)
+        'foundRatings': {
+          for (final e in _foundRatings.entries)
+            e.key: {
+              'audience': ?e.value.audience,
+              'critics': ?e.value.critics,
+              'source': ?e.value.source,
+              'at': e.value.at,
+            }
+        },
       if (_foundGenres.isNotEmpty)
         'foundGenres': {
           for (final e in _foundGenres.entries)
@@ -1480,6 +1678,7 @@ class VideoLibraryModel extends ChangeNotifier {
   List<_KeyStore> get _keyStores => [
         _KeyStore.set(_favourites),
         _KeyStore.map(_descriptions),
+        _KeyStore.map(_showInfoEdits),
         _KeyStore.map(_trackChoices),
         _KeyStore.map(_posters),
         _KeyStore.map(_collectionShapes),
@@ -1488,6 +1687,7 @@ class VideoLibraryModel extends ChangeNotifier {
         _KeyStore.map(_specialSeasons),
         _KeyStore.map(_shuffleChoices),
         _KeyStore.map(_foundGenres),
+        _KeyStore.map(_foundRatings),
       ];
 
   bool _keptUnder(String key, List<_KeyStore> stores) => groups.contains(key) || stores.any((s) => s.has(key));
@@ -1572,6 +1772,40 @@ class VideoLibraryModel extends ChangeNotifier {
       videos = [for (final v in all) marked[v.id] ?? v];
       _byId = {for (final v in videos) v.id: v};
     }
+    // Ratings found online (Part 7 step 4), under everything else: they fill a collection's
+    // series details only where nothing gave a score.
+    if (_foundRatings.isNotEmpty) {
+      final changed = <String, VideoItem>{};
+      for (final e in groups.entries) {
+        final f = _foundRatings[e.key];
+        if (f == null || (f.audience == null && f.critics == null)) continue;
+        final found = VideoInfo(audience: f.audience, critics: f.critics);
+        e.value.setAll(0, [for (final v in e.value) v.withShowInfo((v.showInfo ?? VideoInfo.none).or(found))]);
+        for (final v in e.value) {
+          changed[v.id] = v;
+        }
+      }
+      if (changed.isNotEmpty) {
+        videos = [for (final v in videos) changed[v.id] ?? v];
+        _byId = {for (final v in videos) v.id: v};
+      }
+    }
+    // A show's ratings and details as the user changed them (Part 7 step 3).
+    if (_showInfoEdits.isNotEmpty) {
+      final changed = <String, VideoItem>{};
+      for (final e in groups.entries) {
+        final edit = _showInfoEdits[e.key];
+        if (edit == null) continue;
+        e.value.setAll(0, [for (final v in e.value) v.withShowInfo(edit.apply(v.showInfo))]);
+        for (final v in e.value) {
+          changed[v.id] = v;
+        }
+      }
+      if (changed.isNotEmpty) {
+        videos = [for (final v in videos) changed[v.id] ?? v];
+        _byId = {for (final v in videos) v.id: v};
+      }
+    }
     final built = <VideoCollection>[];
     for (final e in groups.entries) {
       final list = sortForCollection(e.value);
@@ -1593,7 +1827,10 @@ class VideoLibraryModel extends ChangeNotifier {
     collections = built;
     _collectionByKey = {for (final c in built) c.key: c};
     notifyListeners();
-    if (lookUp) _scheduleGenreLookup();
+    if (lookUp) {
+      _scheduleGenreLookup();
+      _scheduleRatingLookup();
+    }
   }
 
   // ---- folders and scanning ----
@@ -1864,6 +2101,7 @@ class VideoLibraryModel extends ChangeNotifier {
     library.removeListener(_onLibraryChanged);
     library.settings.video.removeListener(_onLibraryChanged);
     library.settings.online.removeListener(_scheduleGenreLookup);
+    library.settings.online.removeListener(_scheduleRatingLookup);
     _saveTimer?.cancel();
     super.dispose();
   }

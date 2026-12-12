@@ -18,6 +18,7 @@ import '../../state/video_types.dart' show videoType;
 import '../widgets/genre_lookup_button.dart';
 import '../theme.dart';
 import '../widgets/save_nfo.dart';
+import '../widgets/video_info_form.dart';
 import 'video_pictures.dart' show PictureShapePicker;
 import '../tv/tv_keyboard.dart' show TvTextField;
 
@@ -58,6 +59,10 @@ class _EditVideosState extends State<_EditVideos> {
   late bool _shapeMixed = _startShapes.length > 1;
   bool _shapeChanged = false;
 
+  // Ratings and details (Part 7 step 3): one video only.
+  late final VideoInfoForm? _info =
+      _several ? null : VideoInfoForm(widget.videos.single.info, _model.rawById(widget.videos.single.id)?.info);
+
   /// The value all the videos share, or null when they differ.
   String? _common(String? Function(VideoItem) get) => _shared(get).value;
 
@@ -74,6 +79,7 @@ class _EditVideosState extends State<_EditVideos> {
     for (final c in [_title, _collection, _year, _genre, _description, _season, _episode]) {
       c.dispose();
     }
+    _info?.dispose();
     super.dispose();
   }
 
@@ -101,6 +107,11 @@ class _EditVideosState extends State<_EditVideos> {
       setState(() => _numberError = 'A number, like 2 or 1.2');
       return;
     }
+    final typedInfo = _info?.read();
+    if (_info != null && typedInfo == null) {
+      setState(() {}); // shows what's wrong under the box
+      return;
+    }
     setState(() => _saving = true);
     final model = context.read<VideoLibraryModel>();
     final edits = <String, VideoEdit?>{};
@@ -118,6 +129,7 @@ class _EditVideosState extends State<_EditVideos> {
         episode: episode,
         subSeason: subSeason,
         seasonKnown: true,
+        info: InfoEdit.fromForm(raw.info, typedInfo!),
       );
     } else {
       // Several: only what was typed in is applied, on top of each video's own edit.
@@ -352,6 +364,7 @@ class _EditVideosState extends State<_EditVideos> {
                 child: Text('Only the boxes you type in are changed; the rest are left as they are.',
                     style: TextStyle(color: AppColors.textDim, fontSize: 12)),
               ),
+            if (_info case final info?) info.build(context, redraw: () => setState(() {}), enabled: !_saving),
             const SizedBox(height: 8),
             const SaveNfoCheckbox(),
           ]),

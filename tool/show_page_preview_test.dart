@@ -71,6 +71,23 @@ void main() {
             thumb: still,
             cover: poster,
             seasonCover: seasonCover,
+            info: VideoInfo(audience: 7.5 + (e % 5) / 5),
+            showInfo: const VideoInfo(
+              audience: 8.1,
+              critics: 88,
+              tagline: 'The truth is out there. Not down here.',
+              studios: ['AMC Studios'],
+              writers: ['Graham Yost'],
+              premiered: '2023-05-05',
+              imdbId: 'tt14688458',
+              tmdbId: '125988',
+              cast: [
+                CastMember('Rebecca Ferguson', role: 'Juliette Nichols'),
+                CastMember('Common', role: 'Robert Sims'),
+                CastMember('Tim Robbins', role: 'Bernard Holland'),
+                CastMember('Harriet Walter', role: 'Martha Walker'),
+              ],
+            ),
             description: 'Episode $e of season $s.',
             showPlot: 'In a ruined and toxic future, thousands live in a giant silo deep underground. After its sheriff '
                 'breaks a cardinal rule and residents die mysteriously, engineer Juliette starts to uncover shocking secrets.',
@@ -130,6 +147,7 @@ void main() {
     await shoot('show-page-pc', const Size(1400, 1000), VideoCollectionScreen(name: c.key));
     await shoot('show-page-tv', const Size(1920, 1080), TvCollectionPage(name: c.key), tv: true);
     await shoot('show-page-phone', const Size(412, 1400), VideoCollectionScreen(name: c.key));
+    await shoot('show-page-pc-long', const Size(1400, 1800), VideoCollectionScreen(name: c.key));
     await shoot('show-page-tv', const Size(1920, 1080), TvCollectionPage(name: c.key), tv: true);
     tester.view.reset();
     await tester.pumpWidget(const SizedBox());

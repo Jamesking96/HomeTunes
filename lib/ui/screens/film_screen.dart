@@ -33,6 +33,7 @@ import '../widgets/get_subtitles.dart';
 import '../widgets/quick_links.dart';
 import '../widgets/selectable_title.dart';
 import '../widgets/video_card.dart' show VideoCard;
+import '../widgets/video_info_ui.dart';
 import 'video_collection_screen.dart' show collectionLength, showCollectionMenu;
 import 'video_details_screen.dart' show openVideoDetails;
 import 'video_group_actions.dart' show showAddToGroup;
@@ -174,6 +175,8 @@ class FilmPage extends StatelessWidget {
         const SizedBox(height: 16),
         ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900), child: SelectableText(description)),
       ],
+      // Tagline, cast and details (Part 7).
+      ...videoInfoSections(context, model.collectionInfo(c), show: false),
       if (isFilm(c)) ...[
         heading('In your collections'),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -221,6 +224,7 @@ class _Title extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       SelectableTitle(c.name, maxLines: 2, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
       if (facts.isNotEmpty) Text(facts, key: const ValueKey('film-facts'), style: TextStyle(color: AppColors.textDim)),
+      RatingsLine(info: context.watch<VideoLibraryModel>().collectionInfo(c)),
       if (genres.isNotEmpty) ...[
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [

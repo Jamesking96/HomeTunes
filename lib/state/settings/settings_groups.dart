@@ -379,6 +379,9 @@ class OnlineSettings extends SettingsGroup {
   /// Look up the genres of video collections that have none (4 Nov 2026).
   bool onlineVideoGenres = true;
 
+  /// Look up the ratings of films and shows that have none (Part 7 step 4, 12 Dec 2026).
+  bool onlineVideoRatings = true;
+
   @override
   late final List<Setting> settings = [
     Setting.flag('onlineCovers', true, () => onlineCovers, (v) => onlineCovers = v),
@@ -386,6 +389,7 @@ class OnlineSettings extends SettingsGroup {
     Setting.flag('onlineLyrics', true, () => onlineLyrics, (v) => onlineLyrics = v),
     Setting.flag('onlineVideoArt', true, () => onlineVideoArt, (v) => onlineVideoArt = v),
     Setting.flag('onlineVideoGenres', true, () => onlineVideoGenres, (v) => onlineVideoGenres = v),
+    Setting.flag('onlineVideoRatings', true, () => onlineVideoRatings, (v) => onlineVideoRatings = v),
   ];
 
   // The simple on/off settings redraw first (so the switch moves at once), then save.
@@ -411,6 +415,11 @@ class OnlineSettings extends SettingsGroup {
 
   Future<void> setOnlineVideoGenres(bool on) {
     onlineVideoGenres = on;
+    return commit();
+  }
+
+  Future<void> setOnlineVideoRatings(bool on) {
+    onlineVideoRatings = on;
     return commit();
   }
 }

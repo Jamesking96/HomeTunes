@@ -344,7 +344,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   static const progressEvery = Duration(seconds: 10);
 
   /// The picture sizes asked for: a video's own (wide) and a collection's poster.
-  static const thumbWidth = 640, posterWidth = 500;
+  static const thumbWidth = 640, posterWidth = 500, personWidth = 200;
 
   static String _thisDevice() {
     try {
@@ -738,7 +738,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
             parentId: view.id,
             // Seasons too (10 Dec 2026, media redesign Part 6): their posters for the show's page.
             types: const ['Series', 'Season'],
-            fields: const ['Overview', 'Genres', 'ProductionYear'],
+            // Ratings and extra details too (Part 7, 10 Dec 2026).
+            fields: const ['Overview', 'Genres', 'ProductionYear', ...JellyfinClient.detailFields, 'People'],
           )) {
             if (x['Id'] is String) series[x['Id'] as String] = x;
           }
@@ -746,6 +747,13 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         final items = await c.items(
           parentId: view.id,
           types: videoTypes,
+          // Ratings and extra details (Part 7); the cast for films only (every episode's guest
+          // stars would make the read much bigger).
+          fields: [
+            ...JellyfinClient.videoFields,
+            ...JellyfinClient.detailFields,
+            if (view.collectionType == 'movies') 'People',
+          ],
           onProgress: (done, total) {
             st.status = 'Reading ${view.name} $done / $total';
             notifyListeners();
@@ -897,7 +905,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final st = _of(s.id);
     final thumbs = <String, String>{}, covers = <String, String>{}, seasons = <String, String>{};
     for (final j in jobs) {
-      if (!existing.contains(p.normalize(j.file))) continue;
+      if (j.person || !existing.contains(p.normalize(j.file))) continue;
       (j.season ? seasons : (j.cover ? covers : thumbs))[j.videoId] = j.file;
     }
     st.videos = [
@@ -1223,7 +1231,11 @@ class ServerPicture {
 
   /// The season's poster (10 Dec 2026, media redesign Part 6).
   final bool season;
-  const ServerPicture(this.videoId, this.itemId, this.type, this.tag, this.file, this.width, {this.cover = false, this.season = false});
+
+  /// A cast member's photo (Part 7): kept for the details, not put on the video.
+  final bool person;
+  const ServerPicture(this.videoId, this.itemId, this.type, this.tag, this.file, this.width,
+      {this.cover = false, this.season = false, this.person = false});
 }
 
 /// A subtitle file the server keeps beside a video, as kept in [VideoItem.subtitles]. Null for
@@ -1293,6 +1305,50 @@ String? _seasonTitle(Object? name) {
   if (n.isEmpty || RegExp(r'^(season|series|staffel|saison|temporada)\s*\d+$', caseSensitive: false).hasMatch(n)) return null;
   if (n.toLowerCase() == 'specials') return null;
   return n;
+}
+
+/// A series' details, worked out once per read (Part 7).
+final _showInfos = Expando<({VideoInfo? info})>('show info');
+
+/// A Jellyfin item's ratings and extra details (Part 7, 10 Dec 2026): CommunityRating (out of
+/// 10), CriticRating (%), the first tagline, studios, directors, writers and up to [castLimit]
+/// actors from People, OriginalTitle (when it isn't the name), PremiereDate and the IMDb / TMDb
+/// ids. [photo] is given each actor with a picture and returns the file their photo goes in.
+@visibleForTesting
+VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, String tag) photo, {int castLimit = 15}) {
+  String? text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+  final people = j['People'] is List ? (j['People'] as List).whereType<Map>().toList() : const <Map>[];
+  List<String> named(String type) => [
+        for (final x in people)
+          if (x['Type'] == type && text(x['Name']) != null) text(x['Name'])!,
+      ];
+  final cast = <CastMember>[];
+  for (final x in people) {
+    if (cast.length >= castLimit) break;
+    final name = text(x['Name']);
+    if (x['Type'] != 'Actor' && x['Type'] != 'GuestStar' || name == null) continue;
+    final id = x['Id'], tag = x['PrimaryImageTag'];
+    final hasPhoto = id is String && tag is String && RegExp(r'^[A-Za-z0-9-]{1,64}$').hasMatch(id);
+    cast.add(CastMember(name, role: text(x['Role']), photo: hasPhoto ? photo(id, tag) : null));
+  }
+  final ids = j['ProviderIds'] is Map ? j['ProviderIds'] as Map : const {};
+  final name = text(j['Name']);
+  final original = text(j['OriginalTitle']);
+  final premiere = text(j['PremiereDate']);
+  final info = VideoInfo(
+    audience: VideoInfo.score(j['CommunityRating']),
+    critics: VideoInfo.percent(j['CriticRating']),
+    tagline: j['Taglines'] is List ? (j['Taglines'] as List).map(text).whereType<String>().firstOrNull : null,
+    studios: j['Studios'] is List ? [for (final s in j['Studios'] as List) if (s is Map) ?text(s['Name'])] : const [],
+    directors: named('Director'),
+    writers: named('Writer'),
+    originalTitle: original != null && original.toLowerCase() != name?.toLowerCase() ? original : null,
+    premiered: premiere == null || premiere.length < 10 ? premiere : premiere.substring(0, 10),
+    imdbId: text(ids['Imdb'] ?? ids['IMDB']),
+    tmdbId: text(ids['Tmdb'] ?? ids['TMDB']),
+    cast: cast,
+  );
+  return info.isEmpty ? null : info;
 }
 
 /// One Jellyfin item as a video, with the pictures to download for it; null when it isn't one.
@@ -1400,7 +1456,7 @@ String? _seasonTitle(Object? name) {
   // user's ~5,900 videos, on the thread that draws the screen).
   String? have(bool cover, {bool season = false}) {
     for (final x in jobs) {
-      if (x.cover == cover && x.season == season && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
+      if (!x.person && x.cover == cover && x.season == season && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
     }
     return null;
   }
@@ -1429,6 +1485,21 @@ String? _seasonTitle(Object? name) {
     thumb: have(false),
     cover: have(true),
     seasonCover: have(false, season: true),
+    info: jellyfinInfo(j, (person, tag) {
+      final f = file(person, 'Primary', tag);
+      jobs.add(ServerPicture(id, person, 'Primary', tag, f, ServerVideosModel.personWidth, person: true));
+      return f;
+    }),
+    // Once per series and read (its cast photos are fetched once, not for every episode).
+    showInfo: show == null
+        ? null
+        : (_showInfos[show] ??= (
+            info: jellyfinInfo(show, (person, tag) {
+              final f = file(person, 'Primary', tag);
+              jobs.add(ServerPicture(id, person, 'Primary', tag, f, ServerVideosModel.personWidth, person: true));
+              return f;
+            })
+          )).info,
     videoCodec: videoCodec,
   );
   return (video: video, pictures: jobs);

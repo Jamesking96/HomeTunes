@@ -25,6 +25,37 @@ bool opensAsFilm(VideoCollection c) {
 bool opensAsShow(VideoCollection c) =>
     !opensAsFilm(c) && c.main.any((v) => v.season != null || v.episode != null);
 
+/// A film's or a show's ratings and extra details (Part 7, 10 Dec 2026): a film's own (its main
+/// video's, filled in from its series'), else what its videos' series says.
+VideoInfo? infoOfCollection(VideoCollection c) {
+  if (opensAsFilm(c)) {
+    for (final v in c.main) {
+      if (v.info != null) return v.info!.or(v.showInfo);
+    }
+  }
+  for (final v in c.videos) {
+    if (v.showInfo != null) return v.showInfo;
+  }
+  return null;
+}
+
+/// The audience score a video is sorted and filtered by: its own, else its series'.
+double? videoScore(VideoItem v) => v.info?.audience ?? v.showInfo?.audience;
+
+/// A collection's audience score (its film's, or the series').
+double? collectionScore(VideoCollection c) => infoOfCollection(c)?.audience;
+
+/// The "Rating" filter's choices a score belongs to: 8.2 → 8+, 7+, 6+, 5+ (picking "7+" keeps
+/// everything rated 7 or more). Null: "Not rated".
+const ratingFilterChoices = ['9+', '8+', '7+', '6+', '5+', 'Not rated'];
+List<String> ratingFilterValues(double? score) =>
+    score == null ? const ['Not rated'] : [for (var n = 9; n >= 5; n--) if (score >= n) '$n+'];
+
+/// The "Critics" filter's choices: 92% → 90%+, 75%+, 60%+.
+const criticsFilterChoices = ['90%+', '75%+', '60%+'];
+List<String> criticsFilterValues(int? percent) =>
+    percent == null ? const [] : [for (final n in const [90, 75, 60]) if (percent >= n) '$n%+'];
+
 class VideoGroups {
   VideoGroups({required this.changed});
 

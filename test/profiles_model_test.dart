@@ -452,7 +452,9 @@ void pinTests() {
     expect(m.current?.hasPin, isTrue);
     expect(m.byId('p2')?.hasPin, isFalse); // only the one in use
     final saved = File(p.join(dir.path, ProfilesModel.fileName)).readAsStringSync();
-    expect(saved, isNot(contains('2468')));
+    // The PIN itself isn't there (the random hash can happen to contain the digits, so look for
+    // it as a value).
+    expect(saved, isNot(contains('"2468"')));
     // Two profiles with the same PIN don't get the same stored text (salted).
     final first = m.current!.pin;
     await m.setPin('2468');

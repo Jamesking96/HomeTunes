@@ -263,6 +263,10 @@ class JellyfinClient {
   }
 
   /// The details asked for with every video.
+  /// Ratings and extra details asked for too (Part 7, 10 Dec 2026). CommunityRating and
+  /// CriticRating always come; People is asked for separately (it's big for episodes).
+  static const detailFields = ['Taglines', 'Studios', 'OriginalTitle', 'PremiereDate', 'ProviderIds'];
+
   static const videoFields = [
     'Overview',
     'Genres',
