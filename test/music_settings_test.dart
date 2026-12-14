@@ -45,7 +45,7 @@ void main() {
     final titles = [for (final pg in SettingsPage.values) pg.title];
     expect(titles.indexOf('Music'), titles.indexOf('Folders & scanning') + 1);
     expect([for (final s in settingsCatalog) if (s.page == SettingsPage.music) s.id],
-        ['music-videos', 'music-video-autoplay']);
+        ['library-card-size', 'music-videos', 'music-video-autoplay']);
   });
 
   testWidgets('the switches change the settings; auto-play waits while videos are off', (tester) async {

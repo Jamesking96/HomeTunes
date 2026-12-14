@@ -28,6 +28,8 @@ import 'tv_groups.dart' show tvGroupTile, showTvGroupSuggestions;
 import 'tv_items.dart';
 import 'tv_music.dart' show tvEmptyLibraryHints, tvLibraryHints;
 import 'tv_options.dart';
+import '../widgets/card_size_button.dart' show cardSizeOf;
+import '../../state/settings/settings_groups.dart' as prefs;
 
 /// Film collections (step 4, 9 Nov 2026), as on the PC: Collections holds the user's groups of
 /// films and the shows and films not in one; All videos is every show and film; Every video is
@@ -194,7 +196,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
       return TvAzGrid<VideoCollection>(
         key: ValueKey('$name-$key'),
         items: _sortedCollections(videos, shown),
-        tileWidth: collectionAspect < 1 ? 132 : 180,
+        tileWidth: prefs.tvTileWidth(collectionAspect < 1 ? 132 : 180, cardSizeOf(context, prefs.CardPage.videos)),
         aspectRatio: collectionAspect,
         letterOf: _azStrip ? (c) => tvLetterOf(c.name) : null,
         itemBuilder: (context, c, i, node, w) => tvCollectionTile(context, c, node: node, width: w, aspectRatio: collectionAspect),
@@ -215,7 +217,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
       return TvAzGrid<Object>(
         key: ValueKey('collections-$key-${groups.length}'),
         items: items,
-        tileWidth: collectionAspect < 1 ? 132 : 180,
+        tileWidth: prefs.tvTileWidth(collectionAspect < 1 ? 132 : 180, cardSizeOf(context, prefs.CardPage.videos)),
         aspectRatio: collectionAspect,
         letterOf: _azStrip && groups.isEmpty ? (x) => tvLetterOf(name(x)) : null,
         itemBuilder: (context, x, i, node, w) => x is VideoGroup
@@ -254,7 +256,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
             return TvAzGrid<VideoItem>(
               key: ValueKey('videos-$key'),
               items: _sortedVideos(videos, shown),
-              tileWidth: videoAspect < 1 ? 132 : 180,
+              tileWidth: prefs.tvTileWidth(videoAspect < 1 ? 132 : 180, cardSizeOf(context, prefs.CardPage.videos)),
               aspectRatio: videoAspect,
               letterOf: _azStrip ? (v) => tvLetterOf(v.title) : null,
               itemBuilder: (context, v, i, node, w) => tvVideoTile(context, v, node: node, width: w, aspectRatio: videoAspect),
@@ -268,7 +270,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
                 return TvAzGrid<VideoItem>(
                   key: ValueKey('continue-$key'),
                   items: shown,
-                  tileWidth: 180,
+                  tileWidth: prefs.tvTileWidth(180, cardSizeOf(context, prefs.CardPage.videos)),
                   itemBuilder: (context, v, i, node, w) => tvVideoTile(context, v, node: node, width: w),
                 );
               }(),

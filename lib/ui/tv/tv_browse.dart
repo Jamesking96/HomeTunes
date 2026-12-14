@@ -543,7 +543,7 @@ class _TvAzGridState<T> extends State<TvAzGrid<T>> {
       final width = c.maxWidth - (strip ? TvLetterStrip.width + 12 : 0) - 2 * pad;
       final list = widget.itemHeight != null;
       final gap = list ? 6.0 : widget.rowGap;
-      _columns = list ? 1 : ((width + gap) / (widget.tileWidth + gap)).floor().clamp(1, 12);
+      _columns = list ? 1 : ((width + gap) / (widget.tileWidth + gap)).floor().clamp(1, 24);
       final tileW = (width - (_columns - 1) * gap) / _columns;
       final tileH = list
           ? widget.itemHeight!

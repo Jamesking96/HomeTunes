@@ -16,6 +16,8 @@ import 'tv_browse.dart';
 import 'tv_items.dart';
 import 'tv_music.dart' show tvEmptyLibraryHints, tvLibraryHints;
 import 'tv_options.dart';
+import '../widgets/card_size_button.dart' show cardSizeOf;
+import '../../state/settings/settings_groups.dart' as prefs;
 
 enum TvBookTab {
   series('Series'),
@@ -90,6 +92,7 @@ class _TvBooksScreenState extends State<TvBooksScreen> {
       ];
       body = TvAzGrid<Object>(
         key: const ValueKey('series'),
+        tileWidth: prefs.tvTileWidth(132, cardSizeOf(context, prefs.CardPage.audiobooks)),
         items: items,
         aspectRatio: aspect,
         letterOf: (x) => tvLetterOf(x is BookSeries ? x.name : (x as Book).title),
@@ -125,6 +128,7 @@ class _TvBooksScreenState extends State<TvBooksScreen> {
             )
           : TvAzGrid<Object>(
               key: ValueKey('books-${_tab.name}-${_sort.name}'),
+              tileWidth: prefs.tvTileWidth(132, cardSizeOf(context, prefs.CardPage.audiobooks)),
               items: items,
               aspectRatio: aspect,
               letterOf: switch (_sort) {

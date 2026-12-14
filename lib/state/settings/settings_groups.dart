@@ -15,6 +15,9 @@ import '../../services/device_kind.dart';
 import '../../services/window_pin.dart';
 import '../book_index.dart' show defaultBookGenres;
 import 'setting.dart';
+import 'card_size.dart';
+
+export 'card_size.dart';
 
 /// Evening out loudness between songs with ReplayGain information in the files.
 enum ReplayGainMode { off, track, album }
@@ -898,10 +901,29 @@ class LayoutSettings extends SettingsGroup {
   SettingScope get scope => SettingScope.profile;
 
   @override
-  Map<String, SettingScope> get scopeExceptions => const {'sidebarWidth': SettingScope.device, 'sidebarFolded': SettingScope.device};
+  Map<String, SettingScope> get scopeExceptions => const {
+        'sidebarWidth': SettingScope.device,
+        'sidebarFolded': SettingScope.device,
+        // Card sizes (14 Dec 2026): each device its own, as their screens differ so much.
+        'libraryCardSize': SettingScope.device,
+        'booksCardSize': SettingScope.device,
+        'videosCardSize': SettingScope.device,
+      };
 
   /// Your Library › Artists shows round pictures in a grid instead of a list (0.1.52).
   bool artistsGrid = false;
+
+  /// How big the cards are in the Library, Audiobooks and Videos grids (14 Dec 2026), each its
+  /// own: Automatic (fill the row, up to 8 across) or a fixed size.
+  final Map<CardPage, CardSize> cardSizes = {for (final p in CardPage.values) p: CardSize.auto};
+
+  CardSize cardSize(CardPage page) => cardSizes[page] ?? CardSize.auto;
+
+  static String _cardKey(CardPage p) => switch (p) {
+        CardPage.library => 'libraryCardSize',
+        CardPage.audiobooks => 'booksCardSize',
+        CardPage.videos => 'videosCardSize',
+      };
 
   /// The computer's left-hand sidebar (1 Oct): how wide it's been dragged, and whether it's folded.
   static const sidebarMinWidth = 180.0, sidebarMaxWidth = 420.0;
@@ -921,6 +943,16 @@ class LayoutSettings extends SettingsGroup {
   @override
   late final List<Setting> settings = [
     Setting.flag('artistsGrid', false, () => artistsGrid, (v) => artistsGrid = v),
+    for (final page in CardPage.values)
+      Setting<CardSize>(
+        _cardKey(page),
+        fallback: () => CardSize.auto,
+        get: () => cardSize(page),
+        set: (v) => cardSizes[page] = v,
+        writeIf: (v) => v != CardSize.auto,
+        write: (v) => v.name,
+        read: (r) => CardSize.named(r[_cardKey(page)]),
+      ),
     Setting<Map<String, String>>(
       'artistPictures',
       fallback: () => {},
@@ -976,6 +1008,13 @@ class LayoutSettings extends SettingsGroup {
     if (width != null) sidebarWidth = width.clamp(sidebarMinWidth, sidebarMaxWidth).toDouble();
     if (folded != null) sidebarFolded = folded;
     return commit();
+  }
+
+  /// Changes the card size of [page]'s grids (14 Dec 2026).
+  Future<void> setCardSize(CardPage page, CardSize size) async {
+    if (cardSize(page) == size) return;
+    cardSizes[page] = size;
+    await commit();
   }
 
   /// Your Library › Artists: grid (true) or list (false) (0.1.52).

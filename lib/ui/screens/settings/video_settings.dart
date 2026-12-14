@@ -29,6 +29,7 @@ import '../special_seasons.dart' show SpecialSeasonTitlesSection;
 import 'library_settings.dart' show VideoFoldersSection;
 import 'settings_widgets.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
+import '../../widgets/card_size_button.dart' show CardSizeTile;
 
 class VideoSettings extends StatelessWidget {
   const VideoSettings({super.key});
@@ -67,6 +68,9 @@ class VideoSettings extends StatelessWidget {
     return SettingsPageList(
       intro: 'How videos play on the Videos tab. Music and audiobooks have their own settings.',
       children: [
+        // --- How the Videos tab shows them (14 Dec 2026) ---
+        const SettingsGroupTitle('Videos tab'),
+        SettingTarget('videos-card-size', child: CardSizeTile(page: prefs.CardPage.videos, what: 'videos')),
         // --- Watching ---
         const SettingsGroupTitle('Watching'),
         SettingTarget(
