@@ -20,6 +20,9 @@
   "showMusicVideos": false,
   "autoPlayMusicVideos": false,
   "artistsGrid": true,
+  "libraryCardSize": "small",
+  "booksCardSize": "large",
+  "videosCardSize": "extraSmall",
   "artistPictures": {"Muse": "album:muse|absolution", "Air": "C:/data/art/custom/air.jpg"},
   "seriesInfo": {"Discworld": {"description": "Turtles all the way down.", "picture": "book:local:C:/Books/Mort"}},
   "quickLinks": [

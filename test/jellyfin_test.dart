@@ -776,7 +776,8 @@ void main() {
     expect(made.video.id, 'jf:s1:v9');
     expect(made.video.collection, 'Home videos');
     expect(made.video.format, 'MOV');
-    expect(made.video.category, isNull);
+    // Part 8: a home-videos library's name is its videos' type.
+    expect(made.video.category, 'Home videos');
     expect(made.pictures, isEmpty);
     expect(remoteServerOf(made.video.id), 's1');
     expect(remoteItemOf(made.video.id), 'v9');

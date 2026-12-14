@@ -39,6 +39,7 @@ import 'custom_art_store.dart';
 import 'library_index.dart' as index;
 import 'media_folders.dart';
 import 'remote_books.dart';
+import 'remote_music.dart';
 import 'server_connection.dart';
 import 'settings/settings_groups.dart';
 
@@ -188,6 +189,55 @@ class LibraryModel extends ChangeNotifier {
 
   /// Server [key]'s audiobook files as the server gave them (before the user's edits).
   List<Track> serverBookTracksOf(String key) => _serverBooks[key] ?? const [];
+
+  // ---- songs from Jellyfin servers (Part 5 step 1, 12 Dec 2026) ----
+
+  /// Songs from Jellyfin servers, by server entry. Brought in (and kept in server_music.json) by
+  /// JellyfinMusic; never saved in library.json.
+  final Map<String, List<Track>> _serverMusic = {};
+
+  /// Reaches the Jellyfin servers for playing and downloading their songs (set by JellyfinMusic).
+  RemoteMusicSource? remoteMusic;
+
+  /// Songs on the music server (Subsonic) that Jellyfin has too: music-server id → Jellyfin id.
+  /// They're shown once, from Jellyfin; the music server's copy plays when Jellyfin can't.
+  Map<String, String> _duplicates = {};
+  Map<String, Track> _fallbacks = {};
+
+  /// Puts server [key]'s songs in the library, in place of what it had before. Songs the music
+  /// server has too are matched; anything kept for the music server's copy (playlists, Liked
+  /// Songs, history, edits, lyrics) follows to the Jellyfin one.
+  Future<void> setServerMusicTracks(String key, List<Track> list) async {
+    _serverMusic[key] = List.unmodifiable(list);
+    final moved = _matchDuplicates();
+    if (moved.isNotEmpty) await _remapIds(moved);
+    _rebuild();
+  }
+
+  /// Takes server [key]'s songs away (it was removed or switched off for music).
+  void removeServerMusicTracks(String key) {
+    if (_serverMusic.remove(key) == null) return;
+    _matchDuplicates();
+    _rebuild();
+  }
+
+  /// Server [key]'s songs as the server gave them (before the user's edits).
+  List<Track> serverMusicTracksOf(String key) => _serverMusic[key] ?? const [];
+
+  /// Works out [_duplicates] again; gives the newly matched ones that something refers to.
+  Map<String, String> _matchDuplicates() {
+    final jellyfin = [for (final l in _serverMusic.values) ...l];
+    final pairs = jellyfin.isEmpty || _remote.isEmpty ? const <String, String>{} : matchDuplicateSongs(_remote, jellyfin);
+    final referenced = referencedIds;
+    final moved = {for (final e in pairs.entries) if (!_duplicates.containsKey(e.key) && referenced.contains(e.key)) e.key: e.value};
+    _duplicates = pairs;
+    final byId = {for (final t in _remote) t.id: t};
+    _fallbacks = {for (final e in pairs.entries) if (byId[e.key] != null) e.value: byId[e.key]!};
+    return moved;
+  }
+
+  /// The music server's copy of Jellyfin song [id], if it has one (plays when Jellyfin can't).
+  Track? fallbackFor(String id) => _fallbacks[id];
   // Every visible song and book file with edits applied, for quick look-up by id.
   Map<String, Track> _byId = {};
 
@@ -522,7 +572,9 @@ class LibraryModel extends ChangeNotifier {
     final raw = [
       // (0.1.40) An .mp4 in a video folder is a video for the Videos tab, not a song.
       for (final t in _local) if (!_formatHidden(t) && !_isVideoFolderFile(t)) t,
-      if (serverEnabled) ..._remote,
+      // The music server's songs, less the ones Jellyfin has too (Part 5).
+      if (serverEnabled) ...[for (final t in _remote) if (!_duplicates.containsKey(t.id)) t],
+      for (final list in _serverMusic.values) ...list,
       for (final list in _serverBooks.values) ...list,
     ];
     _rawById = {for (final t in raw) t.id: t};
@@ -927,7 +979,7 @@ class LibraryModel extends ChangeNotifier {
   /// Local songs, and any song given a custom cover, use an image file on disk;
   /// server songs otherwise use the server's cover art.
   /// Audiobookshelf books' covers (0.2.7) are downloaded pictures too.
-  bool _artIsFile(Track t) => t.isLocal || _edits[t.id]?.art != null || isRemoteBookId(t.id);
+  bool _artIsFile(Track t) => t.isLocal || _edits[t.id]?.art != null || isRemoteBookId(t.id) || isRemoteMusicId(t.id);
 
   // ---- playback helpers ----
 
@@ -939,8 +991,18 @@ class LibraryModel extends ChangeNotifier {
   /// out while it plays (the address carries it). Nothing to do for anything else.
   /// Null when there's nothing to wait for.
   Future<void>? prepareToPlay(Track t) {
-    if (t.isLocal || !isRemoteBookId(t.id) || downloadedFile?.call(t.id) != null) return null;
+    if (t.isLocal || downloadedFile?.call(t.id) != null) return null;
+    // A Jellyfin song (Part 5): its server signed in first.
+    if (isRemoteMusicId(t.id)) return remoteMusic?.prepare(t).then((_) {});
+    if (!isRemoteBookId(t.id)) return null;
     return remoteBooks?.prepare(t);
+  }
+
+  /// The headers to open [t] with: a Jellyfin song's sign-in (Part 5), which never goes in the
+  /// address. Null for everything else.
+  Map<String, String>? playHeaders(Track t) {
+    if (!isRemoteMusicId(t.id) || downloadedFile?.call(t.id) != null) return null;
+    return remoteMusic?.streamFor(t)?.headers;
   }
 
   /// What the player should open for this track: a file path or a stream URL.
@@ -957,6 +1019,14 @@ class LibraryModel extends ChangeNotifier {
     if (copy != null) return copy;
     // From an Audiobookshelf server (0.2.7).
     if (isRemoteBookId(t.id)) return remoteBooks?.streamUrlFor(t);
+    // From a Jellyfin server (Part 5); the music server's copy when Jellyfin can't be reached.
+    if (isRemoteMusicId(t.id)) {
+      final s = remoteMusic?.streamFor(t);
+      if (s != null) return s.url;
+      final other = _fallbacks[t.id];
+      final c = _client;
+      return other == null || c == null || other.remoteId == null ? null : c.streamUrl(other.remoteId!);
+    }
     final c = _client;
     if (c == null || t.remoteId == null) return null;
     return c.streamUrl(t.remoteId!);

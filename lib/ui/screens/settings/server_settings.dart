@@ -20,10 +20,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../services/jellyfin_client.dart' show JellyfinView;
 import '../../../services/subsonic_client.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
 import '../../../state/server_books.dart';
+import '../../../state/server_music.dart';
+import '../../../state/server_playlists.dart';
 import '../../../state/server_reader.dart';
 import '../../../state/server_videos.dart';
 import '../../../state/servers_model.dart';
@@ -35,6 +38,8 @@ import '../../tv/tv_focus.dart' show tvModeOf;
 import '../../tv/tv_keyboard.dart' show TvTextField;
 
 part 'servers/server_dialog.dart';
+part 'servers/server_playlists_dialog.dart';
+part 'servers/jellyfin_libraries_dialog.dart';
 
 /// An icon for each kind of server.
 IconData serverIcon(ServerType t) => switch (t) {
@@ -408,6 +413,12 @@ class _ServerCard extends StatelessWidget {
                       value: 'libraries',
                       child: _MenuRow(kind == MediaKind.videos ? Icons.video_library_outlined : Icons.library_books_outlined, 'Libraries…'),
                     ),
+                    // Which of its playlists are pulled (Part 8, 14 Dec 2026).
+                    if (s.type == ServerType.jellyfin && kind != MediaKind.audiobooks && Provider.of<JellyfinPlaylists?>(context, listen: false) != null)
+                      const PopupMenuItem(
+                        value: 'playlists',
+                        child: _MenuRow(Icons.playlist_add_check, 'Playlists…'),
+                      ),
                     const PopupMenuItem(
                       value: 'sign-out',
                       child: _MenuRow(Icons.logout, 'Sign out on this device'),
@@ -448,8 +459,21 @@ class _ServerCard extends StatelessWidget {
       case 'reader-sync':
         await _readerFor(context, server, kind, listen: false)?.sync(server);
       case 'libraries':
+        // A Jellyfin server: its music and video libraries together, as a filter (Part 8).
+        if (server.type == ServerType.jellyfin) {
+          await showJellyfinLibraries(
+            context,
+            server,
+            videos: Provider.of<ServerVideosModel?>(context, listen: false),
+            music: Provider.of<JellyfinMusic?>(context, listen: false),
+          );
+          return;
+        }
         final reader = _readerFor(context, server, kind, listen: false);
         if (reader != null) await showServerLibraries(context, reader, server);
+      case 'playlists':
+        final pl = Provider.of<JellyfinPlaylists?>(context, listen: false);
+        if (pl != null) await showServerPlaylists(context, pl, server);
       case 'sign-out':
         await _readerFor(context, server, kind, listen: false)?.signOut(server);
       case 'main':
@@ -570,6 +594,8 @@ class _ServerTypesNote extends StatelessWidget {
 ServerReader? _readerFor(BuildContext context, ServerEntry s, MediaKind kind, {bool listen = true}) {
   if (s.isMain || !s.type.playsKind(kind)) return null;
   if (kind == MediaKind.videos && s.type == ServerType.jellyfin) return Provider.of<ServerVideosModel?>(context, listen: listen);
+  // A Jellyfin server's music (Part 5, 12 Dec 2026).
+  if (kind == MediaKind.music && s.type == ServerType.jellyfin) return Provider.of<JellyfinMusic?>(context, listen: listen);
   if (kind == MediaKind.audiobooks && s.type == ServerType.audiobookshelf) {
     return Provider.of<ServerBooksModel?>(context, listen: listen);
   }
@@ -585,21 +611,24 @@ Future<void> showServerLibraries(BuildContext context, ServerReader model, Serve
         listenable: model,
         builder: (ctx, _) {
           final views = model.libraryChoicesOf(server);
-          final videos = model.readsKind == MediaKind.videos;
+          final kind = model.readsKind;
+          final (what, tab) = switch (kind) {
+            MediaKind.videos => ('video', 'videos out of the Videos tab'),
+            MediaKind.music => ('music', 'songs out of your library'),
+            MediaKind.audiobooks => ('book', 'books out of the Books tab'),
+          };
           return AlertDialog(
             title: Text('${server.name}: libraries'),
             content: SizedBox(
               width: 420,
               child: views.isEmpty
-                  ? Text('No ${videos ? 'video' : 'book'} libraries found yet. Use Sync now to read the server.')
+                  ? Text('No $what libraries found yet. Use Sync now to read the server.')
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          videos
-                              ? 'Untick a library to leave its videos out of the Videos tab.'
-                              : 'Untick a library to leave its books out of the Books tab.',
+                          'Untick a library to leave its $tab.',
                           style: TextStyle(fontSize: 12, color: AppColors.textDim),
                         ),
                         const SizedBox(height: 8),

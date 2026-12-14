@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hometunes/state/settings/settings_groups.dart' show CardPage, CardSize;
 import 'package:hometunes/models/track.dart';
 import 'package:hometunes/services/storage.dart';
 import 'package:hometunes/state/library_index.dart';
@@ -12,7 +13,7 @@ import 'package:hometunes/state/playlists_model.dart';
 import 'package:hometunes/state/selection_model.dart';
 import 'package:hometunes/ui/nav.dart';
 import 'package:hometunes/ui/screens/library_screen.dart';
-import 'package:hometunes/ui/widgets/cards.dart' show ArtistCard;
+import 'package:hometunes/ui/widgets/cards.dart' show AlbumCard, ArtistCard;
 import 'package:hometunes/ui/library_providers.dart';
 import 'package:provider/provider.dart';
 
@@ -198,6 +199,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(lib.settings.layout.artistsGrid, isFalse);
       expect(find.byKey(const ValueKey('artists-list')), findsOneWidget);
+    });
+
+    testWidgets('Albums and Artists at every card size: more across when smaller, nothing cut off (14 Dec 2026)', (tester) async {
+      await pump(tester);
+      final lib = Provider.of<LibraryModel>(tester.element(find.byType(LibraryScreen)), listen: false);
+      await tester.tap(find.text('Albums'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('card-size-library')), findsOneWidget);
+      double widthOf(Type t) => tester.getSize(find.byType(t).first).width;
+      final sizes = <CardSize, double>{};
+      for (final size in CardSize.values) {
+        await tester.runAsync(() => lib.settings.layout.setCardSize(CardPage.library, size));
+        await tester.pumpAndSettle();
+        // An overflow (text cut off) would have failed the pump.
+        expect(tester.takeException(), isNull);
+        sizes[size] = widthOf(AlbumCard);
+      }
+      expect(sizes[CardSize.extraSmall]!, lessThan(sizes[CardSize.medium]!));
+      expect(sizes[CardSize.medium]!, lessThan(sizes[CardSize.extraLarge]!));
+      // Artists' grid too.
+      await tester.runAsync(() => lib.settings.layout.setCardSize(CardPage.library, CardSize.extraSmall));
+      await tester.runAsync(() => lib.settings.layout.setArtistsGrid(true));
+      await tester.tap(find.text('Artists'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ArtistCard), findsNWidgets(4));
+      await tester.runAsync(() => lib.settings.layout.setCardSize(CardPage.library, CardSize.auto));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('Albums: title box, genre filter chip and the year sort', (tester) async {

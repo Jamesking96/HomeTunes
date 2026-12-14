@@ -10,6 +10,7 @@ import '../../../services/music_permission.dart';
 import '../../../state/library_model.dart';
 import '../../theme.dart';
 import 'settings_widgets.dart';
+import '../../widgets/card_size_button.dart' show CardSizeTile;
 import '../../../state/settings/settings_groups.dart' as prefs;
 
 /// Settings › Music.
@@ -21,6 +22,9 @@ class MusicSettings extends StatelessWidget {
     final lib = context.read<LibraryModel>();
     final playback = context.watch<prefs.PlaybackSettings>();
     return SettingsPageList(children: [
+      // How Your Library shows albums and artists (14 Dec 2026).
+      const SettingsGroupTitle('Your Library'),
+      SettingTarget('library-card-size', child: CardSizeTile(page: prefs.CardPage.library, what: 'albums and artists')),
       const SettingsGroupTitle('Music videos', 'A video beside a song with the same name (like Song.m4a and Song.mp4)'),
       // 0.1.40: a song with a video file of the same name beside it, or an .mp4 song with
       // pictures, can show the video on Now Playing, muted and in step with the song.

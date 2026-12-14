@@ -20,6 +20,7 @@ import 'tv_keyboard.dart' show showTvTextInput;
 import 'tv_options.dart';
 import 'tv_pictures.dart' show showTvPictureSearch;
 import 'tv_widgets.dart';
+import '../widgets/card_size_button.dart' show cardSizeOf;
 
 /// A collection of films as a tile (the Videos screen's Collections tab).
 TvTile tvGroupTile(BuildContext context, VideoGroup g, {FocusNode? node, double width = 180, double aspectRatio = 16 / 9}) {
@@ -82,7 +83,7 @@ class TvGroupPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(TvStyle.sideMargin, TvStyle.topMargin, 20, TvStyle.bottomMargin),
           child: TvAzGrid<VideoCollection>(
             items: films,
-            tileWidth: 180,
+            tileWidth: prefs.tvTileWidth(180, cardSizeOf(context, prefs.CardPage.videos)),
             aspectRatio: 16 / 9,
             header: TvDetailHeader(
               picture: GroupPicture(films: films, group: g),

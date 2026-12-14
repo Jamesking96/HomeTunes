@@ -21,6 +21,8 @@ import '../nav.dart';
 import '../theme.dart';
 import '../widgets/book_card.dart';
 import '../widgets/cards.dart';
+import '../widgets/card_size_button.dart';
+import '../../state/settings/settings_groups.dart' as prefs;
 import '../widgets/music_access_banner.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/rescan_button.dart';
@@ -384,6 +386,7 @@ class _BookTabState extends State<_BookTab> with AutomaticKeepAliveClientMixin {
             sortWords: _seriesWords,
             reversed: _reversed,
             onReversed: (r) => setState(() => _reversed = r),
+            actions: const [CardSizeButton(page: prefs.CardPage.audiobooks)],
           )
         : FilterBar<BookSort>(
             controller: _search,
@@ -401,6 +404,7 @@ class _BookTabState extends State<_BookTab> with AutomaticKeepAliveClientMixin {
             sortWords: _words,
             reversed: _reversed,
             onReversed: (r) => setState(() => _reversed = r),
+            actions: const [CardSizeButton(page: prefs.CardPage.audiobooks)],
           );
 
     return Column(
@@ -427,7 +431,8 @@ class _BookTabState extends State<_BookTab> with AutomaticKeepAliveClientMixin {
     );
     return LayoutBuilder(
       builder: (context, c) {
-        final cols = gridColumns(c.maxWidth);
+        // Its card size (14 Dec 2026).
+        final cols = prefs.cardColumns(c.maxWidth, 190, cardSizeOf(context, prefs.CardPage.audiobooks));
         // 16 = the 8 px padding on each side of the grid.
         final itemWidth = (c.maxWidth - 16) / cols;
         final grid = SliverGridDelegateWithFixedCrossAxisCount(

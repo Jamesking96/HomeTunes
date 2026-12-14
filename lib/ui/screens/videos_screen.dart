@@ -30,6 +30,8 @@ import '../../state/video_types.dart';
 import '../nav.dart';
 import '../theme.dart';
 import '../widgets/cards.dart' show EmptyState;
+import '../widgets/card_size_button.dart';
+import '../../state/settings/settings_groups.dart' as prefs;
 import '../widgets/escape_cancels.dart';
 import '../widgets/fold_heading.dart';
 import '../widgets/filter_sheet.dart' show FilterBar, showFilterSheet, reverseGroupsIf;
@@ -399,11 +401,13 @@ class _CollectionGridState extends State<_CollectionGrid> with AutomaticKeepAliv
         sortWords: collectionSortWords,
         reversed: _reversed,
         onReversed: (r) => setState(() => _reversed = r),
+        actions: const [CardSizeButton(page: prefs.CardPage.videos)],
       ),
       _FilterChips(filters: _only, onChanged: (f) => setState(() => _only = f)),
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
-          final cols = (c.maxWidth / 250).floor().clamp(1, 8);
+          // Its card size (14 Dec 2026).
+          final cols = prefs.cardColumns(c.maxWidth, 250, cardSizeOf(context, prefs.CardPage.videos), autoMin: 1);
           final itemWidth = (c.maxWidth - 16) / cols;
           return CustomScrollView(slivers: [
             // Suggested collections (step 5, 9 Nov 2026): made only on a yes.
@@ -654,10 +658,12 @@ class _AllVideosTabState extends State<_AllVideosTab> with AutomaticKeepAliveCli
           sortWords: videoSortWords,
           reversed: _reversed,
           onReversed: (r) => setState(() => _reversed = r),
+          actions: const [CardSizeButton(page: prefs.CardPage.videos)],
         ),
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
-          final cols = (c.maxWidth / 250).floor().clamp(1, 8);
+          // Its card size (14 Dec 2026).
+          final cols = prefs.cardColumns(c.maxWidth, 250, cardSizeOf(context, prefs.CardPage.videos), autoMin: 1);
           final itemWidth = (c.maxWidth - 16) / cols;
           return CustomScrollView(slivers: [
             SliverToBoxAdapter(

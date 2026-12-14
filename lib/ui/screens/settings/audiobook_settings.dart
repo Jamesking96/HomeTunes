@@ -17,6 +17,7 @@ import '../../widgets/track_tile.dart' show askForName;
 import '../equalizer_screen.dart';
 import 'library_settings.dart' show AudiobookFoldersSection;
 import 'settings_widgets.dart';
+import '../../widgets/card_size_button.dart' show CardSizeTile;
 import '../../../state/settings/settings_groups.dart' as prefs;
 
 /// Settings › Audiobooks: where books come from and how they play.
@@ -40,6 +41,9 @@ class AudiobookSettings extends StatelessWidget {
       intro: 'Audiobooks have their own tab and never show up with your music. Everything in an audiobook folder '
           'is a book; so are .m4b files and files with an audiobook genre in your music folders.',
       children: [
+        // --- How the Audiobooks tab shows books (14 Dec 2026) ---
+        const SettingsGroupTitle('Audiobooks tab'),
+        SettingTarget('books-card-size', child: CardSizeTile(page: prefs.CardPage.audiobooks, what: 'books')),
         // --- Listening: skip amounts, speed, rewind on resume ---
         const SettingsGroupTitle('Listening'),
         SettingTarget(

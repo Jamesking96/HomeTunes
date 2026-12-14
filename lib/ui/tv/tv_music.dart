@@ -21,6 +21,8 @@ import 'tv_items.dart';
 import 'tv_options.dart';
 import 'tv_song_pages.dart';
 import 'tv_widgets.dart';
+import '../widgets/card_size_button.dart' show cardSizeOf;
+import '../../state/settings/settings_groups.dart' as prefs;
 
 /// The Music screen's tabs, in order.
 enum TvMusicTab {
@@ -148,6 +150,7 @@ class _TvMusicScreenState extends State<TvMusicScreen> {
       body = switch (_tab) {
         TvMusicTab.albums => TvAzGrid<Album>(
             key: ValueKey('albums-${_albumSort.name}'),
+            tileWidth: prefs.tvTileWidth(132, cardSizeOf(context, prefs.CardPage.library)),
             items: tvSortAlbums(lib, _albumSort),
             letterOf: switch (_albumSort) {
               TvAlbumSort.title => (a) => tvLetterOf(a.title),
@@ -158,6 +161,7 @@ class _TvMusicScreenState extends State<TvMusicScreen> {
           ),
         TvMusicTab.artists => TvAzGrid<Artist>(
             key: ValueKey('artists-${_artistSort.name}'),
+            tileWidth: prefs.tvTileWidth(132, cardSizeOf(context, prefs.CardPage.library)),
             items: _artistSort == TvArtistSort.name
                 ? lib.artists
                 : ([...lib.artists]..sort((a, b) => b.tracks.length.compareTo(a.tracks.length))),
@@ -167,6 +171,7 @@ class _TvMusicScreenState extends State<TvMusicScreen> {
         TvMusicTab.songs => _songs(lib),
         TvMusicTab.playlists => TvAzGrid<Object>(
             key: const ValueKey('playlists'),
+            tileWidth: prefs.tvTileWidth(132, cardSizeOf(context, prefs.CardPage.library)),
             // Downloads (0.2.3) sits beside Liked Songs once there are any.
             items: [
               'liked',

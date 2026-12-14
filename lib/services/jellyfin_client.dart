@@ -71,8 +71,21 @@ class JellyfinView {
   final String? collectionType;
   const JellyfinView(this.id, this.name, this.collectionType);
 
-  /// Libraries that hold videos HomeTunes shows.
-  bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'mixed', 'folders'}.contains(collectionType);
+  /// Libraries of music (Part 5, 12 Dec 2026).
+  bool get holdsMusic => collectionType == 'music';
+
+  /// Libraries that hold videos HomeTunes shows (Music videos since Part 8, 14 Dec 2026).
+  bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'musicvideos', 'mixed', 'folders'}.contains(collectionType);
+
+  /// What kind of library it is, as Libraries… shows it (Part 8).
+  String get kindLabel => switch (collectionType) {
+        'movies' => 'Films',
+        'tvshows' => 'TV shows',
+        'music' => 'Music',
+        'musicvideos' => 'Music videos',
+        'homevideos' => 'Home videos',
+        _ => 'Mixed',
+      };
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, if (collectionType != null) 'type': collectionType};
 
@@ -152,6 +165,30 @@ class JellyfinClient {
         'Accept': 'application/json',
       };
 
+  /// The reason in a refusal's body (ASP.NET's problem details: title and the fields it didn't
+  /// accept, or plain text), short, or null.
+  static String? refusalReason(String body) {
+    final text = body.trim();
+    if (text.isEmpty) return null;
+    String? out;
+    try {
+      final j = jsonDecode(text);
+      if (j is Map) {
+        final parts = <String>[
+          if (j['title'] is String) j['title'] as String,
+          if (j['errors'] is Map)
+            for (final e in (j['errors'] as Map).entries) '${e.key}: ${e.value is List ? (e.value as List).join(' ') : e.value}',
+        ];
+        out = parts.join(' · ');
+      }
+    } catch (_) {
+      out = text.startsWith('<') ? null : text;
+    }
+    if (out == null || out.trim().isEmpty) return null;
+    out = hideSecrets(out.replaceAll(RegExp(r'\s+'), ' ').trim());
+    return out.length > 300 ? '${out.substring(0, 300)}…' : out;
+  }
+
   Uri uri(String path, [Map<String, Object?> query = const {}]) {
     final q = <String, String>{
       for (final e in query.entries)
@@ -182,7 +219,14 @@ class JellyfinClient {
       throw JellyfinException('The Jellyfin server no longer accepts the sign-in.', fromServer: true, status: 401);
     }
     if (res.statusCode >= 400) {
-      throw JellyfinException('The Jellyfin server replied ${res.statusCode}.', fromServer: true, status: res.statusCode);
+      // Which request, and the server's own reason when it gives one (Part 8, 14 Dec 2026: a
+      // bare "replied 400" didn't say what was refused). The address's query is left out.
+      final why = refusalReason(res.body);
+      throw JellyfinException(
+        'The Jellyfin server replied ${res.statusCode} to $method ${u.path}${why == null ? '' : ': $why'}.',
+        fromServer: true,
+        status: res.statusCode,
+      );
     }
     return res;
   }
@@ -401,12 +445,19 @@ class JellyfinClient {
 
   /// Everything of [types] inside library [parentId], a page at a time ([pageSize] each), with
   /// this user's place and watched mark (UserData). Missing (not yet aired) episodes are left out.
+  ///
+  /// Faster reads (Part 8, 14 Dec 2026): [light] asks only for each item's id, name and this
+  /// user's place (no details or pictures), to see what's there; [changedSince] only items the
+  /// server saved since then; [ids] only those items.
   Future<List<Map<String, dynamic>>> items({
     required String parentId,
     required List<String> types,
     List<String> fields = videoFields,
     int pageSize = 200,
     JellyfinProgress? onProgress,
+    bool light = false,
+    DateTime? changedSince,
+    List<String>? ids,
   }) async {
     final u = _need();
     final out = <Map<String, dynamic>>[];
@@ -416,14 +467,17 @@ class JellyfinClient {
         'GET',
         uri('/Items', {
           'userId': u,
-          'parentId': parentId,
+          'parentId': ids == null ? parentId : null,
+          'ids': ids,
           'recursive': 'true',
           'includeItemTypes': types,
           'excludeLocationTypes': 'Virtual',
-          'fields': fields,
+          'fields': light ? null : fields,
+          'minDateLastSaved': changedSince?.toUtc().toIso8601String(),
           'enableUserData': 'true',
-          'enableImageTypes': 'Primary,Thumb,Backdrop',
-          'imageTypeLimit': '1',
+          if (light) 'enableImages': 'false',
+          'enableImageTypes': light ? null : 'Primary,Thumb,Backdrop',
+          'imageTypeLimit': light ? null : '1',
           'sortBy': 'SortName',
           'startIndex': '$start',
           'limit': '$pageSize',
@@ -442,7 +496,84 @@ class JellyfinClient {
     return out;
   }
 
+  // ---- playlists (Part 8, 14 Dec 2026) ----
+
+  /// The playlists this user may see: their own and public ones (Jellyfin 10.9+ keeps the rest
+  /// out). Asked as the signed-in user, so another account's private playlists never come back.
+  Future<List<Map<String, dynamic>>> playlists() async {
+    final u = _need();
+    final j = await _json(
+      'GET',
+      uri('/Items', {
+        'userId': u,
+        'includeItemTypes': 'Playlist',
+        'recursive': 'true',
+        'fields': ['ChildCount', 'DateCreated'],
+        'enableImageTypes': 'Primary',
+        'imageTypeLimit': '1',
+        'sortBy': 'SortName',
+      }),
+    );
+    final list = j is Map && j['Items'] is List ? j['Items'] as List : const [];
+    return [for (final x in list) if (x is Map) Map<String, dynamic>.from(x)];
+  }
+
+  /// Whether playlist [id] is public ("Allow public access", Jellyfin 10.10+); null when the
+  /// server doesn't say (older servers, or one this user may only play).
+  Future<bool?> playlistIsPublic(String id) async {
+    try {
+      final j = await _json('GET', uri('/Playlists/$id'));
+      return j is Map && j['OpenAccess'] is bool ? j['OpenAccess'] as bool : null;
+    } on JellyfinException catch (e) {
+      if (e.fromServer && e.status != 401) return null;
+      rethrow;
+    }
+  }
+
+  /// Playlist [id]'s items in its own order, a page at a time, with this user's place and
+  /// watched mark. Only items from libraries this user may open come back.
+  Future<List<Map<String, dynamic>>> playlistItems(
+    String id, {
+    List<String> fields = const ['MediaSources', 'Genres', 'ProductionYear', 'ParentId'],
+    int pageSize = 200,
+  }) async {
+    final u = _need();
+    final out = <Map<String, dynamic>>[];
+    var start = 0;
+    while (true) {
+      final j = await _json(
+        'GET',
+        uri('/Playlists/$id/Items', {
+          'userId': u,
+          'fields': fields,
+          'enableUserData': 'true',
+          'enableImageTypes': 'Primary,Thumb,Backdrop',
+          'imageTypeLimit': '1',
+          'startIndex': '$start',
+          'limit': '$pageSize',
+        }),
+      );
+      final page = j is Map && j['Items'] is List ? j['Items'] as List : const [];
+      final total = j is Map && j['TotalRecordCount'] is int ? j['TotalRecordCount'] as int : out.length + page.length;
+      for (final x in page) {
+        if (x is Map) out.add(Map<String, dynamic>.from(x));
+      }
+      start += page.length;
+      if (page.isEmpty || page.length < pageSize || start >= total) break;
+    }
+    return out;
+  }
+
   // ---- addresses (the token goes in [mediaHeaders], never in these) ----
+
+  /// A song's original file, as it is on the server (Part 5, 12 Dec 2026).
+  Uri audioUri(String itemId, {String? container}) => uri(
+        container == null || container.isEmpty ? '/Audio/$itemId/stream' : '/Audio/$itemId/stream.$container',
+        {'static': 'true', 'deviceId': deviceId},
+      );
+
+  /// What's asked for each song (Part 5).
+  static const musicFields = ['Genres', 'ProductionYear', 'MediaSources', 'ProviderIds', 'DateCreated', 'ParentId'];
 
   /// The original file, as it is on the server ("direct play").
   Uri streamUri(String itemId, {String? mediaSourceId, String? container}) => uri(

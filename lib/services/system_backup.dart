@@ -35,6 +35,8 @@ class SystemBackup {
     'tv_words.json',
     'server_videos_pending.json',
     'server_books_pending.json',
+    // Part 8: which Jellyfin playlists were ticked (the playlists themselves are read again).
+    'server_playlists.json',
   ];
 
   /// The person's own server sign-ins and servers (ServersModel.mineFile).

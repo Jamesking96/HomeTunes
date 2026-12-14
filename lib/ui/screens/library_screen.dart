@@ -23,6 +23,7 @@ import '../theme.dart';
 import '../widgets/artist_picture.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
+import '../widgets/card_size_button.dart';
 import '../widgets/download_ui.dart' show downloadsOf;
 import '../widgets/filter_sheet.dart';
 import '../widgets/playlist_art.dart';
@@ -285,10 +286,8 @@ class _ArtistsTabState extends _FilteredTabState<_ArtistsTab> {
         builder: (context, c) => GridView.builder(
           key: const ValueKey('artists-grid'),
           padding: const EdgeInsets.all(8),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: gridColumns(c.maxWidth),
-            childAspectRatio: 0.74,
-          ),
+          // Its card size (14 Dec 2026): tall enough for the name at any size.
+          gridDelegate: libraryGrid(context, c.maxWidth, aspect: 0.74, text: 60),
           itemCount: shown.length,
           itemBuilder: (_, i) => ArtistCard(artist: shown[i], subtitle: counts(shown[i])),
         ),
@@ -339,6 +338,7 @@ class _ArtistsTabState extends _FilteredTabState<_ArtistsTab> {
         reversed: _reversed,
         onReversed: (r) => setState(() => _reversed = r),
         actions: [
+          if (grid) const CardSizeButton(page: prefs.CardPage.library),
           IconButton(
             key: const ValueKey('artists-view'),
             tooltip: grid ? 'Show as a list' : 'Show as a grid',
@@ -410,10 +410,8 @@ class _AlbumsTabState extends _FilteredTabState<_AlbumsTab> {
           : SingleChildScrollView(child: noMatches('albums'));
     } else {
       body = LayoutBuilder(builder: (context, c) {
-        final grid = SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: gridColumns(c.maxWidth),
-          childAspectRatio: 0.78,
-        );
+        // Its card size (14 Dec 2026): tall enough for the title and artist at any size.
+        final grid = libraryGrid(context, c.maxWidth, aspect: 0.78, text: 52);
         return CustomScrollView(slivers: [
           // One optional heading (the decade, for the year sorts) + grid per group.
           for (final (header, albums) in groups) ...[
@@ -455,6 +453,7 @@ class _AlbumsTabState extends _FilteredTabState<_AlbumsTab> {
         sortWords: _words,
         reversed: _reversed,
         onReversed: (r) => setState(() => _reversed = r),
+        actions: const [CardSizeButton(page: prefs.CardPage.library)],
       ),
       chipRow(all: passing.length, favourites: favourites.length, favouritesLabel: 'Favourites', onEditFilters: edit),
       Expanded(child: body),

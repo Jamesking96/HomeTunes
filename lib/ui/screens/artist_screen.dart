@@ -20,6 +20,7 @@ import '../theme.dart';
 import '../widgets/artist_picture.dart';
 import '../widgets/artwork.dart';
 import '../widgets/cards.dart';
+import '../widgets/card_size_button.dart';
 import '../widgets/collection_header.dart';
 import '../widgets/quick_links.dart';
 import '../widgets/track_tile.dart';
@@ -102,7 +103,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
           ),
           SliverLayoutBuilder(
             builder: (context, c) {
-              final cols = gridColumns(c.crossAxisExtent - 16);
+              final cols = libraryColumns(context, c.crossAxisExtent - 16);
               final rows = <Widget>[];
               for (var start = 0; start < albums.length; start += cols) {
                 final row = albums.sublist(start, (start + cols).clamp(0, albums.length));
