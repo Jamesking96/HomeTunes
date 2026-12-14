@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../services/jellyfin_client.dart' show JellyfinView;
 import '../../../services/subsonic_client.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
@@ -38,6 +39,7 @@ import '../../tv/tv_keyboard.dart' show TvTextField;
 
 part 'servers/server_dialog.dart';
 part 'servers/server_playlists_dialog.dart';
+part 'servers/jellyfin_libraries_dialog.dart';
 
 /// An icon for each kind of server.
 IconData serverIcon(ServerType t) => switch (t) {
@@ -457,6 +459,16 @@ class _ServerCard extends StatelessWidget {
       case 'reader-sync':
         await _readerFor(context, server, kind, listen: false)?.sync(server);
       case 'libraries':
+        // A Jellyfin server: its music and video libraries together, as a filter (Part 8).
+        if (server.type == ServerType.jellyfin) {
+          await showJellyfinLibraries(
+            context,
+            server,
+            videos: Provider.of<ServerVideosModel?>(context, listen: false),
+            music: Provider.of<JellyfinMusic?>(context, listen: false),
+          );
+          return;
+        }
         final reader = _readerFor(context, server, kind, listen: false);
         if (reader != null) await showServerLibraries(context, reader, server);
       case 'playlists':

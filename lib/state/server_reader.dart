@@ -9,6 +9,20 @@ import 'servers_model.dart';
 /// One of a server's libraries, as Libraries… lists it.
 typedef ServerLibraryChoice = ({String id, String name});
 
+/// Libraries filter (Part 8, 14 Dec 2026): the user, "new playlists wait until ticked", and the
+/// same for a server's libraries. [ids] are the libraries read now. The first time (when [seen]
+/// is null) every one counts as seen and nothing changes; after that a library not seen before
+/// is left out (added to [hidden]) and stays New until Libraries… is closed or it's ticked.
+/// Returns the libraries seen, without ones the server no longer has.
+Set<String> noteNewLibraries(Set<String>? seen, Iterable<String> ids, Set<String> hidden) {
+  final here = ids.toSet();
+  if (seen == null) return here;
+  for (final id in here) {
+    if (!seen.contains(id)) hidden.add(id);
+  }
+  return seen.intersection(here);
+}
+
 abstract class ServerReader implements Listenable {
   /// What it reads (Videos, Audiobooks).
   MediaKind get readsKind;

@@ -74,8 +74,18 @@ class JellyfinView {
   /// Libraries of music (Part 5, 12 Dec 2026).
   bool get holdsMusic => collectionType == 'music';
 
-  /// Libraries that hold videos HomeTunes shows.
-  bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'mixed', 'folders'}.contains(collectionType);
+  /// Libraries that hold videos HomeTunes shows (Music videos since Part 8, 14 Dec 2026).
+  bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'musicvideos', 'mixed', 'folders'}.contains(collectionType);
+
+  /// What kind of library it is, as Libraries… shows it (Part 8).
+  String get kindLabel => switch (collectionType) {
+        'movies' => 'Films',
+        'tvshows' => 'TV shows',
+        'music' => 'Music',
+        'musicvideos' => 'Music videos',
+        'homevideos' => 'Home videos',
+        _ => 'Mixed',
+      };
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, if (collectionType != null) 'type': collectionType};
 

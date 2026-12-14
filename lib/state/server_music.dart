@@ -46,6 +46,9 @@ abstract class JellyfinHost {
 class _MusicState {
   List<JellyfinView> views = [];
   Set<String> hidden = {};
+
+  /// Libraries already seen (Part 8): later ones are left out and New until ticked.
+  Set<String>? seen;
   List<Track> tracks = [];
 
   /// Each song's file type ("flac", "mp3"), by item id.
@@ -57,6 +60,7 @@ class _MusicState {
   Map<String, dynamic> toJson() => {
         'views': [for (final v in views) v.toJson()],
         if (hidden.isNotEmpty) 'hidden': hidden.toList()..sort(),
+        if (seen != null) 'seen': seen!.toList()..sort(),
         'tracks': [for (final t in tracks) t.toJson()],
         if (ext.isNotEmpty) 'ext': ext,
         'syncedMs': ?syncedMs,
@@ -67,6 +71,7 @@ class _MusicState {
     if (j is! Map) return st;
     st.views = [for (final v in j['views'] is List ? j['views'] as List : const []) ?JellyfinView.fromJson(v)];
     st.hidden = {for (final h in j['hidden'] is List ? j['hidden'] as List : const []) if (h is String) h};
+    st.seen = j['seen'] is List ? {for (final h in j['seen'] as List) if (h is String) h} : null;
     st.tracks = [
       for (final t in j['tracks'] is List ? j['tracks'] as List : const [])
         if (t is Map) ?_trackOrNull(t),
@@ -172,6 +177,8 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
   Future<void> read(ServerEntry s, JellyfinClient c, List<JellyfinView> views) async {
     final st = _of(s.id);
     st.views = [for (final v in views) if (v.holdsMusic) v];
+    // A library made after the first read waits until it's ticked (Part 8).
+    st.seen = noteNewLibraries(st.seen, [for (final v in st.views) v.id], st.hidden);
     st.error = null;
     try {
       final found = <Track>[];
@@ -389,12 +396,39 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
   bool isLibraryShown(ServerEntry s, String id) => !(_state[s.id]?.hidden.contains(id) ?? false);
 
   @override
-  Future<void> setLibraryShown(ServerEntry s, String id, bool shown) async {
+  Future<void> setLibraryShown(ServerEntry s, String id, bool shown) => setLibrariesShown(s, [id], shown);
+
+  /// The server's music libraries (as last read).
+  List<JellyfinView> librariesOf(ServerEntry s) => List.unmodifiable(_state[s.id]?.views ?? const <JellyfinView>[]);
+
+  /// Shows or leaves out several libraries at once, then reads the server once (Part 8).
+  Future<void> setLibrariesShown(ServerEntry s, Iterable<String> ids, bool shown) async {
     final st = _of(s.id);
-    shown ? st.hidden.remove(id) : st.hidden.add(id);
+    var changed = false;
+    for (final id in ids) {
+      changed = (shown ? st.hidden.remove(id) : st.hidden.add(id)) || changed;
+      st.seen?.add(id);
+    }
     if (!_disposed) notifyListeners();
     await _save();
-    await host.sync(s);
+    if (changed) await host.sync(s);
+  }
+
+  /// Whether music library [id] turned up since Libraries… was last looked at (Part 8).
+  bool isLibraryNew(ServerEntry s, String id) {
+    final seen = _state[s.id]?.seen;
+    return seen != null && !seen.contains(id);
+  }
+
+  /// Libraries… was closed: none of its music libraries is New any more.
+  Future<void> markLibrariesSeen(ServerEntry s) async {
+    final st = _state[s.id];
+    if (st == null || st.seen == null) return;
+    final all = {for (final v in st.views) v.id};
+    if (all.difference(st.seen!).isEmpty) return;
+    st.seen!.addAll(all);
+    if (!_disposed) notifyListeners();
+    await _save();
   }
 
   @override

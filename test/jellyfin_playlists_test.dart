@@ -46,6 +46,11 @@ class FakeServer {
     ),
   };
 
+  /// The libraries the signed-in user may open.
+  final views = <Map<String, dynamic>>[
+    {'Id': 'music', 'Name': 'Music', 'CollectionType': 'music'},
+  ];
+
   late final client = MockClient((r) async {
     requests.add(r);
     final path = r.url.path;
@@ -54,13 +59,7 @@ class FakeServer {
       return json({'AccessToken': 'tok1', 'User': {'Id': 'user1'}, 'ServerId': 'srv'});
     }
     if (!(r.headers['Authorization'] ?? '').contains('tok1')) return http.Response('', 401);
-    if (path == '/UserViews') {
-      return json({
-        'Items': [
-          {'Id': 'music', 'Name': 'Music', 'CollectionType': 'music'},
-        ]
-      });
-    }
+    if (path == '/UserViews') return json({'Items': views});
     if (path == '/Items') {
       if (r.url.queryParameters['includeItemTypes'] == 'Playlist' && r.url.queryParameters['userId'] == 'user1') {
         return json({
@@ -70,7 +69,13 @@ class FakeServer {
           ],
         });
       }
-      return json({'Items': [], 'TotalRecordCount': 0});
+      final parent = r.url.queryParameters['parentId'];
+      final types = (r.url.queryParameters['includeItemTypes'] ?? '').split(',');
+      final found = [
+        if (parent == 'films' && types.contains('Movie')) {'Id': 'f1', 'Type': 'Movie', 'Name': 'Rocky', 'Container': 'mkv'},
+        if (parent == 'mv' && types.contains('MusicVideo')) {'Id': 'm1', 'Type': 'MusicVideo', 'Name': 'Thriller', 'Container': 'mp4'},
+      ];
+      return json({'Items': found, 'TotalRecordCount': found.length});
     }
     final one = RegExp(r'^/Playlists/([^/]+)$').firstMatch(path);
     if (one != null) {
@@ -94,17 +99,18 @@ void main() {
   late ServerVideosModel jf;
   late JellyfinMusic music;
   late JellyfinPlaylists lists;
+  late VideoLibraryModel videos;
   late ServerEntry entry;
   late FakeServer server;
 
-  Future<void> start() async {
+  Future<void> start({Set<MediaKind> uses = const {MediaKind.music}}) async {
     dir = Directory.systemTemp.createTempSync('hometunes_jf_playlists');
     storage = Storage.at(Directory(p.join(dir.path, 'data'))..createSync());
     final secrets = MemorySecretStore();
     final lib = LibraryModel(storage, secrets: secrets);
     await lib.load();
     servers = ServersModel(storage, lib);
-    final videos = VideoLibraryModel(storage, lib);
+    videos = VideoLibraryModel(storage, lib);
     server = FakeServer();
     entry = await servers.add(
       type: ServerType.jellyfin,
@@ -112,7 +118,7 @@ void main() {
       url: 'http://10.0.0.5:8096',
       username: 'james',
       password: 'sesame',
-      uses: {MediaKind.music},
+      uses: uses,
     );
     jf = ServerVideosModel(storage: storage, servers: servers, videos: videos, secrets: secrets, httpClient: () => server.client);
     music = JellyfinMusic(storage: storage, library: lib, servers: servers, host: jf, artDir: storage.artDir);
@@ -253,5 +259,98 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('playlist-search')), 'zzz');
     await tester.pump();
     expect(find.text('No playlists match.'), findsOneWidget);
+  });
+
+  group('Libraries… (Part 8: filters from the media libraries)', () {
+    Future<void> withVideos() async {
+      await start(uses: {MediaKind.music, MediaKind.videos});
+      server.views.add({'Id': 'films', 'Name': 'Movies', 'CollectionType': 'movies'});
+    }
+
+    bool hasVideo(String item) => videos.serverVideosOf(entry.id).any((v) => v.id == 'jf:${entry.id}:$item');
+
+    test('the first read keeps every library as it was: none New, all read', () async {
+      await withVideos();
+      await jf.sync(entry);
+      expect(jf.isLibraryNew(entry, 'films'), isFalse);
+      expect(music.isLibraryNew(entry, 'music'), isFalse);
+      expect(jf.isLibraryShown(entry, 'films'), isTrue);
+      expect(hasVideo('f1'), isTrue);
+    });
+
+    test('a library made later waits, marked New, until it is ticked; a music-videos one has its own type', () async {
+      await withVideos();
+      await jf.sync(entry);
+      server.views.add({'Id': 'mv', 'Name': 'Music Videos', 'CollectionType': 'musicvideos'});
+      await jf.sync(entry);
+      expect(jf.isLibraryNew(entry, 'mv'), isTrue);
+      expect(jf.isLibraryShown(entry, 'mv'), isFalse);
+      expect(hasVideo('m1'), isFalse);
+      // Still left out after another read.
+      await jf.sync(entry);
+      expect(hasVideo('m1'), isFalse);
+
+      await jf.setLibrariesShown(entry, ['mv'], true);
+      expect(jf.isLibraryNew(entry, 'mv'), isFalse);
+      expect(hasVideo('m1'), isTrue);
+      final clip = videos.serverVideosOf(entry.id).firstWhere((v) => v.id == 'jf:${entry.id}:m1');
+      expect(clip.category, 'Music Videos');
+      // It stays ticked.
+      await jf.sync(entry);
+      expect(hasVideo('m1'), isTrue);
+    });
+
+    test('closing Libraries… clears New, but the library stays left out until ticked', () async {
+      await withVideos();
+      await jf.sync(entry);
+      server.views.add({'Id': 'mv', 'Name': 'Music Videos', 'CollectionType': 'musicvideos'});
+      await jf.sync(entry);
+      await jf.markLibrariesSeen(entry);
+      expect(jf.isLibraryNew(entry, 'mv'), isFalse);
+      await jf.sync(entry);
+      expect(jf.isLibraryShown(entry, 'mv'), isFalse);
+      expect(hasVideo('m1'), isFalse);
+    });
+
+    test('ticking several at once reads the server once', () async {
+      await withVideos();
+      await jf.sync(entry);
+      server.views.add({'Id': 'mv', 'Name': 'Music Videos', 'CollectionType': 'musicvideos'});
+      server.views.add({'Id': 'home', 'Name': 'Home videos', 'CollectionType': 'homevideos'});
+      await jf.sync(entry);
+      final before = server.requests.where((r) => r.url.path == '/UserViews').length;
+      await jf.setLibrariesShown(entry, ['mv', 'home', 'films'], false);
+      await jf.setLibrariesShown(entry, ['mv', 'home'], true);
+      expect(server.requests.where((r) => r.url.path == '/UserViews').length - before, 2);
+      expect(hasVideo('f1'), isFalse);
+      expect(hasVideo('m1'), isTrue);
+    });
+
+    testWidgets('lists music and video libraries together, with a chip per kind', (tester) async {
+      tester.view.physicalSize = const Size(1000, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await withVideos();
+        server.views.add({'Id': 'mv', 'Name': 'Music Videos', 'CollectionType': 'musicvideos'});
+        await jf.sync(entry);
+      });
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: JellyfinLibrariesDialog(server: entry, videos: jf, music: music))));
+      await tester.pump();
+      expect([for (final v in jf.librariesOf(entry)) v.name], ['Movies', 'Music Videos']);
+      expect(find.text('Music'), findsWidgets);
+      expect(find.text('Movies'), findsOneWidget);
+      expect(find.text('Music Videos'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('library-kind-Films')));
+      await tester.pump();
+      expect(find.text('Movies'), findsOneWidget);
+      expect(find.text('Music Videos'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('library-kind-Films')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const ValueKey('library-search')), 'zzz');
+      await tester.pump();
+      expect(find.text('No libraries match.'), findsOneWidget);
+    });
   });
 }

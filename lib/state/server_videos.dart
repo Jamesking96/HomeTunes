@@ -55,6 +55,10 @@ class _ServerState {
   List<JellyfinView> views = [];
   Set<String> hidden = {};
 
+  /// Libraries already seen (Part 8): later ones are left out and New until ticked. Null until
+  /// the first read.
+  Set<String>? seen;
+
   /// When it last synced, and how many videos it gave.
   int? syncedMs;
   int count = 0;
@@ -76,6 +80,7 @@ class _ServerState {
         if (userId != null) 'userId': userId,
         'views': [for (final v in views) v.toJson()],
         if (hidden.isNotEmpty) 'hidden': hidden.toList()..sort(),
+        if (seen != null) 'seen': seen!.toList()..sort(),
         if (syncedMs != null) 'syncedMs': syncedMs,
         'videos': [for (final v in videos) v.toJson()],
         // [pending] has its own small file since 0.2.12 (ServerVideosModel.pendingFileName).
@@ -88,6 +93,7 @@ class _ServerState {
     s.userId = j['userId'] as String?;
     s.views = [for (final v in (j['views'] is List ? j['views'] as List : const [])) ?JellyfinView.fromJson(v)];
     s.hidden = {for (final h in (j['hidden'] is List ? j['hidden'] as List : const [])) if (h is String) h};
+    s.seen = j['seen'] is List ? {for (final h in j['seen'] as List) if (h is String) h} : null;
     s.syncedMs = j['syncedMs'] as int?;
     for (final v in (j['videos'] is List ? j['videos'] as List : const [])) {
       try {
@@ -337,7 +343,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   static const pendingFileName = 'server_videos_pending.json';
 
   /// The types of item read as videos.
-  static const videoTypes = ['Movie', 'Episode', 'Video'];
+  /// Music videos too since Part 8 (a Music Videos library can be ticked in Libraries…).
+  static const videoTypes = ['Movie', 'Episode', 'Video', 'MusicVideo'];
 
   /// How often the servers are read again while HomeTunes is open.
   static const resyncEvery = Duration(minutes: 30);
@@ -459,12 +466,38 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
 
   /// Shows or leaves out one of the server's libraries; the server is read again.
   @override
-  Future<void> setLibraryShown(ServerEntry s, String viewId, bool shown) async {
+  Future<void> setLibraryShown(ServerEntry s, String viewId, bool shown) => setLibrariesShown(s, [viewId], shown);
+
+  /// Shows or leaves out several libraries at once (Libraries…' Tick all), then reads the server
+  /// once. A library ticked or unticked is no longer New.
+  Future<void> setLibrariesShown(ServerEntry s, Iterable<String> ids, bool shown) async {
     final st = _of(s.id);
-    shown ? st.hidden.remove(viewId) : st.hidden.add(viewId);
+    var changed = false;
+    for (final id in ids) {
+      changed = (shown ? st.hidden.remove(id) : st.hidden.add(id)) || changed;
+      st.seen?.add(id);
+    }
     notifyListeners();
     await _save();
-    await sync(s);
+    if (changed) await sync(s);
+  }
+
+  /// Whether library [viewId] turned up since Libraries… was last looked at (Part 8).
+  bool isLibraryNew(ServerEntry s, String viewId) {
+    final seen = _state[s.id]?.seen;
+    return seen != null && !seen.contains(viewId);
+  }
+
+  /// Libraries… was closed: none of its video libraries is New any more (they stay left out
+  /// until ticked).
+  Future<void> markLibrariesSeen(ServerEntry s) async {
+    final st = _state[s.id];
+    if (st == null || st.seen == null) return;
+    final all = {for (final v in st.views) v.id};
+    if (all.difference(st.seen!).isEmpty) return;
+    st.seen!.addAll(all);
+    notifyListeners();
+    await _save();
   }
 
   // ---- loading and saving ----
@@ -755,6 +788,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       await _sendPending(s, c);
       final oldViews = jsonEncode(st.views);
       st.views = [for (final v in views) if (v.holdsVideos) v];
+      // A library made after the first read waits until it's ticked (Part 8).
+      st.seen = noteNewLibraries(st.seen, [for (final v in st.views) v.id], st.hidden);
       final viewsChanged = jsonEncode(st.views) != oldViews;
       // Only read for videos when it's switched on for them (it may be read for music only).
       final shown = [for (final v in st.views) if (!st.hidden.contains(v.id) && _isVideoServer(servers.byId(s.id) ?? s)) v];
@@ -1429,7 +1464,8 @@ VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, S
   final category = switch (view.collectionType) {
     'tvshows' => named == null || named == 'Films' ? 'TV' : named,
     'movies' => named == null || named == 'TV' ? 'Films' : named,
-    _ => episode ? 'TV' : (type == 'Movie' ? 'Films' : null),
+    // Home videos, Music videos and mixed libraries (Part 8): their own name as the type.
+    _ => episode ? 'TV' : (type == 'Movie' ? 'Films' : named),
   };
   final subtitles = <String>[];
   final streams = source['MediaStreams'] is List ? source['MediaStreams'] as List : const [];
