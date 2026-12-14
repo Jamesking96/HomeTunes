@@ -204,9 +204,35 @@ HomeTunes signs in and its films and series show in the **Videos** tab alongside
 their seasons, episodes and pictures. They play straight from the server; if a device can't play
 a file as it is, HomeTunes asks the server for a copy it can play. Where you stop, and what you've
 watched, is kept the same in HomeTunes and Jellyfin's own apps, both ways. The server's card says
-how many videos it has and when it was last read; its **⋮** menu has **Sync now**, **Libraries…**
-(to leave a library out) and **Sign out on this device**. When the server is off, its videos still
-show but won't play until it's back. Music and audiobooks from Jellyfin are coming later.
+how many videos it has, when it was last read and how long that took; its **⋮** menu has **Sync now**,
+**Libraries…**, **Playlists…** and **Sign out on this device**. When the server is off, its videos still
+show but won't play until it's back. Audiobooks from Jellyfin are coming later.
+
+**Music from Jellyfin.** Switch the same Jellyfin server on under **Music** too, and its songs join
+your library with their albums, artists and covers, and play straight from the server. If your
+Subsonic music server has the same song, it's shown once (the Jellyfin copy), and the other copy
+is used when Jellyfin can't be reached.
+
+**Choosing libraries.** A Jellyfin server's **Libraries…** lists every library your account may
+open, music and video together, with a search box and a chip for each kind (Films, TV shows,
+Music, Music videos, Home videos, Mixed), plus **New** and **Ticked**. Untick a library to leave
+it out; **Tick all shown** / **Untick all shown** change everything the chips and search are
+showing. A library added to the server later waits there, marked **New**, until you tick it.
+Videos from a Home videos, Music videos or mixed library take the library's name as their type,
+so they get their own button beside Anime, TV and Films.
+
+**Choosing playlists.** **Playlists…** lists the playlists your Jellyfin account may see: your own,
+and ones made public on the server. Each says whether it holds songs or videos, how many items,
+and whether it's public. Tick the ones HomeTunes should pull; nothing is pulled until you tick it,
+and playlists made on the server later are marked **New**. (Ticked playlists start showing in
+Library and Videos in the next update.) To make a playlist on the server: in Jellyfin's web app,
+choose **⋯ › Add to playlist › New playlist** on a song, album, film or episode (one kind per
+playlist); to let other accounts see it, open the playlist's **⋯ › Edit** and tick **Allow public
+access**.
+
+**Reading the servers is quicker** after the first time: HomeTunes keeps what it read and asks
+only for what's new or changed (plus where you are in each video), and reads music and videos
+side by side. Once a day it reads everything again, to be sure.
 If a video opens but stands still (a frozen picture, or an "Error decoding audio." in the
 Playback log), HomeTunes gives it 15 seconds and then switches to the server's converted copy by
 itself, carrying on from the same place; a converted copy always knows its full length, so you can
@@ -327,6 +353,12 @@ called **Your Library** and Books is called **Audiobooks**, with **Liked Songs**
 audiobooks**, **Favourite videos** and your playlists underneath. Drag the sidebar's right-hand
 edge to make it wider or narrower; the **☰** button at its top (or a double-click on the edge)
 folds it down to icons and opens it again.
+
+**Card size:** Albums, Artists (as a grid), Audiobooks and every Videos tab have a card-size button
+beside Sort and Filter: **Automatic** (the cards grow to fill each row, up to 8 across) or **Extra
+small** to **Extra large**, where the cards keep their size and a bigger window fits more across.
+Library, Audiobooks and Videos each keep their own, and each device keeps its own. The same choice
+is in **Settings › Music**, **Audiobooks** and **Videos** (on a TV, there).
 
 **Quick links:** you can add your own shortcuts to the sidebar, under the favourites. Click the
 bookmark button at the top of an album, artist, audiobook, playlist or video collection, or
@@ -457,6 +489,10 @@ again). Quick links only show on a computer, where there's a sidebar.
     **Leave full screen** in full screen); **Full screen** is in the bottom corner with the other
     controls. The same buttons are below the video too, with more. On a PC, Space, the arrow keys, F and Esc work, and the mouse wheel over
     any progress bar skips 5 seconds.
+  - **Ratings and details:** film and show pages show their ratings (yours, the critics' and the
+    audience's), tagline, cast and other details. **Sort › Rating** and the **Rating** and **Critics**
+    filters use them; **Edit details** changes them and writes them into the video's .nfo file, and
+    HomeTunes can look up missing ratings online (**Settings › Online lookups**).
   - **Genres:** each video and collection can have several genres ("Comedy, Drama"). They come
     from your Jellyfin server, a video's .nfo files or its tags, and an episode with none takes its
     series' genres. For a series or film with none at all, HomeTunes looks the genres up on TVmaze,
