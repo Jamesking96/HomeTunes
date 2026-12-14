@@ -165,6 +165,30 @@ class JellyfinClient {
         'Accept': 'application/json',
       };
 
+  /// The reason in a refusal's body (ASP.NET's problem details: title and the fields it didn't
+  /// accept, or plain text), short, or null.
+  static String? refusalReason(String body) {
+    final text = body.trim();
+    if (text.isEmpty) return null;
+    String? out;
+    try {
+      final j = jsonDecode(text);
+      if (j is Map) {
+        final parts = <String>[
+          if (j['title'] is String) j['title'] as String,
+          if (j['errors'] is Map)
+            for (final e in (j['errors'] as Map).entries) '${e.key}: ${e.value is List ? (e.value as List).join(' ') : e.value}',
+        ];
+        out = parts.join(' · ');
+      }
+    } catch (_) {
+      out = text.startsWith('<') ? null : text;
+    }
+    if (out == null || out.trim().isEmpty) return null;
+    out = hideSecrets(out.replaceAll(RegExp(r'\s+'), ' ').trim());
+    return out.length > 300 ? '${out.substring(0, 300)}…' : out;
+  }
+
   Uri uri(String path, [Map<String, Object?> query = const {}]) {
     final q = <String, String>{
       for (final e in query.entries)
@@ -195,7 +219,14 @@ class JellyfinClient {
       throw JellyfinException('The Jellyfin server no longer accepts the sign-in.', fromServer: true, status: 401);
     }
     if (res.statusCode >= 400) {
-      throw JellyfinException('The Jellyfin server replied ${res.statusCode}.', fromServer: true, status: res.statusCode);
+      // Which request, and the server's own reason when it gives one (Part 8, 14 Dec 2026: a
+      // bare "replied 400" didn't say what was refused). The address's query is left out.
+      final why = refusalReason(res.body);
+      throw JellyfinException(
+        'The Jellyfin server replied ${res.statusCode} to $method ${u.path}${why == null ? '' : ': $why'}.',
+        fromServer: true,
+        status: res.statusCode,
+      );
     }
     return res;
   }

@@ -153,11 +153,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Text(_page.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
                   ),
                   Expanded(
-                    // Keeps switches and drop-downs close to their labels on big screens.
+                    // The page fills the window (the user, 14 Dec 2026: "the settings window
+                    // doesn't fit full screen"; it was held to 820 px before).
                     child: Align(
                       alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 820),
+                      child: SizedBox(
+                        width: double.infinity,
                         // The key changes each time a page/setting is opened, so the page is
                         // rebuilt from scratch and the highlight runs again.
                         child: Focus(

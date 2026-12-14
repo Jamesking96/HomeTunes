@@ -140,4 +140,29 @@ void main() {
     await read();
     expect(cache.lastRead['music-songs'], 'full');
   });
+
+  test('a refusal says which request and the server\'s reason, never the sign-in', () async {
+    final refusing = MockClient((r) async => http.Response(
+        jsonEncode({
+          'title': 'One or more validation errors occurred.',
+          'errors': {'limit': ['The value \'99999\' is not valid.']},
+        }),
+        400,
+        headers: {'content-type': 'application/problem+json'}));
+    final c2 = JellyfinClient(baseUrl: 'http://10.0.0.5:8096', deviceId: 'dev', token: 'secret-token', userId: 'u', httpClient: refusing);
+    try {
+      await c2.items(parentId: 'music', types: const ['Audio']);
+      fail('should have been refused');
+    } on JellyfinException catch (e) {
+      expect(e.status, 400);
+      expect(e.message, contains('replied 400 to GET /Items'));
+      expect(e.message, contains('limit: The value \'99999\' is not valid.'));
+      expect(e.message, isNot(contains('secret-token')));
+      expect(e.message, isNot(contains('userId')));
+    }
+    expect(JellyfinClient.refusalReason(''), isNull);
+    expect(JellyfinClient.refusalReason('<html>Bad</html>'), isNull);
+    expect(JellyfinClient.refusalReason('Bad things'), 'Bad things');
+  });
 }
+
