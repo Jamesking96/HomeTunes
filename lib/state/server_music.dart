@@ -41,6 +41,18 @@ abstract class JellyfinHost {
   Future<void> sync(ServerEntry s);
   bool isSyncing(ServerEntry s);
   Future<void> signOut(ServerEntry s);
+
+  /// Everything of [types] in library [parentId], read the fast way when it can be (Part 8:
+  /// JellyfinReadCache keeps what was read and asks only for what changed).
+  Future<List<Map<String, dynamic>>> cachedItems(
+    ServerEntry s,
+    JellyfinClient c, {
+    required String key,
+    required String parentId,
+    required List<String> types,
+    required List<String> fields,
+    JellyfinProgress? onProgress,
+  });
 }
 
 class _MusicState {
@@ -56,6 +68,9 @@ class _MusicState {
   int? syncedMs;
   String? error;
   String? status;
+
+  /// How long the last read took (Part 8), shown on the card.
+  int? tookMs;
 
   Map<String, dynamic> toJson() => {
         'views': [for (final v in views) v.toJson()],
@@ -180,6 +195,7 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
     // A library made after the first read waits until it's ticked (Part 8).
     st.seen = noteNewLibraries(st.seen, [for (final v in st.views) v.id], st.hidden);
     st.error = null;
+    final watch = Stopwatch()..start();
     try {
       final found = <Track>[];
       final ext = <String, String>{};
@@ -189,7 +205,10 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
         if (st.hidden.contains(view.id)) continue;
         st.status = 'Reading ${view.name}…';
         if (!_disposed) notifyListeners();
-        final items = await c.items(
+        final items = await host.cachedItems(
+          s,
+          c,
+          key: '${view.id}-songs',
           parentId: view.id,
           types: const ['Audio'],
           fields: JellyfinClient.musicFields,
@@ -211,6 +230,7 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
       st.tracks = found;
       st.ext = ext;
       st.syncedMs = now();
+      st.tookMs = watch.elapsedMilliseconds;
       st.status = null;
       await library.setServerMusicTracks(s.id, found);
       await _save();
@@ -369,7 +389,8 @@ class JellyfinMusic extends ChangeNotifier implements RemoteMusicSource, ServerR
             : d.inHours < 24
                 ? '${d.inHours} h ago'
                 : '${d.inDays} ${d.inDays == 1 ? 'day' : 'days'} ago';
-    return 'Signed in as ${s.username} · $n ${n == 1 ? 'song' : 'songs'}$hidden · read $ago';
+    final took = st.tookMs == null ? '' : ' in ${tookText(st.tookMs!)}';
+    return 'Signed in as ${s.username} · $n ${n == 1 ? 'song' : 'songs'}$hidden · read $ago$took';
   }
 
   @override

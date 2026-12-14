@@ -38,6 +38,7 @@ import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
 import 'remote_videos.dart';
 import 'server_music.dart';
+import 'jellyfin_read_cache.dart';
 import 'server_playlists.dart';
 import 'server_reader.dart';
 import 'servers_model.dart';
@@ -61,6 +62,9 @@ class _ServerState {
 
   /// When it last synced, and how many videos it gave.
   int? syncedMs;
+
+  /// How long the last read of its videos took (Part 8), shown on the card.
+  int? tookMs;
   int count = 0;
 
   /// What went wrong last time, or null.
@@ -325,6 +329,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _lastProgress.clear();
     deviceId = '';
     storage = s;
+    readCache.useStorage(s);
     await load();
     _lastRead = now();
     unawaited(syncAll());
@@ -391,6 +396,21 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// Reads the playlists the account may see and the ticked ones' items (Part 8; main.dart sets it).
   JellyfinPlaylists? playlists;
 
+  /// What the servers gave last time, so a sync asks only for what changed (Part 8).
+  late final JellyfinReadCache readCache = JellyfinReadCache(storage)..now = () => now();
+
+  @override
+  Future<List<Map<String, dynamic>>> cachedItems(
+    ServerEntry s,
+    JellyfinClient c, {
+    required String key,
+    required String parentId,
+    required List<String> types,
+    required List<String> fields,
+    JellyfinProgress? onProgress,
+  }) =>
+      readCache.items(c, serverId: s.id, key: key, parentId: parentId, types: types, fields: fields, onProgress: onProgress);
+
   /// Read at all: switched on for videos, or for music.
   bool _readsServer(ServerEntry s) => _isVideoServer(s) || (music != null && JellyfinMusic.readsMusic(s));
 
@@ -427,7 +447,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     if (st.error != null) return st.error!;
     if (st.syncedMs == null) return 'Not read yet.';
     final hidden = st.hidden.isEmpty ? '' : ' · ${st.hidden.length} ${st.hidden.length == 1 ? 'library' : 'libraries'} left out';
-    return 'Signed in as ${s.username} · ${st.count} ${st.count == 1 ? 'video' : 'videos'}$hidden · read ${_ago(st.syncedMs!)}';
+    final took = st.tookMs == null ? '' : ' in ${tookText(st.tookMs!)}';
+    return 'Signed in as ${s.username} · ${st.count} ${st.count == 1 ? 'video' : 'videos'}$hidden · read ${_ago(st.syncedMs!)}$took';
   }
 
   /// Green (fine), red (a problem) or no dot.
@@ -630,6 +651,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         final st = _of(cur.id);
         st.base = null;
         st.userId = null;
+        // Another account may see other things: nothing kept from the last one is used (Part 8).
+        unawaited(readCache.forget(cur.id));
         if (_readsServer(cur)) unawaited(sync(cur));
       } else {
         final musicOn = JellyfinMusic.readsMusic(cur), musicWas = JellyfinMusic.readsMusic(old);
@@ -674,6 +697,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _state.remove(s.id);
     videos.removeServerVideos(s.id, forget: removed);
     await music?.forget(s.id, removed: removed);
+    if (removed) await readCache.forget(s.id);
     if (removed) await playlists?.forget(s.id);
     try {
       final dir = Directory(_pictureDir(s.id));
@@ -772,6 +796,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     st.error = null;
     st.status = 'Signing in…';
     notifyListeners();
+    final watch = Stopwatch()..start();
+    // Its music, read at the same time as its videos (Part 8; one after the other before).
+    Future<void>? musicJob;
     try {
       JellyfinClient c;
       List<JellyfinView> views;
@@ -786,6 +813,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         views = await c.views();
       }
       await _sendPending(s, c);
+      final m = music;
+      final forMusic = servers.byId(s.id) ?? s;
+      if (m != null && JellyfinMusic.readsMusic(forMusic) && generation == _generation) musicJob = m.read(forMusic, c, views);
       final oldViews = jsonEncode(st.views);
       st.views = [for (final v in views) if (v.holdsVideos) v];
       // A library made after the first read waits until it's ticked (Part 8).
@@ -803,7 +833,10 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         notifyListeners();
         final series = <String, Map<String, dynamic>>{};
         if (view.collectionType != 'movies' && view.collectionType != 'homevideos') {
-          for (final x in await c.items(
+          for (final x in await cachedItems(
+            s,
+            c,
+            key: '${view.id}-shows',
             parentId: view.id,
             // Seasons too (10 Dec 2026, media redesign Part 6): their posters for the show's page.
             types: const ['Series', 'Season'],
@@ -813,7 +846,10 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
             if (x['Id'] is String) series[x['Id'] as String] = x;
           }
         }
-        final items = await c.items(
+        final items = await cachedItems(
+          s,
+          c,
+          key: '${view.id}-videos',
           parentId: view.id,
           types: videoTypes,
           // Ratings and extra details (Part 7); the cast for films only (every episode's guest
@@ -856,6 +892,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       st.videos = unique;
       st.count = unique.length;
       st.syncedMs = now();
+      st.tookMs = watch.elapsedMilliseconds;
       st.status = null;
       st.error = null;
       if (_isVideoServer(servers.byId(s.id) ?? s)) {
@@ -873,10 +910,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         st.status = null;
         notifyListeners();
       }
-      // Its music (Part 5), before the videos' pictures (which can take a while).
-      final m = music;
+      // Its music (Part 5), started above, done before the videos' pictures (which can take a while).
+      await musicJob;
       final cur = servers.byId(s.id) ?? s;
-      if (m != null && JellyfinMusic.readsMusic(cur) && generation == _generation) await m.read(cur, c, views);
       // Its playlists (Part 8): the list, and the ticked ones' items.
       final pl = playlists;
       if (pl != null && JellyfinPlaylists.readsPlaylists(cur) && generation == _generation) await pl.read(cur, c);
@@ -888,6 +924,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       st.status = null;
       st.error = 'Couldn\'t read it: ${hidePath('$e')}';
     }
+    // The music finishes even when reading the videos went wrong (it never throws).
+    await musicJob;
     notifyListeners();
   }
 

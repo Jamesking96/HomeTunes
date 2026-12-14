@@ -414,12 +414,19 @@ class JellyfinClient {
 
   /// Everything of [types] inside library [parentId], a page at a time ([pageSize] each), with
   /// this user's place and watched mark (UserData). Missing (not yet aired) episodes are left out.
+  ///
+  /// Faster reads (Part 8, 14 Dec 2026): [light] asks only for each item's id, name and this
+  /// user's place (no details or pictures), to see what's there; [changedSince] only items the
+  /// server saved since then; [ids] only those items.
   Future<List<Map<String, dynamic>>> items({
     required String parentId,
     required List<String> types,
     List<String> fields = videoFields,
     int pageSize = 200,
     JellyfinProgress? onProgress,
+    bool light = false,
+    DateTime? changedSince,
+    List<String>? ids,
   }) async {
     final u = _need();
     final out = <Map<String, dynamic>>[];
@@ -429,14 +436,17 @@ class JellyfinClient {
         'GET',
         uri('/Items', {
           'userId': u,
-          'parentId': parentId,
+          'parentId': ids == null ? parentId : null,
+          'ids': ids,
           'recursive': 'true',
           'includeItemTypes': types,
           'excludeLocationTypes': 'Virtual',
-          'fields': fields,
+          'fields': light ? null : fields,
+          'minDateLastSaved': changedSince?.toUtc().toIso8601String(),
           'enableUserData': 'true',
-          'enableImageTypes': 'Primary,Thumb,Backdrop',
-          'imageTypeLimit': '1',
+          if (light) 'enableImages': 'false',
+          'enableImageTypes': light ? null : 'Primary,Thumb,Backdrop',
+          'imageTypeLimit': light ? null : '1',
           'sortBy': 'SortName',
           'startIndex': '$start',
           'limit': '$pageSize',

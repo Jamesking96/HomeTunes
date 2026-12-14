@@ -140,7 +140,12 @@ class _ListsState {
   String? error;
   String? status;
 
+  /// When every playlist was last asked whether it's public (Part 8: new ones are asked at each
+  /// read, all of them once a day).
+  int? publicMs;
+
   Map<String, dynamic> toJson() => {
+        'publicMs': ?publicMs,
         'all': [for (final p in all) p.toJson()],
         if (chosen.isNotEmpty) 'chosen': chosen.toList()..sort(),
         if (seen != null) 'seen': seen!.toList()..sort(),
@@ -162,6 +167,7 @@ class _ListsState {
       }
     }
     st.syncedMs = j['syncedMs'] is int ? j['syncedMs'] as int : null;
+    st.publicMs = j['publicMs'] is int ? j['publicMs'] as int : null;
     return st;
   }
 }
@@ -178,6 +184,9 @@ class JellyfinPlaylists extends ChangeNotifier {
 
   /// How many playlists are asked whether they're public at once.
   static const askAtOnce = 6;
+
+  /// How often every playlist is asked again whether it's public.
+  static const publicEvery = Duration(hours: 24);
 
   final Map<String, _ListsState> _state = {};
   bool _disposed = false;
@@ -335,7 +344,13 @@ class JellyfinPlaylists extends ChangeNotifier {
       st.status = 'Reading playlists…';
       if (!_disposed) notifyListeners();
       final found = [for (final j in await c.playlists()) ?ServerPlaylist.fromJellyfin(j)];
-      final public = await _publicOf(c, found);
+      // Whether each is public: the new ones each time, all of them once a day (155 questions at
+      // every sync made the read slow).
+      final before = {for (final p in st.all) p.id: p.public};
+      final everyOne = st.publicMs == null || now() - st.publicMs! > publicEvery.inMilliseconds;
+      final ask = [for (final p in found) if (everyOne || !before.containsKey(p.id)) p];
+      final public = {...before, ...await _publicOf(c, ask)};
+      if (everyOne) st.publicMs = now();
       if (_disposed) return;
       st.all = [for (final p in found) p.withPublic(public[p.id])];
       final here = {for (final p in st.all) p.id};

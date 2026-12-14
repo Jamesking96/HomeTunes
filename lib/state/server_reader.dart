@@ -23,6 +23,13 @@ Set<String> noteNewLibraries(Set<String>? seen, Iterable<String> ids, Set<String
   return seen.intersection(here);
 }
 
+/// How long a read took, for the card ("4 s", "1 min 12 s"; Part 8).
+String tookText(int ms) {
+  final s = (ms / 1000).round();
+  if (s < 60) return '${s < 1 ? '<1' : s} s';
+  return '${s ~/ 60} min ${s % 60} s';
+}
+
 abstract class ServerReader implements Listenable {
   /// What it reads (Videos, Audiobooks).
   MediaKind get readsKind;
