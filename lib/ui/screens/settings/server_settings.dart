@@ -25,6 +25,7 @@ import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
 import '../../../state/server_books.dart';
 import '../../../state/server_music.dart';
+import '../../../state/server_playlists.dart';
 import '../../../state/server_reader.dart';
 import '../../../state/server_videos.dart';
 import '../../../state/servers_model.dart';
@@ -36,6 +37,7 @@ import '../../tv/tv_focus.dart' show tvModeOf;
 import '../../tv/tv_keyboard.dart' show TvTextField;
 
 part 'servers/server_dialog.dart';
+part 'servers/server_playlists_dialog.dart';
 
 /// An icon for each kind of server.
 IconData serverIcon(ServerType t) => switch (t) {
@@ -409,6 +411,12 @@ class _ServerCard extends StatelessWidget {
                       value: 'libraries',
                       child: _MenuRow(kind == MediaKind.videos ? Icons.video_library_outlined : Icons.library_books_outlined, 'Libraries…'),
                     ),
+                    // Which of its playlists are pulled (Part 8, 14 Dec 2026).
+                    if (s.type == ServerType.jellyfin && kind != MediaKind.audiobooks && Provider.of<JellyfinPlaylists?>(context, listen: false) != null)
+                      const PopupMenuItem(
+                        value: 'playlists',
+                        child: _MenuRow(Icons.playlist_add_check, 'Playlists…'),
+                      ),
                     const PopupMenuItem(
                       value: 'sign-out',
                       child: _MenuRow(Icons.logout, 'Sign out on this device'),
@@ -451,6 +459,9 @@ class _ServerCard extends StatelessWidget {
       case 'libraries':
         final reader = _readerFor(context, server, kind, listen: false);
         if (reader != null) await showServerLibraries(context, reader, server);
+      case 'playlists':
+        final pl = Provider.of<JellyfinPlaylists?>(context, listen: false);
+        if (pl != null) await showServerPlaylists(context, pl, server);
       case 'sign-out':
         await _readerFor(context, server, kind, listen: false)?.signOut(server);
       case 'main':

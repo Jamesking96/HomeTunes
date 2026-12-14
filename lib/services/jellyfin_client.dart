@@ -445,6 +445,74 @@ class JellyfinClient {
     return out;
   }
 
+  // ---- playlists (Part 8, 14 Dec 2026) ----
+
+  /// The playlists this user may see: their own and public ones (Jellyfin 10.9+ keeps the rest
+  /// out). Asked as the signed-in user, so another account's private playlists never come back.
+  Future<List<Map<String, dynamic>>> playlists() async {
+    final u = _need();
+    final j = await _json(
+      'GET',
+      uri('/Items', {
+        'userId': u,
+        'includeItemTypes': 'Playlist',
+        'recursive': 'true',
+        'fields': ['ChildCount', 'DateCreated'],
+        'enableImageTypes': 'Primary',
+        'imageTypeLimit': '1',
+        'sortBy': 'SortName',
+      }),
+    );
+    final list = j is Map && j['Items'] is List ? j['Items'] as List : const [];
+    return [for (final x in list) if (x is Map) Map<String, dynamic>.from(x)];
+  }
+
+  /// Whether playlist [id] is public ("Allow public access", Jellyfin 10.10+); null when the
+  /// server doesn't say (older servers, or one this user may only play).
+  Future<bool?> playlistIsPublic(String id) async {
+    try {
+      final j = await _json('GET', uri('/Playlists/$id'));
+      return j is Map && j['OpenAccess'] is bool ? j['OpenAccess'] as bool : null;
+    } on JellyfinException catch (e) {
+      if (e.fromServer && e.status != 401) return null;
+      rethrow;
+    }
+  }
+
+  /// Playlist [id]'s items in its own order, a page at a time, with this user's place and
+  /// watched mark. Only items from libraries this user may open come back.
+  Future<List<Map<String, dynamic>>> playlistItems(
+    String id, {
+    List<String> fields = const ['MediaSources', 'Genres', 'ProductionYear', 'ParentId'],
+    int pageSize = 200,
+  }) async {
+    final u = _need();
+    final out = <Map<String, dynamic>>[];
+    var start = 0;
+    while (true) {
+      final j = await _json(
+        'GET',
+        uri('/Playlists/$id/Items', {
+          'userId': u,
+          'fields': fields,
+          'enableUserData': 'true',
+          'enableImageTypes': 'Primary,Thumb,Backdrop',
+          'imageTypeLimit': '1',
+          'startIndex': '$start',
+          'limit': '$pageSize',
+        }),
+      );
+      final page = j is Map && j['Items'] is List ? j['Items'] as List : const [];
+      final total = j is Map && j['TotalRecordCount'] is int ? j['TotalRecordCount'] as int : out.length + page.length;
+      for (final x in page) {
+        if (x is Map) out.add(Map<String, dynamic>.from(x));
+      }
+      start += page.length;
+      if (page.isEmpty || page.length < pageSize || start >= total) break;
+    }
+    return out;
+  }
+
   // ---- addresses (the token goes in [mediaHeaders], never in these) ----
 
   /// A song's original file, as it is on the server (Part 5, 12 Dec 2026).

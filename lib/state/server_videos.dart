@@ -38,6 +38,7 @@ import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
 import 'remote_videos.dart';
 import 'server_music.dart';
+import 'server_playlists.dart';
 import 'server_reader.dart';
 import 'servers_model.dart';
 import 'video_group_suggestions.dart' show ServerFilmSet;
@@ -380,6 +381,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// Reads the music of the servers switched on for Music, in the same sync (main.dart sets it).
   JellyfinMusic? music;
 
+  /// Reads the playlists the account may see and the ticked ones' items (Part 8; main.dart sets it).
+  JellyfinPlaylists? playlists;
+
   /// Read at all: switched on for videos, or for music.
   bool _readsServer(ServerEntry s) => _isVideoServer(s) || (music != null && JellyfinMusic.readsMusic(s));
 
@@ -637,6 +641,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _state.remove(s.id);
     videos.removeServerVideos(s.id, forget: removed);
     await music?.forget(s.id, removed: removed);
+    if (removed) await playlists?.forget(s.id);
     try {
       final dir = Directory(_pictureDir(s.id));
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -837,6 +842,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       final m = music;
       final cur = servers.byId(s.id) ?? s;
       if (m != null && JellyfinMusic.readsMusic(cur) && generation == _generation) await m.read(cur, c, views);
+      // Its playlists (Part 8): the list, and the ticked ones' items.
+      final pl = playlists;
+      if (pl != null && JellyfinPlaylists.readsPlaylists(cur) && generation == _generation) await pl.read(cur, c);
       await _fetchPictures(s, c, pictures, existing);
     } on JellyfinException catch (e) {
       st.status = null;

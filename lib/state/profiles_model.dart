@@ -154,6 +154,8 @@ class ProfilesModel extends ChangeNotifier {
     'server_videos_pending.json',
     'server_books.json',
     'server_books_pending.json',
+    // Part 8: which Jellyfin playlists this person ticked.
+    'server_playlists.json',
   ];
 
   /// The person's server sign-ins and own servers (ServersModel.mineFile; phase 3). Not in
