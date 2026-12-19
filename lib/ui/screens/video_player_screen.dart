@@ -37,6 +37,7 @@ import '../../services/video_stats.dart';
 import '../../state/equalizer_model.dart';
 import '../../state/now_watching.dart';
 import '../../state/player_model.dart';
+import '../../state/popout_controller.dart';
 import '../../state/video_library_model.dart';
 import '../../state/video_session.dart';
 import '../../state/video_shuffle.dart';
@@ -345,6 +346,34 @@ class _VideoPageState extends State<_VideoPage> {
 
   Future<void> _fullScreen() async => _videoKey.currentState?.enterFullscreen();
 
+  /// The pop-out player (Part 9), when this app has one (the PC; not in tests).
+  PopoutController? get _popout {
+    if (!PopoutController.available) return null;
+    try {
+      return context.read<PopoutController>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pop out (Part 9, 19 Dec 2026): the video carries on in its own small window, on top of
+  /// everything, and this page closes. Back to HomeTunes in the pop-out opens it here again.
+  Future<void> _popOut() async {
+    final popout = _popout;
+    if (popout == null || _session.problem != null) return;
+    final nav = context.read<AppNav>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    popout.onBackToApp = (v, shuffle) => nav.openVideo(v, shuffle: shuffle);
+    final id = _session.id, shuffle = _session.shuffle;
+    _session.savePlace();
+    await _session.engine.pause();
+    if (!await popout.popOut(id, shuffle: shuffle)) {
+      messenger?.showSnackBar(const SnackBar(content: Text('The video couldn\'t be popped out.')));
+      return;
+    }
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
   /// The bottom bar's video was tapped: back to the Videos tab, with this page on top.
   ///
   /// 1 Oct fix: this used selectTab, which on the Videos tab itself went back to the tab's first
@@ -521,6 +550,13 @@ class _VideoPageState extends State<_VideoPage> {
                   label: const Text('Full screen'),
                   onPressed: problem == null ? _fullScreen : null,
                 ),
+                if (_popout != null)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('video-pop-out'),
+                    icon: const Icon(Icons.picture_in_picture_alt_outlined),
+                    label: const Text('Pop out'),
+                    onPressed: problem == null ? _popOut : null,
+                  ),
                 FilledButton.tonalIcon(
                   key: const ValueKey('audio-and-subtitles'),
                   icon: const Icon(Icons.subtitles_outlined),

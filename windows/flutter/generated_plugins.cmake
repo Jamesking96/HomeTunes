@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audio_service_win
   connectivity_plus
+  desktop_multi_window
   flutter_secure_storage_windows
   media_kit_libs_windows_video
   media_kit_video

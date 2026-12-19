@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:audio_service_win/audio_service_win.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:desktop_multi_window/desktop_multi_window.dart' show WindowController;
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -57,6 +58,8 @@ import 'state/video_sleep_timer.dart';
 import 'state/song_id_follower.dart';
 import 'state/custom_art_store.dart' show picturesChanged;
 import 'ui/nav.dart';
+import 'state/popout_controller.dart';
+import 'ui/popout/popout_app.dart';
 import 'ui/screens/settings/appearance_settings.dart';
 import 'ui/screens/settings/update_ui.dart';
 import 'ui/screens/settings/whats_new_ui.dart';
@@ -76,6 +79,21 @@ import 'state/settings/settings_groups.dart' as prefs;
 Future<void> main() async {
   // Both of these must run before any plugin or media_kit Player is used.
   WidgetsFlutterBinding.ensureInitialized();
+  // The pop-out player's own window (Part 9, 19 Dec 2026): desktop_multi_window starts a second
+  // engine running this same main(), with the pop-out's details as its arguments.
+  if (Platform.isWindows) {
+    try {
+      final me = await WindowController.fromCurrentEngine();
+      final start = PopoutStart.decode(me.arguments);
+      if (start != null) {
+        MediaKit.ensureInitialized();
+        runApp(PopoutApp(start: start));
+        return;
+      }
+    } catch (_) {
+      // Not made by desktop_multi_window (tests, other platforms): the usual app.
+    }
+  }
   // Something to look at at once (0.2.12; 0.2.13: the user's picture, on the PC too), the same
   // as Android's launch window, while the files below are read; the app replaces it when they're
   // ready. Before, the TV's window stayed white until then (~3.5 s).
@@ -572,6 +590,9 @@ class HomeTunesApp extends StatelessWidget {
         // The video sleep timer (0.1.63) works on the video in charge.
         ChangeNotifierProvider(
             create: (_) => VideoSleepTimer(WatchingSleepTarget(watching), library, changes: watching)),
+        // The pop-out player (Part 9, 19 Dec 2026): a video in its own small window on the PC.
+        ChangeNotifierProvider(
+            create: (_) => PopoutController(videos: videos, music: player, watching: watching, equalizer: equalizer)),
         ChangeNotifierProvider(create: (_) => AppNav()),
         ChangeNotifierProvider(create: (_) => SelectionModel()),
       ],

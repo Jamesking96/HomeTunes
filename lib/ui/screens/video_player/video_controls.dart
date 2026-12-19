@@ -193,6 +193,8 @@ extension _VideoPageControls on _VideoPageState {
       const SingleActivator(LogicalKeyboardKey.mediaTrackNext): () => _session.jump(forward: true),
       const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious): () => _session.jump(forward: false),
       const SingleActivator(LogicalKeyboardKey.keyF): () => _videoKey.currentState?.toggleFullscreen(),
+      // Pop out (Part 9): the video carries on in its own small window.
+      const SingleActivator(LogicalKeyboardKey.keyI): () => unawaited(_popOut()),
       const SingleActivator(LogicalKeyboardKey.escape): () => _videoKey.currentState?.exitFullscreen(),
     };
     final phoneTracks = Builder(

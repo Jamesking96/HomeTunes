@@ -8,6 +8,8 @@
 #include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "desktop_multi_window/desktop_multi_window_plugin.h"
+#include "popout_window.h"
 
 namespace {
 
@@ -61,6 +63,13 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  // HomeTunes (Part 9, 19 Dec 2026): the pop-out player is a second window with its own engine,
+  // which needs the plugins (the video player above all) registered for it too.
+  DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
+    auto* view_controller = reinterpret_cast<flutter::FlutterViewController*>(controller);
+    RegisterPlugins(view_controller->engine());
+    AttachPopoutWindowChannel(view_controller);
+  });
 
   // HomeTunes (0.1.60): "Always on top" (the pin button, lib/services/window_pin.dart).
   // setAlwaysOnTop(true / false) puts this window above other windows, or lets it go behind
