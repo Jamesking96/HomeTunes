@@ -14,6 +14,7 @@ import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
 import 'download_ui.dart';
+import 'popout_ui.dart';
 import 'quick_links.dart';
 import 'source_mark.dart';
 import '../screens/edit_video.dart';
@@ -209,6 +210,12 @@ Future<void> showVideoMenu(BuildContext context, VideoItem video, {required Offs
             child: ListTile(leading: Icon(o.icon), title: Text(o.label))),
       if (started)
         const PopupMenuItem(value: 'restart', child: ListTile(leading: Icon(Icons.replay), title: Text('Play from the start'))),
+      // The pop-out player (Part 9, PC): plays in its own small window on top of everything.
+      if (popoutOf(context) != null)
+        const PopupMenuItem(
+            key: ValueKey('menu-popout'),
+            value: 'popout',
+            child: ListTile(leading: Icon(Icons.picture_in_picture_alt_outlined), title: Text('Play in a pop-out'))),
       const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit details…'))),
       const PopupMenuItem(value: 'picture', child: ListTile(leading: Icon(Icons.image_outlined), title: Text('Change picture…'))),
       PopupMenuItem(
@@ -257,6 +264,8 @@ Future<void> showVideoMenu(BuildContext context, VideoItem video, {required Offs
     case 'restart':
       await model.setWatched([video.id], false);
       nav.openVideo(video);
+    case 'popout':
+      await popOutVideo(context, video.id);
     case 'edit':
       await showEditVideos(context, [video]);
     case 'picture':

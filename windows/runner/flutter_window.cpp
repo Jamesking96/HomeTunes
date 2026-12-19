@@ -125,6 +125,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // HomeTunes (0.2.24): a pop-out still open closes properly before the main window does.
+  LRESULT popout_result = 0;
+  if (HandleMainWindowMessage(hwnd, message, wparam, &popout_result)) {
+    return popout_result;
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

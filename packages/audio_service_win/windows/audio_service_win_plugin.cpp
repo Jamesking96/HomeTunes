@@ -52,6 +52,8 @@ static winrt::Windows::Media::SystemMediaTransportControls smtc{nullptr};
 static winrt::Windows::Media::SystemMediaTransportControlsDisplayUpdater updater{nullptr};
 static std::unique_ptr<flutter::MethodChannel<>> channel;
 static std::string appId;
+// HomeTunes (0.2.24): the ButtonPressed handler, so it can be taken off again when the app closes.
+static winrt::event_token buttonToken{};
 
 // ---- HomeTunes (0.1.17): running work on Flutter's platform (main) thread ----
 // Windows reports media-key presses, and the cover finishes loading, on background threads.
@@ -161,8 +163,49 @@ namespace audio_service_win
 
   AudioServiceWinPlugin::AudioServiceWinPlugin() {}
 
+  // HomeTunes (0.2.24): lets go of the media controls while the app is closing. The MediaPlayer,
+  // its SMTC and the display updater used to be released only by the static destructors after
+  // wWinMain had returned, after main.cpp's CoUninitialize, which crashed HomeTunes on closing
+  // (in Windows.Media.MediaControl.dll, or ntdll with 0xC000000D). The plugin is destroyed with
+  // the Flutter engine, on the platform thread, while COM is still set up.
+  static void ReleaseSMTC()
+  {
+    ++coverGeneration; // a cover still loading must not be applied
+    try
+    {
+      if (smtc)
+      {
+        if (buttonToken.value != 0)
+        {
+          smtc.ButtonPressed(buttonToken);
+        }
+        smtc.IsEnabled(false);
+      }
+    }
+    catch (...)
+    {
+    }
+    buttonToken = {};
+    updater = nullptr;
+    smtc = nullptr;
+    if (mediaPlayer)
+    {
+      try
+      {
+        mediaPlayer.Close();
+      }
+      catch (...)
+      {
+      }
+      mediaPlayer = nullptr;
+    }
+  }
+
   AudioServiceWinPlugin::~AudioServiceWinPlugin()
   {
+    ReleaseSMTC();
+    // The channel holds the engine's messenger, which goes with the engine.
+    channel.reset();
     if (pluginRegistrar != nullptr && windowProcDelegateId >= 0)
     {
       pluginRegistrar->UnregisterTopLevelWindowProcDelegate(windowProcDelegateId);
@@ -206,7 +249,7 @@ namespace audio_service_win
       // previous, fastForward and rewind.
       // Windows calls this on a background thread, so the message to Dart is queued for the
       // platform thread (HomeTunes 0.1.17; it used to be sent straight from here).
-      smtc.ButtonPressed([](auto const &, winrt::Windows::Media::SystemMediaTransportControlsButtonPressedEventArgs const &args)
+      buttonToken = smtc.ButtonPressed([](auto const &, winrt::Windows::Media::SystemMediaTransportControlsButtonPressedEventArgs const &args)
                          {
                            auto method = std::make_shared<std::string>();
                            switch (args.Button())

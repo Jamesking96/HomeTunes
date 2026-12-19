@@ -241,10 +241,30 @@ class PopoutController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Closes the pop-out (the place is saved).
-  Future<void> close() => _end(closeWindow: true);
+  /// Closes the pop-out (the place and where the window was are saved).
+  Future<void> close() => _end(closeWindow: true, askBounds: true);
 
-  Future<void> _end({required bool closeWindow}) async {
+  /// Brings the pop-out's window to the front (the bottom bar's video is pressed while it plays
+  /// in the pop-out).
+  Future<void> show() async {
+    if (active) await _cmd('focus');
+  }
+
+  /// "Back here" from the main window (the bottom bar): the pop-out closes and the video's page
+  /// opens in HomeTunes at the same place, as Back to HomeTunes in the pop-out does.
+  Future<void> bringBack() async {
+    final s = _session;
+    if (s == null) return;
+    final id = s.id, shuffle = s.shuffle;
+    await _end(closeWindow: true, askBounds: true);
+    final v = videos.byId(id);
+    if (v != null) onBackToApp?.call(v, shuffle);
+  }
+
+  /// [askBounds]: HomeTunes is closing it (not the pop-out itself), so ask the window where it is
+  /// first, for next time. The place is saved before anything is awaited, so a video page opened
+  /// straight after (video_player_screen.dart) carries on from it.
+  Future<void> _end({required bool closeWindow, bool askBounds = false}) async {
     if (_ending) return;
     _ending = true;
     try {
@@ -255,6 +275,7 @@ class PopoutController extends ChangeNotifier {
         s.savePlace();
         s.dispose();
       }
+      if (closeWindow && askBounds) await _saveBounds(await _cmd('bounds'));
       if (closeWindow) await _cmd('close');
       await _engine?.dispose();
       _engine = null;

@@ -37,7 +37,6 @@ import '../../services/video_stats.dart';
 import '../../state/equalizer_model.dart';
 import '../../state/now_watching.dart';
 import '../../state/player_model.dart';
-import '../../state/popout_controller.dart';
 import '../../state/video_library_model.dart';
 import '../../state/video_session.dart';
 import '../../state/video_shuffle.dart';
@@ -46,6 +45,7 @@ import '../nav.dart';
 import '../theme.dart';
 import '../widgets/always_on_top_button.dart';
 import '../widgets/get_subtitles.dart';
+import '../widgets/popout_ui.dart';
 import '../widgets/listening_controls.dart' show SpeedButton;
 import '../widgets/seek_preview_overlay.dart';
 import '../widgets/skip_segment_ui.dart';
@@ -290,6 +290,10 @@ class _VideoPageState extends State<_VideoPage> {
     final videos = context.read<VideoLibraryModel>();
     _settings = videos.library.settings;
     _controller; // made before the first video opens, as before
+    // A video opened here while one plays in the pop-out (Part 9): the pop-out closes, its place
+    // saved first, so the same video carries on here from where it was.
+    final popout = popoutOf(context);
+    if (popout != null && popout.active) unawaited(popout.close());
     _session = VideoSession(
       drawing: pageDrawing(direct: _direct),
       onNeedAppDrawing: widget.onNeedAppDrawing,
@@ -346,31 +350,14 @@ class _VideoPageState extends State<_VideoPage> {
 
   Future<void> _fullScreen() async => _videoKey.currentState?.enterFullscreen();
 
-  /// The pop-out player (Part 9), when this app has one (the PC; not in tests).
-  PopoutController? get _popout {
-    if (!PopoutController.available) return null;
-    try {
-      return context.read<PopoutController>();
-    } catch (_) {
-      return null;
-    }
-  }
-
   /// Pop out (Part 9, 19 Dec 2026): the video carries on in its own small window, on top of
   /// everything, and this page closes. Back to HomeTunes in the pop-out opens it here again.
   Future<void> _popOut() async {
-    final popout = _popout;
-    if (popout == null || _session.problem != null) return;
-    final nav = context.read<AppNav>();
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    popout.onBackToApp = (v, shuffle) => nav.openVideo(v, shuffle: shuffle);
+    if (popoutOf(context) == null || _session.problem != null) return;
     final id = _session.id, shuffle = _session.shuffle;
     _session.savePlace();
     await _session.engine.pause();
-    if (!await popout.popOut(id, shuffle: shuffle)) {
-      messenger?.showSnackBar(const SnackBar(content: Text('The video couldn\'t be popped out.')));
-      return;
-    }
+    if (!mounted || !await popOutVideo(context, id, shuffle: shuffle)) return;
     if (mounted) Navigator.of(context).maybePop();
   }
 
@@ -550,7 +537,7 @@ class _VideoPageState extends State<_VideoPage> {
                   label: const Text('Full screen'),
                   onPressed: problem == null ? _fullScreen : null,
                 ),
-                if (_popout != null)
+                if (popoutOf(context) != null)
                   FilledButton.tonalIcon(
                     key: const ValueKey('video-pop-out'),
                     icon: const Icon(Icons.picture_in_picture_alt_outlined),

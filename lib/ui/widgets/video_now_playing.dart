@@ -3,6 +3,7 @@
 // / skip forward, its progress bar (drag, or the mouse wheel for 5 s steps) and its volume.
 // Shown by DesktopPlayerBar / MiniPlayer when NowWatching.inFront; music takes the bar back as
 // soon as it plays.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/now_watching.dart';
 import '../theme.dart';
+import 'popout_ui.dart';
 import 'video_sleep_button.dart';
 import 'volume_slider.dart';
 import 'wheel_seek.dart';
@@ -60,8 +62,11 @@ class _VideoThumb extends StatelessWidget {
 
 /// Title and "Collection · S1 E2".
 class _VideoTitle extends StatelessWidget {
-  const _VideoTitle(this.w);
+  const _VideoTitle(this.w, {this.inPopout = false});
   final NowWatching w;
+
+  /// The video plays in the pop-out (Part 9): the second line says so.
+  final bool inPopout;
 
   @override
   Widget build(BuildContext context) {
@@ -77,12 +82,30 @@ class _VideoTitle extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        Text(
-          second,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: AppColors.textDim, fontSize: 13),
-        ),
+        if (inPopout)
+          Row(
+            key: const ValueKey('video-bar-in-popout'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.picture_in_picture_alt_outlined, size: 14, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  'Playing in the pop-out',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 13),
+                ),
+              ),
+            ],
+          )
+        else
+          Text(
+            second,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: AppColors.textDim, fontSize: 13),
+          ),
       ],
     );
   }
@@ -276,6 +299,8 @@ class VideoPlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = context.watch<NowWatching>();
+    // Playing in the pop-out (Part 9): the title shows the pop-out, and Back here brings it back.
+    final inPopout = playingInPopout(context, w.video?.id);
     return Container(
       key: const ValueKey('video-player-bar'),
       height: 88,
@@ -291,7 +316,7 @@ class VideoPlayerBar extends StatelessWidget {
                 children: [
                   _VideoThumb(file: w.picture, height: 50),
                   const SizedBox(width: 12),
-                  Flexible(child: _VideoTitle(w)),
+                  Flexible(child: _VideoTitle(w, inPopout: inPopout)),
                 ],
               ),
             ),
@@ -308,9 +333,16 @@ class VideoPlayerBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (inPopout)
+                  IconButton(
+                    key: const ValueKey('video-bar-back-here'),
+                    tooltip: 'Back here from the pop-out',
+                    icon: const Icon(Icons.open_in_full),
+                    onPressed: () => unawaited(popoutOf(context)?.bringBack()),
+                  ),
                 IconButton(
-                  tooltip: 'Go to the video',
-                  icon: const Icon(Icons.smart_display_outlined),
+                  tooltip: inPopout ? 'Show the pop-out' : 'Go to the video',
+                  icon: Icon(inPopout ? Icons.picture_in_picture_alt_outlined : Icons.smart_display_outlined),
                   onPressed: w.onOpen,
                 ),
                 const _VideoVolume(),

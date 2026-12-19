@@ -31,6 +31,12 @@ struct Popout {
   bool may_close = false;  // set by "close": HomeTunes has stopped the player
 };
 
+// Main window waiting for the pop-outs to close before it closes (0.2.24), and whether the
+// wait is over (all closed, or it took too long).
+HWND main_waiting = nullptr;
+bool main_may_close = false;
+constexpr UINT_PTR kMainCloseTimer = 0x484D;  // "HM"
+
 std::map<HWND, Popout>& Popouts() {
   static std::map<HWND, Popout> popouts;
   return popouts;
@@ -110,12 +116,41 @@ LRESULT CALLBACK PopoutProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     if (found->second.channel) found->second.channel->SetMethodCallHandler(nullptr);
     found->second.channel.release();  // not deleted: its messenger is about to go
     Popouts().erase(found);
+    // HomeTunes was closing and waiting for this one: now it can go.
+    if (Popouts().empty() && main_waiting != nullptr) {
+      KillTimer(main_waiting, kMainCloseTimer);
+      main_may_close = true;
+      PostMessage(main_waiting, WM_CLOSE, 0, 0);
+    }
   }
   if (message == WM_NCDESTROY) RemoveWindowSubclass(hwnd, PopoutProc, id);
   return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
 }  // namespace
+
+bool HandleMainWindowMessage(HWND main, UINT message, WPARAM wparam, LRESULT* result) {
+  // Closing HomeTunes with a pop-out open used to end the pop-out's window, and its Flutter
+  // engine, while its player still drew into it: HomeTunes crashed on the way out (19 Dec).
+  if (message == WM_CLOSE && !main_may_close && !Popouts().empty()) {
+    main_waiting = main;
+    for (auto& entry : Popouts()) {
+      PostMessage(entry.first, WM_CLOSE, 0, 0);  // asks the pop-out's Flutter first ("closeRequested")
+    }
+    SetTimer(main, kMainCloseTimer, 4000, nullptr);
+    *result = 0;
+    return true;
+  }
+  if (message == WM_TIMER && wparam == kMainCloseTimer) {
+    // Took too long: close anyway.
+    KillTimer(main, kMainCloseTimer);
+    main_may_close = true;
+    PostMessage(main, WM_CLOSE, 0, 0);
+    *result = 0;
+    return true;
+  }
+  return false;
+}
 
 void AttachPopoutWindowChannel(flutter::FlutterViewController* controller) {
   HWND view = controller->view()->GetNativeWindow();

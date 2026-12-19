@@ -149,6 +149,9 @@ class _PopoutAppState extends State<PopoutApp> {
         return _engine.screenshot();
       case 'focus':
         await _windowChannel.invokeMethod('focus');
+      case 'bounds':
+        // HomeTunes is closing the pop-out: where it is, for next time.
+        return _bounds();
       case 'close':
         // Answered at once; the closing goes on after.
         unawaited(_close(tell: false));
@@ -317,21 +320,31 @@ class _PopoutAppState extends State<PopoutApp> {
           onPressed: onPressed,
           icon: Icon(icon),
         );
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xAA000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-          stops: [0, 0.25, 0.6, 1],
+    // The shading is only a picture: presses go through it to the picture underneath, so the
+    // window can be dragged anywhere but the buttons and bars (19 Dec: the shading used to take
+    // every press while the controls showed, so dragging never moved the window).
+    return Stack(fit: StackFit.expand, children: [
+      const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xAA000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
+              stops: [0, 0.25, 0.6, 1],
+            ),
+          ),
         ),
       ),
-      child: Column(children: [
+      Column(children: [
         Row(children: [
           const SizedBox(width: 10),
           Expanded(
-            child: Text('${_ui['title'] ?? widget.start.title}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            // (Words let presses through too: the title is a good place to drag the window by.)
+            child: IgnorePointer(
+              child: Text('${_ui['title'] ?? widget.start.title}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ),
           ),
           button(Icons.open_in_full, 'Back to HomeTunes (double-click)', () => _close(tell: true, back: true), size: 18),
           button(Icons.close, 'Close', () => _close(tell: true), size: 20),
@@ -352,7 +365,7 @@ class _PopoutAppState extends State<PopoutApp> {
           button(st.playing ? Icons.pause : Icons.play_arrow, st.playing ? 'Pause' : 'Play', () => _engine.playOrPause(), size: 28),
           button(Icons.forward_10, 'Forward', () => _action('forward10')),
           if (_ui['hasNext'] == true) button(Icons.skip_next, 'Next', () => _action('next')),
-          Text('${_time(at)} / ${_time(length)}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          IgnorePointer(child: Text('${_time(at)} / ${_time(length)}', style: const TextStyle(color: Colors.white70, fontSize: 12))),
           const Spacer(),
           button(_ui['subtitlesOn'] == true ? Icons.subtitles : Icons.subtitles_off_outlined, 'Subtitles', () => _action('subtitles')),
           button(st.volume > 0 ? Icons.volume_up : Icons.volume_off, 'Mute (M)', _mute),
@@ -365,7 +378,7 @@ class _PopoutAppState extends State<PopoutApp> {
           ),
         ]),
       ]),
-    );
+    ]);
   }
 
   /// Skip intro (filling up before an automatic skip), "Skipped intro · Undo", or Up next.
