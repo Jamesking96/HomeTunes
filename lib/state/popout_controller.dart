@@ -70,8 +70,14 @@ class PopoutController extends ChangeNotifier {
   /// Back to HomeTunes: open the video page for this video (main.dart).
   void Function(VideoItem v, VideoShuffle? shuffle)? onBackToApp;
 
+  /// Switched off for the 0.2.24 release (19 Dec 2026): after the pop-out closed, the main window
+  /// stopped taking clicks (and HomeTunes sometimes went away). With this false, no Pop out button,
+  /// menu entry or key shows anywhere. Turn back on once that's fixed.
+  static const bool switchedOn = false;
+
   /// Only on the PC (and not in tests).
-  static bool get available => Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
+  static bool get available =>
+      switchedOn && Platform.isWindows && !Platform.environment.containsKey('FLUTTER_TEST');
 
   static const _boundsFile = 'popout.json';
 
