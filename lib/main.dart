@@ -592,6 +592,7 @@ class HomeTunesApp extends StatelessWidget {
             create: (_) => VideoSleepTimer(WatchingSleepTarget(watching), library, changes: watching)),
         // The pop-out player (Part 9, 19 Dec 2026): a video in its own small window on the PC.
         ChangeNotifierProvider(
+            lazy: false,
             create: (_) => PopoutController(videos: videos, music: player, watching: watching, equalizer: equalizer)),
         ChangeNotifierProvider(create: (_) => AppNav()),
         ChangeNotifierProvider(create: (_) => SelectionModel()),

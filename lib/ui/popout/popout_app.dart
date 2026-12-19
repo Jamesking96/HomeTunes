@@ -63,6 +63,10 @@ class _PopoutAppState extends State<PopoutApp> {
         if (b != null) ...{'x': b[0], 'y': b[1], 'w': b[2], 'h': b[3]} else ...{'w': 480},
       });
     } catch (_) {}
+    // Closed from Windows (Alt+F4, the taskbar): close it the usual way, telling HomeTunes.
+    _windowChannel.setMethodCallHandler((call) async {
+      if (call.method == 'closeRequested') unawaited(_close(tell: true));
+    });
     await prepareEngine(_player, EngineUse.videoPage);
     void send(String type, Object? value) =>
         unawaited(popoutChannel.invokeMethod<void>('event', {'type': type, 'value': value}).catchError((_) {}));
@@ -146,7 +150,8 @@ class _PopoutAppState extends State<PopoutApp> {
       case 'focus':
         await _windowChannel.invokeMethod('focus');
       case 'close':
-        await _close(tell: false);
+        // Answered at once; the closing goes on after.
+        unawaited(_close(tell: false));
     }
     return null;
   }
@@ -173,9 +178,27 @@ class _PopoutAppState extends State<PopoutApp> {
         await popoutChannel.invokeMethod<void>('action', {'name': back ? 'back' : 'closed', 'bounds': b});
       } catch (_) {}
     }
-    await _engine.pause();
+    // The player goes before the window: the window's Flutter engine ends with it, and a player
+    // still drawing into it then crashed HomeTunes (19 Dec).
+    await _stopPlayer();
     try {
       await _windowChannel.invokeMethod('close');
+    } catch (_) {}
+  }
+
+  bool _stopped = false;
+
+  Future<void> _stopPlayer() async {
+    if (_stopped) return;
+    _stopped = true;
+    _hide?.cancel();
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    _subs.clear();
+    try {
+      await _player.stop();
+      await _engine.dispose();
     } catch (_) {}
   }
 
@@ -226,7 +249,7 @@ class _PopoutAppState extends State<PopoutApp> {
       s.cancel();
     }
     _focus.dispose();
-    unawaited(_engine.dispose());
+    unawaited(_stopPlayer());
     super.dispose();
   }
 

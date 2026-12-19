@@ -9,7 +9,8 @@
 //   aspect <double>               keep this width / height while the edges are dragged
 //   startDrag                     move the window with the mouse (the picture is the handle)
 //   bounds                        [x, y, w, h] now
-//   close                         closes the window
+//   close                         closes the window (closing it any other way asks Flutter first:
+//                                 "closeRequested")
 // Let go after moving it near a corner of the screen, and it snaps into that corner.
 #include "popout_window.h"
 
@@ -27,6 +28,7 @@ namespace {
 struct Popout {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel;
   double aspect = 16.0 / 9.0;
+  bool may_close = false;  // set by "close": HomeTunes has stopped the player
 };
 
 std::map<HWND, Popout>& Popouts() {
@@ -90,18 +92,26 @@ LRESULT CALLBACK PopoutProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
       SetWindowPos(hwnd, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
   }
+  // Closed some other way (Alt+F4, the taskbar): HomeTunes is asked to close it properly first, so
+  // the place is saved and the player stops before the window's engine ends.
+  if (message == WM_CLOSE && found != Popouts().end() && !found->second.may_close && found->second.channel) {
+    found->second.channel->InvokeMethod("closeRequested", nullptr);
+    return 0;
+  }
   if (message == WM_GETMINMAXINFO) {
     auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
     info->ptMinTrackSize.x = 240;
     info->ptMinTrackSize.y = 135;
   }
-  if (message == WM_NCDESTROY) {
-    RemoveWindowSubclass(hwnd, PopoutProc, id);
-    if (found != Popouts().end()) {
-      found->second.channel = nullptr;
-      Popouts().erase(found);
-    }
+  // WM_DESTROY comes here before desktop_multi_window ends the window's Flutter engine, so the
+  // channel lets go of the engine's messenger while it still exists (after that it's freed: letting go
+  // later crashed HomeTunes, 19 Dec).
+  if (message == WM_DESTROY && found != Popouts().end()) {
+    if (found->second.channel) found->second.channel->SetMethodCallHandler(nullptr);
+    found->second.channel.release();  // not deleted: its messenger is about to go
+    Popouts().erase(found);
   }
+  if (message == WM_NCDESTROY) RemoveWindowSubclass(hwnd, PopoutProc, id);
   return DefSubclassProc(hwnd, message, wparam, lparam);
 }
 
@@ -172,6 +182,7 @@ void AttachPopoutWindowChannel(flutter::FlutterViewController* controller) {
               flutter::EncodableValue(static_cast<int>(r.right - r.left)),
               flutter::EncodableValue(static_cast<int>(r.bottom - r.top))}));
         } else if (name == "close") {
+          found->second.may_close = true;
           result->Success();
           PostMessage(root, WM_CLOSE, 0, 0);
         } else if (name == "focus") {
