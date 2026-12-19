@@ -11,11 +11,12 @@ import '../../state/video_filters.dart' show resumeAt;
 import '../../state/video_groups.dart' show isFilm, opensAsFilm, opensAsShow;
 import '../../state/video_library_model.dart';
 import '../nav.dart';
-import '../screens/film_screen.dart' show filmSubtitleNames, filmVideo;
+import '../screens/film_screen.dart' show filmVideo;
 import '../screens/video_collection_screen.dart' show collectionLength;
 import '../theme.dart';
 import '../widgets/download_ui.dart' show DownloadProgressBar, DownloadProgressOverlay;
 import '../widgets/video_info_ui.dart' show tvInfoLines;
+import '../widgets/video_languages_ui.dart' show tvLanguageLines;
 import 'tv_browse.dart';
 import 'tv_detail.dart';
 import 'tv_focus.dart' show TvBackRung, TvBackSteps;
@@ -123,6 +124,7 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
                 ].join(' · '),
                 watched == 0 ? 'Not started' : (allWatched ? 'All watched' : '$watched of ${c.main.length} watched'),
                 ...tvInfoLines(model.collectionInfo(c)),
+                ...tvLanguageLines(c.main),
               ]
             : [
           [if (c.year != null) '${c.year}', ?c.genre].join(' · '),
@@ -213,7 +215,6 @@ class _TvFilmPage extends StatelessWidget {
     final length = c.main.fold(Duration.zero, (a, x) => a + x.duration);
     // A film's poster is tall, unless the user gave this film its own shape.
     final shape = model.ownCollectionShapeOf(c) ?? PictureShape.tall;
-    final subtitles = {for (final x in c.main) ...filmSubtitleNames(x)}.toList();
     final groups = isFilm(c) ? model.groups.of(c.key) : const [];
     final description = c.description ?? c.main.map((x) => x.description).whereType<String>().firstOrNull;
     final rows = [if (c.main.length > 1) ...c.main, for (final x in c.videos) if (x.extra) x];
@@ -238,7 +239,7 @@ class _TvFilmPage extends StatelessWidget {
           else if (watched)
             'Watched',
           ...tvInfoLines(model.collectionInfo(c)),
-          if (subtitles.isNotEmpty) 'Subtitles: ${subtitles.join(', ')}',
+          ...tvLanguageLines(c.main),
           if (groups.isNotEmpty) 'In ${groups.map((g) => g.name).join(', ')}',
         ],
         buttons: [

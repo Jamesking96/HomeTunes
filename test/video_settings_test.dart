@@ -129,8 +129,8 @@ void main() {
 
   testWidgets('Settings › Videos: everything is there, and the Look changes the Videos tab', (tester) async {
     await tester.runAsync(scan);
-    // Tall enough for the whole page (it grew with Special season titles, 0.1.66).
-    await pump(tester, const VideoSettings(), height: 2300);
+    // Tall enough for the whole page (it grew with Special season titles, 0.1.66, and Part 9).
+    await pump(tester, const VideoSettings(), height: 3400);
     for (final t in ['Skip back', 'Skip forward', 'Speed', 'Rewind a little when carrying on',
       'Separate equaliser for videos', 'Special season titles', 'Video picture shape', 'Collection poster shape']) {
       expect(find.text(t), findsOneWidget, reason: t);
@@ -146,7 +146,7 @@ void main() {
 
   // 4 Nov 2026: an example of the subtitle size under the setting, which grows with it.
   testWidgets('Settings › Videos: the subtitle size has an example that follows it', (tester) async {
-    await pump(tester, const VideoSettings(), height: 2300);
+    await pump(tester, const VideoSettings(), height: 3400);
     final preview = find.byKey(const ValueKey('subtitle-size-preview'));
     expect(preview, findsOneWidget);
     expect(tester.getSize(preview).height, lessThanOrEqualTo(140)); // small

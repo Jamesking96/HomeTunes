@@ -28,6 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 import '../services/jellyfin_client.dart';
 import '../services/preview_sheets.dart' show PreviewSheets, ServicePreviewSheets;
 import '../services/secret_store.dart';
@@ -1088,6 +1089,19 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   }
 
   @override
+  Future<List<VideoSegment>?> segmentsFor(VideoItem v) async {
+    final key = remoteServerOf(v.id), item = remoteItemOf(v.id);
+    final s = key == null ? null : servers.byId(key);
+    if (s == null || item == null) return null;
+    try {
+      final c = await _signedIn(s);
+      return segmentsFromJellyfin(await c.mediaSegments(item));
+    } on JellyfinException {
+      return null;
+    }
+  }
+
+  @override
   Future<VideoAddress?> streamFor(VideoItem v, {bool converted = false, Duration? start, int? burnSubtitle}) async {
     final key = remoteServerOf(v.id), item = remoteItemOf(v.id);
     final s = key == null ? null : servers.byId(key);
@@ -1365,7 +1379,8 @@ List<String> serverSubtitleFiles(VideoItem v) => [for (final s in v.subtitles) i
 
 /// Any subtitle the server knows of for a video (14 Nov 2026): a file beside it, or one inside
 /// it ([embedded]); text (with its [format]) or pictures ([format] null: DVD and Blu-ray ones).
-({int index, String? format, String label, String? language, bool embedded})? serverSubtitleInfo(String s) {
+({int index, String? format, String label, String? language, bool embedded, bool forced, bool sdh})? serverSubtitleInfo(
+    String s) {
   if (!s.startsWith('jfsub:')) return null;
   try {
     final j = jsonDecode(s.substring(6));
@@ -1378,6 +1393,8 @@ List<String> serverSubtitleFiles(VideoItem v) => [for (final s in v.subtitles) i
       label: (j['t'] as String?) ?? 'Subtitles',
       language: j['l'] as String?,
       embedded: j['e'] == 1,
+      forced: j['fo'] == 1,
+      sdh: j['hi'] == 1,
     );
   } catch (_) {
     return null;
@@ -1533,8 +1550,22 @@ VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, S
       if (!external) 'e': 1,
       't': label,
       if (st['Language'] is String) 'l': st['Language'],
+      // Forced (only the parts in another language) and for people who can't hear (19 Dec 2026).
+      if (st['IsForced'] == true) 'fo': 1,
+      if (st['IsHearingImpaired'] == true) 'hi': 1,
     })}');
   }
+  // The sound tracks' languages (19 Dec 2026, Part 9: shown on the film and show pages).
+  final sound = <LangTrack>[
+    for (final st in streams)
+      if (st is Map && st['Type'] == 'Audio')
+        LangTrack(
+          language: st['Language'] is String ? st['Language'] as String : null,
+          title: st['Title'] is String && (st['Title'] as String).trim().isNotEmpty ? (st['Title'] as String).trim() : null,
+          channels: st['Channels'] is int ? st['Channels'] as int : null,
+          isDefault: st['IsDefault'] == true,
+        ),
+  ];
 
   // Pictures: the video's own (an episode's still, a film's wide picture) and the collection's
   // poster (the series', or the film's own).
@@ -1616,6 +1647,8 @@ VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, S
             })
           )).info,
     videoCodec: videoCodec,
+    // Only the sound here: the server's subtitles are all in [subtitles] already.
+    languages: VideoLanguages(sound: sound),
   );
   return (video: video, pictures: jobs);
 }

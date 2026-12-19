@@ -6,7 +6,7 @@ publish_to: 'none'
 # Format is <version>+<build number>: "0.1.9" is the human version (major.minor.patch);
 # "+9" is the build number, which Android uses to tell newer installs from older ones, so it
 # must go up with every release. tool/build_release.ps1 reads this line.
-version: 0.2.20+172
+version: 0.2.24+176
 
 # Minimum Dart and Flutter versions needed to build HomeTunes.
 environment:
@@ -76,6 +76,9 @@ dependencies:
   # Whether the phone is on Wi-Fi, to say "Waiting for Wi-Fi" (0.2.3; also used by the
   # downloader itself). BSD-3.
   connectivity_plus: 7.3.2
+  # The pop-out player on the PC (19 Dec 2026, Part 9 step 4): a second window with its own
+  # Flutter engine (and its own video player). Apache-2.0.
+  desktop_multi_window: ^0.3.1
 
 # Only needed while developing: the test framework and the recommended lint rules.
 dev_dependencies:

@@ -126,7 +126,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
       ]);
 
   /// The Filter panel: each choice opens its own list; Clear filters once any is set.
-  Future<void> _chooseFilters(BuildContext context, List<String> genres) {
+  Future<void> _chooseFilters(BuildContext context, List<String> genres, List<String> sounds) {
     String any<T>(T? x, String Function(T) label) => x == null ? 'Any' : label(x);
     return showTvOptions(context, title: 'Filter videos', subtitle: _choice.type == null ? null : 'Within ${_choice.type}', options: [
       TvOption('Watched: ${any(_choice.watch, (w) => w.label)}', Icons.done_all, opensMore: true, () {
@@ -150,6 +150,15 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
             TvOption(s.label, _choice.source == s ? Icons.check : Icons.remove, () => setState(() => _choice = _choice.copyWith(source: s))),
         ]);
       }),
+      // 19 Dec 2026, Part 9: "Filter videos by sound language". Only once there's a choice to make.
+      if (sounds.length > 1 || _choice.sound != null)
+        TvOption('Sound language: ${any(_choice.sound, (s) => s)}', Icons.record_voice_over_outlined, opensMore: true, () {
+          showTvOptions(context, title: 'Sound language', options: [
+            TvOption('Any', _choice.sound == null ? Icons.check : Icons.remove, () => setState(() => _choice = _choice.copyWith(clear: {'sound'}))),
+            for (final s in sounds)
+              TvOption(s, _choice.sound == s ? Icons.check : Icons.remove, () => setState(() => _choice = _choice.copyWith(sound: s))),
+          ]);
+        }),
       if (_choice.filters > 0)
         TvOption('Clear filters', Icons.filter_alt_off_outlined, () => setState(() => _choice = _choice.withoutFilters)),
     ]);
@@ -168,7 +177,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
     // The types there are (a type that's gone, after a resync or an edit, falls back to All).
     final types = orderTypes([for (final c in videos.collections) collectionType(c)]);
     if (_choice.type != null && !types.contains(_choice.type)) _choice = _choice.copyWith(clear: {'type'});
-    final key = '${_choice.type}-${_choice.watch?.name}-${_choice.genre}-${_choice.source?.name}-${_sort.name}-$_reverse';
+    final key = '${_choice.type}-${_choice.watch?.name}-${_choice.genre}-${_choice.source?.name}-${_choice.sound}-${_sort.name}-$_reverse';
 
     List<VideoCollection> chosen(List<VideoCollection> list) => chooseCollections(list, _choice, stateOf: (c) => _stateOf(videos, c));
     List<VideoItem> chosenVideos(List<VideoItem> list) => chooseVideos(list, _choice, placeOf: videos.placeOf);
@@ -176,6 +185,10 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
     final genres = _tab == TvVideoTab.every || _tab == TvVideoTab.continueWatching
         ? genresOf(videos: chooseVideos(videos.videos, VideoChoice(type: _choice.type), placeOf: videos.placeOf))
         : genresOf(collections: chooseCollections(videos.collections, VideoChoice(type: _choice.type), stateOf: (c) => _stateOf(videos, c)));
+    // The sound languages the Filter offers (Part 9), the same way.
+    final sounds = _tab == TvVideoTab.every || _tab == TvVideoTab.continueWatching
+        ? soundLanguagesOf(videos: chooseVideos(videos.videos, VideoChoice(type: _choice.type), placeOf: videos.placeOf))
+        : soundLanguagesOf(collections: chooseCollections(videos.collections, VideoChoice(type: _choice.type), stateOf: (c) => _stateOf(videos, c)));
 
     Widget nothing() => TvEmpty(
           icon: Icons.filter_alt_off_outlined,
@@ -309,7 +322,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
               label: _choice.filters == 0 ? 'Filter' : 'Filter (${_choice.filters})',
               icon: Icons.filter_list,
               primary: _choice.filters > 0,
-              onPressed: () => _chooseFilters(context, genres),
+              onPressed: () => _chooseFilters(context, genres, sounds),
             ),
             const SizedBox(width: 10),
           ]),

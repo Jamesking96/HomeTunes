@@ -45,8 +45,10 @@ import '../nav.dart';
 import '../theme.dart';
 import '../widgets/always_on_top_button.dart';
 import '../widgets/get_subtitles.dart';
+import '../widgets/popout_ui.dart';
 import '../widgets/listening_controls.dart' show SpeedButton;
 import '../widgets/seek_preview_overlay.dart';
+import '../widgets/skip_segment_ui.dart';
 import '../widgets/video_controls_look.dart';
 import '../widgets/video_sleep_button.dart';
 import 'edit_video.dart';
@@ -288,6 +290,10 @@ class _VideoPageState extends State<_VideoPage> {
     final videos = context.read<VideoLibraryModel>();
     _settings = videos.library.settings;
     _controller; // made before the first video opens, as before
+    // A video opened here while one plays in the pop-out (Part 9): the pop-out closes, its place
+    // saved first, so the same video carries on here from where it was.
+    final popout = popoutOf(context);
+    if (popout != null && popout.active) unawaited(popout.close());
     _session = VideoSession(
       drawing: pageDrawing(direct: _direct),
       onNeedAppDrawing: widget.onNeedAppDrawing,
@@ -344,6 +350,21 @@ class _VideoPageState extends State<_VideoPage> {
 
   Future<void> _fullScreen() async => _videoKey.currentState?.enterFullscreen();
 
+  /// Pop out (Part 9, 19 Dec 2026): the video carries on in its own small window, on top of
+  /// everything, and this page closes. Back to HomeTunes in the pop-out opens it here again.
+  Future<void> _popOut() async {
+    if (popoutOf(context) == null || _session.problem != null) return;
+    // From full screen: back to the page first, so closing the page below closes the page.
+    final video = _videoKey.currentState;
+    if (video != null && video.isFullscreen()) await video.exitFullscreen();
+    if (!mounted) return;
+    final id = _session.id, shuffle = _session.shuffle;
+    _session.savePlace();
+    await _session.engine.pause();
+    if (!mounted || !await popOutVideo(context, id, shuffle: shuffle)) return;
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
   /// The bottom bar's video was tapped: back to the Videos tab, with this page on top.
   ///
   /// 1 Oct fix: this used selectTab, which on the Videos tab itself went back to the tab's first
@@ -394,35 +415,8 @@ class _VideoPageState extends State<_VideoPage> {
             ),
           ),
         ),
-      if (upNext != null)
-        Positioned(
-          right: 16,
-          bottom: 80,
-          child: Material(
-            color: Colors.black87,
-            borderRadius: AppShape.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.shuffle == null ? 'Up next in ${s.countdown} s' : 'Up next (shuffled) in ${s.countdown} s',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: Text(
-                    [?upNext.episodeLabel, upNext.title].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  TextButton(onPressed: s.cancelUpNext, child: const Text('Cancel')),
-                  FilledButton(onPressed: s.playUpNextNow, child: const Text('Play now')),
-                ]),
-              ]),
-            ),
-          ),
-        ),
+      // Up next, or Next episode as the credits start (Part 9): skip_segment_ui.dart.
+      if (upNext != null) Positioned(right: 16, bottom: 80, child: UpNextCard(session: s)),
     ]);
 
     // Enlarged: the video fills the page, with a small bar to shrink it again.
@@ -547,6 +541,13 @@ class _VideoPageState extends State<_VideoPage> {
                   label: const Text('Full screen'),
                   onPressed: problem == null ? _fullScreen : null,
                 ),
+                if (popoutOf(context) != null)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('video-pop-out'),
+                    icon: const Icon(Icons.picture_in_picture_alt_outlined),
+                    label: const Text('Pop out'),
+                    onPressed: problem == null ? _popOut : null,
+                  ),
                 FilledButton.tonalIcon(
                   key: const ValueKey('audio-and-subtitles'),
                   icon: const Icon(Icons.subtitles_outlined),

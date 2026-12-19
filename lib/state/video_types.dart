@@ -14,6 +14,7 @@
 import '../models/video_item.dart';
 import 'library_index.dart' show sortKey;
 import 'source_filter.dart';
+import 'video_languages_summary.dart' show soundLanguageNames;
 
 /// The type a category (folder or library name) stands for, or null when there's none.
 String? videoType(String? category) {
@@ -76,21 +77,27 @@ enum SourceChoice {
 
 /// What the TV's Videos tab is showing: a type (null: all), and the Filter's choices (null: any).
 class VideoChoice {
-  const VideoChoice({this.type, this.watch, this.genre, this.source});
+  const VideoChoice({this.type, this.watch, this.genre, this.source, this.sound});
   final String? type;
   final WatchState? watch;
   final String? genre;
   final SourceChoice? source;
 
-  /// How many of the Filter's choices are set (the type has its own buttons).
-  int get filters => (watch == null ? 0 : 1) + (genre == null ? 0 : 1) + (source == null ? 0 : 1);
+  /// A language it can be heard in ("English"; 19 Dec 2026, Part 9).
+  final String? sound;
 
-  VideoChoice copyWith({String? type, WatchState? watch, String? genre, SourceChoice? source, Set<String> clear = const {}}) =>
+  /// How many of the Filter's choices are set (the type has its own buttons).
+  int get filters =>
+      (watch == null ? 0 : 1) + (genre == null ? 0 : 1) + (source == null ? 0 : 1) + (sound == null ? 0 : 1);
+
+  VideoChoice copyWith(
+          {String? type, WatchState? watch, String? genre, SourceChoice? source, String? sound, Set<String> clear = const {}}) =>
       VideoChoice(
         type: clear.contains('type') ? null : (type ?? this.type),
         watch: clear.contains('watch') ? null : (watch ?? this.watch),
         genre: clear.contains('genre') ? null : (genre ?? this.genre),
         source: clear.contains('source') ? null : (source ?? this.source),
+        sound: clear.contains('sound') ? null : (sound ?? this.sound),
       );
 
   /// The Filter's choices taken away; the type stays.
@@ -129,7 +136,8 @@ List<VideoCollection> chooseCollections(
         if ((choice.type == null || collectionType(c) == choice.type) &&
             (choice.watch == null || stateOf(c) == choice.watch) &&
             (choice.genre == null || _hasGenre(c.genres, choice.genre!)) &&
-            (choice.source == null || sourcesOfVideos(c.videos).any(choice.source!.matches)))
+            (choice.source == null || sourcesOfVideos(c.videos).any(choice.source!.matches)) &&
+            (choice.sound == null || c.videos.any((v) => soundLanguageNames(v).contains(choice.sound))))
           c,
     ];
 
@@ -139,9 +147,19 @@ List<VideoItem> chooseVideos(List<VideoItem> all, VideoChoice choice, {required 
         if ((choice.type == null || videoType(v.category) == choice.type) &&
             (choice.watch == null || videoWatchState(placeOf(v.id)) == choice.watch) &&
             (choice.genre == null || _hasGenre(v.genres, choice.genre!)) &&
-            (choice.source == null || choice.source!.matches(sourceOfVideo(v))))
+            (choice.source == null || choice.source!.matches(sourceOfVideo(v))) &&
+            (choice.sound == null || soundLanguageNames(v).contains(choice.sound)))
           v,
     ];
+
+/// The sound languages among [collections] (or [videos]), A–Z (19 Dec 2026, Part 9).
+List<String> soundLanguagesOf({Iterable<VideoCollection> collections = const [], Iterable<VideoItem> videos = const []}) =>
+    {
+      for (final c in collections)
+        for (final v in c.videos) ...soundLanguageNames(v),
+      for (final v in videos) ...soundLanguageNames(v),
+    }.toList()
+      ..sort((a, b) => sortKey(a).compareTo(sortKey(b)));
 
 /// The genres among [collections] (or [videos]), A–Z.
 List<String> genresOf({Iterable<VideoCollection> collections = const [], Iterable<VideoItem> videos = const []}) {

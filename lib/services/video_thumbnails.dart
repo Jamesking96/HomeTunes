@@ -16,7 +16,9 @@ import 'package:image/image.dart' as img;
 import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 
+import '../models/video_languages.dart';
 import 'engine/engines.dart';
+import 'video_probe.dart';
 
 /// What was learned about one video.
 class VideoFacts {
@@ -25,7 +27,10 @@ class VideoFacts {
   final Duration duration;
   final int? width;
   final int? height;
-  const VideoFacts({this.thumb, this.duration = Duration.zero, this.width, this.height});
+
+  /// The sound and subtitle languages inside it (19 Dec 2026, Part 9); null if they couldn't be read.
+  final VideoLanguages? languages;
+  const VideoFacts({this.thumb, this.duration = Duration.zero, this.width, this.height, this.languages});
 }
 
 /// Makes thumbnails with one reusable hidden player. Call [dispose] when done.
@@ -61,7 +66,8 @@ class VideoThumbnailer {
       final ready = await _waitFor(() => player.state.duration > Duration.zero && (player.state.width ?? 0) > 0);
       final duration = player.state.duration;
       final w = player.state.width, h = player.state.height;
-      if (!ready) return VideoFacts(duration: duration, width: w, height: h);
+      final langs = await _languages(player);
+      if (!ready) return VideoFacts(duration: duration, width: w, height: h, languages: langs);
       // A tenth of the way in (openings are often black), at most a minute.
       var at = duration * 0.1;
       if (at > const Duration(minutes: 1)) at = const Duration(minutes: 1);
@@ -75,16 +81,55 @@ class VideoThumbnailer {
         if (shot == null) await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       await player.stop();
-      if (shot == null) return VideoFacts(duration: duration, width: w, height: h);
+      if (shot == null) return VideoFacts(duration: duration, width: w, height: h, languages: langs);
       final small = await shrinkToJpeg(shot, width: width);
-      if (small == null) return VideoFacts(duration: duration, width: w, height: h);
+      if (small == null) return VideoFacts(duration: duration, width: w, height: h, languages: langs);
       await Directory(dir).create(recursive: true);
       final file = File(p.join(dir, nameFor(path, modifiedMs)));
       await file.writeAsBytes(small, flush: true);
-      return VideoFacts(thumb: file.path, duration: duration, width: w, height: h);
+      return VideoFacts(thumb: file.path, duration: duration, width: w, height: h, languages: langs);
     } catch (_) {
       return const VideoFacts();
     }
+  }
+
+  /// Only the languages inside [path] (19 Dec 2026, Part 9), for videos that already have a
+  /// thumbnail: opened in the same hidden player, nothing decoded. Null if it couldn't be opened.
+  Future<VideoLanguages?> languages(String path) async {
+    try {
+      final player = await _open();
+      await player.open(Media(path), play: false);
+      final engine = Mpv.of(player);
+      if (engine == null) return null;
+      final ok = await _waitForAsync(() async => (int.tryParse(await engine.get('track-list/count')) ?? 0) > 0);
+      final langs = ok ? await _languages(player) : null;
+      await player.stop();
+      return langs;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The languages in the file [player] has open, from mpv's track list.
+  Future<VideoLanguages?> _languages(Player player) async {
+    try {
+      final engine = Mpv.of(player);
+      if (engine == null) return null;
+      final list = await engine.get('track-list');
+      if (list.trim().isEmpty) return null;
+      return languagesOf(parseVideoProbe(trackList: list));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _waitForAsync(Future<bool> Function() ok, {Duration timeout = const Duration(seconds: 8)}) async {
+    final end = DateTime.now().add(timeout);
+    while (!await ok()) {
+      if (DateTime.now().isAfter(end)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return true;
   }
 
   Future<bool> _waitFor(bool Function() ok, {Duration timeout = const Duration(seconds: 8)}) async {

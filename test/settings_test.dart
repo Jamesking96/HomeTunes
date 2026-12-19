@@ -205,6 +205,21 @@ void main() {
     });
 
     // e.g. a "Set up book folders" link elsewhere in the app uses AppNav.openSettings.
+    // 19 Dec 2026, the user: "settings buttons don't take up the whole space when window is maximised".
+    // The list of pages grows with the window (a fifth of it, 280–420 px) instead of a fixed 300 px.
+    testWidgets('the list of pages grows with the window', (tester) async {
+      double listWidth() => tester.getSize(find.ancestor(
+            of: find.text(SettingsPage.values.first.title),
+            matching: find.byType(ListView),
+          ).first).width;
+      await pump(tester, const SettingsScreen(), size: const Size(1200, 900));
+      expect(listWidth(), 280);
+      await pump(tester, const SettingsScreen(), size: const Size(1920, 1080));
+      expect(listWidth(), closeTo(384, 0.5));
+      await pump(tester, const SettingsScreen(), size: const Size(3840, 2160));
+      expect(listWidth(), 420);
+    });
+
     testWidgets('other screens can open a particular page', (tester) async {
       await pump(tester, const SettingsScreen(), size: const Size(1200, 900));
       nav.openSettings('audiobooks', setting: 'book-folders');

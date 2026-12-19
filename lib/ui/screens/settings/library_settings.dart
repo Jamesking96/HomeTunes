@@ -85,7 +85,7 @@ class _FolderOptions extends StatelessWidget {
     return AlertDialog(
       title: const Text('Folder options'),
       content: SizedBox(
-        width: 460,
+        width: settingsDialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(folder, style: TextStyle(color: AppColors.textDim, fontSize: 13)),
@@ -402,7 +402,7 @@ class _MissingSongsTile extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: Text('$count song${count == 1 ? '' : 's'} not on this device'),
         content: SizedBox(
-          width: 480,
+          width: settingsDialogWidth(context, 480),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text(
               'These songs have edits or are in playlists / Liked Songs, but their files weren\'t found. '

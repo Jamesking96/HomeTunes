@@ -179,3 +179,13 @@ class ChoiceTile<T> extends StatelessWidget {
     );
   }
 }
+
+/// How wide a Settings dialog is: [base] on an ordinary window, growing with a big one (up to
+/// 1.6 times [base]) so lists and buttons use the room of a maximised window (the user, 19 Dec 2026:
+/// "settings buttons don't take up the whole space when window is maximised"). Never wider than the
+/// window, less a margin.
+double settingsDialogWidth(BuildContext context, double base) {
+  final window = MediaQuery.sizeOf(context).width;
+  final wide = (window * 0.4).clamp(base, base * 1.6);
+  return wide > window - 80 ? (window - 80).clamp(0.0, wide) : wide;
+}

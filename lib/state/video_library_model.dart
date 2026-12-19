@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/video_group.dart';
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 import '../services/music_permission.dart';
 import '../services/path_safety.dart';
 import '../services/preview_sheets.dart';
@@ -884,6 +885,38 @@ class VideoLibraryModel extends ChangeNotifier {
     }
     final file = playableFile(v);
     return file == null ? null : VideoAddress(file);
+  }
+
+  // ---- intros, recaps and credits (19 Dec 2026, Part 9) ----
+
+  /// Server videos' segments as last read (video_segments.json).
+  final segmentCache = SegmentCache();
+  bool _segmentCacheRead = false;
+
+  /// [v]'s intros, recaps, credits and previews. A video from a folder: the
+  /// `<name>.segments.json` the sorter saved beside it. A server video: asked of its server, kept
+  /// for a week, and the last answer used when the server can't be reached (a downloaded copy).
+  Future<List<VideoSegment>> segmentsFor(VideoItem v) async {
+    if (!isServerVideo(v)) {
+      if (!isUsableLocalFile(v.path, roots: library.videoFolders, extensions: videoFileExtensions)) return const [];
+      try {
+        final f = File('${p.withoutExtension(v.path)}.segments.json');
+        return await f.exists() ? segmentsFromFile(await f.readAsString()) : const [];
+      } catch (_) {
+        return const [];
+      }
+    }
+    if (!_segmentCacheRead) {
+      _segmentCacheRead = true;
+      segmentCache.readFrom(await storage.read(SegmentCache.fileName));
+    }
+    final kept = segmentCache.of(v.id);
+    if (kept != null && kept.fresh) return kept.segments;
+    final asked = await remote?.segmentsFor(v);
+    if (asked == null) return kept?.segments ?? const [];
+    segmentCache.put(v.id, asked);
+    unawaited(storage.write(SegmentCache.fileName, segmentCache.toJson()));
+    return asked;
   }
 
   /// Gives [to] the place [from] had (Make it mine: the copy in your folder carries on where
@@ -1930,10 +1963,16 @@ class VideoLibraryModel extends ChangeNotifier {
   bool _thumbing = false;
   final Set<String> _thumbFailed = {};
 
+  /// Videos whose languages couldn't be read this time (19 Dec 2026, Part 9): not tried again
+  /// until HomeTunes starts again.
+  final Set<String> _langsFailed = {};
+
   /// Where thumbnails are kept.
   String get thumbDir => p.join(storage.artDir, 'video');
 
-  /// Makes a picture for every video without one, one at a time, and learns their lengths.
+  /// Makes a picture for every video without one, one at a time, and learns their lengths. Then
+  /// (19 Dec 2026, Part 9) looks inside every video whose sound and subtitle languages aren't known
+  /// yet, in the same hidden player (a new video learns them while its picture is made).
   Future<void> makeThumbnails() async {
     final maker = thumbnailer;
     if (maker == null || _thumbing) return;
@@ -1949,15 +1988,41 @@ class VideoLibraryModel extends ChangeNotifier {
             break;
           }
         }
-        if (next == null) break;
+        if (next == null) {
+          // Pictures done: languages for videos that had a picture before languages were kept.
+          VideoItem? look;
+          for (final v in _scanned) {
+            if (v.languages == null && !_langsFailed.contains(v.id)) {
+              look = v;
+              break;
+            }
+          }
+          if (look == null) break;
+          final langs = await maker.languages(look.path);
+          if (langs == null) {
+            _langsFailed.add(look.id);
+          } else {
+            _update(look.id, (v) => v.withLanguages(langs));
+          }
+          // A rebuild and a save now and then, not after every one of thousands.
+          if (++done % 50 == 0) {
+            _rebuild();
+            await _save();
+          }
+          continue;
+        }
         final facts = await maker.make(next.path, modifiedMs: next.modifiedMs);
         if (facts.thumb == null) _thumbFailed.add(next.id);
-        _update(next.id, (v) => v.copyWith(
-              thumb: facts.thumb,
-              duration: facts.duration > Duration.zero ? facts.duration : null,
-              width: facts.width,
-              height: facts.height,
-            ));
+        if (facts.languages == null) _langsFailed.add(next.id);
+        _update(next.id, (v) {
+          final with_ = v.copyWith(
+            thumb: facts.thumb,
+            duration: facts.duration > Duration.zero ? facts.duration : null,
+            width: facts.width,
+            height: facts.height,
+          );
+          return facts.languages == null ? with_ : with_.withLanguages(facts.languages!);
+        });
         // Show pictures as they arrive, a few at a time.
         if (++done % 4 == 0) _rebuild();
       }

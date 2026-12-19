@@ -64,6 +64,17 @@
   "subtitleSize": 1.5,
   "videoPictureShape": "tall",
   "collectionPictureShape": "square",
+  "skipIntros": "automatic",
+  "skipRecaps": "off",
+  "autoSkipSeconds": 5,
+  "autoSkipFirst": true,
+  "nextAtCredits": false,
+  "nextPlaysItself": false,
+  "nextCountdownSeconds": 20,
+  "videoTypeLanguages": {
+    "Anime": {"sound": "jpn", "subtitles": "language", "subtitleLanguage": "eng"},
+    "Films": {"subtitles": "forcedOnly"}
+  },
   "videoPlayerLook": {
     "buttonColour": "#FFCC00",
     "size": "large",

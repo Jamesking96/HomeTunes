@@ -10,8 +10,10 @@
 import 'package:path/path.dart' as p;
 
 import 'video_info.dart';
+import 'video_languages.dart';
 
 export 'video_info.dart';
+export 'video_languages.dart';
 
 /// The shape of a video's or a collection's picture on the Videos tab (Settings › Videos sets
 /// the usual one; Edit details / Edit collection can give each its own; 0.1.40).
@@ -123,6 +125,10 @@ class VideoItem {
   /// collection. (Before, a `<set>` made the films one show's episodes.)
   final String? setName;
 
+  /// The sound and subtitle languages inside it (19 Dec 2026, Part 9): from the server, or found by
+  /// looking inside a file from a folder once in the background. Null until known.
+  final VideoLanguages? languages;
+
   const VideoItem({
     required this.id,
     required this.path,
@@ -156,6 +162,7 @@ class VideoItem {
     this.nfoMs,
     this.videoCodec,
     this.setName,
+    this.languages,
   });
 
   static String idFor(String path) => 'video:$path';
@@ -234,6 +241,7 @@ class VideoItem {
         nfoMs: nfoMs,
         videoCodec: videoCodec,
         setName: setName,
+        languages: languages,
       );
   }
 
@@ -275,13 +283,17 @@ class VideoItem {
         nfoMs: nfoMs,
         videoCodec: videoCodec,
         setName: setName,
+        languages: languages,
       );
+
+  /// A copy with the languages found inside it (19 Dec 2026, Part 9).
+  VideoItem withLanguages(VideoLanguages languages) => _copy(info: info, showInfo: showInfo, languages: languages);
 
   /// A copy with other ratings and extra details (Part 7 step 3): its own, and its series'.
   VideoItem withInfo(VideoInfo? info) => _copy(info: info, showInfo: showInfo);
   VideoItem withShowInfo(VideoInfo? showInfo) => _copy(info: info, showInfo: showInfo);
 
-  VideoItem _copy({required VideoInfo? info, required VideoInfo? showInfo}) => VideoItem(
+  VideoItem _copy({required VideoInfo? info, required VideoInfo? showInfo, VideoLanguages? languages}) => VideoItem(
         id: id,
         path: path,
         title: title,
@@ -314,6 +326,7 @@ class VideoItem {
         nfoMs: nfoMs,
         videoCodec: videoCodec,
         setName: setName,
+        languages: languages ?? this.languages,
       );
 
   /// A copy marked special with [title] (0.1.66), or not special when null.
@@ -355,6 +368,7 @@ class VideoItem {
         if (nfoMs != null) 'nfoMs': nfoMs,
         if (videoCodec != null) 'videoCodec': videoCodec,
         if (setName != null) 'setName': setName,
+        if (languages != null) 'langs': languages!.toJson(),
       };
 
   /// Reads one back from videos.json. Throws on a wrong shape (the model skips that entry).
@@ -392,6 +406,7 @@ class VideoItem {
       nfoMs: j['nfoMs'] as int?,
       videoCodec: j['videoCodec'] as String?,
       setName: j['setName'] as String?,
+      languages: VideoLanguages.fromJson(j['langs']),
     );
   }
 

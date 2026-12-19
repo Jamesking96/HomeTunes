@@ -29,6 +29,8 @@ import '../special_seasons.dart' show SpecialSeasonTitlesSection;
 import 'library_settings.dart' show VideoFoldersSection;
 import 'settings_widgets.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
+import '../../../state/settings/type_languages.dart';
+import '../../../state/video_languages_summary.dart' show languageLabel;
 import '../../widgets/card_size_button.dart' show CardSizeTile;
 
 class VideoSettings extends StatelessWidget {
@@ -146,6 +148,90 @@ class VideoSettings extends StatelessWidget {
             ),
           ]),
         ),
+        // 19 Dec 2026, Part 9: Skip intro and Next episode at the credits.
+        const SettingsGroupTitle('Intros and credits',
+            'For episodes whose intros and credits have been found (the download sorter\'s tool, for the folders it\'s '
+            'set to). A video counts as watched once its credits start.'),
+        SettingTarget(
+          'video-skip-intros',
+          child: ChoiceTile<prefs.SkipMode>(
+            key: const ValueKey('video-skip-intros'),
+            title: 'Intros',
+            value: video.skipIntros,
+            options: prefs.SkipMode.values,
+            label: (m) => m.label,
+            onChanged: (m) => video.setSkipping(intros: m),
+          ),
+        ),
+        SettingTarget(
+          'video-skip-recaps',
+          child: ChoiceTile<prefs.SkipMode>(
+            key: const ValueKey('video-skip-recaps'),
+            title: 'Recaps ("Previously on…")',
+            value: video.skipRecaps,
+            options: prefs.SkipMode.values,
+            label: (m) => m.label,
+            onChanged: (m) => video.setSkipping(recaps: m),
+          ),
+        ),
+        // Always listed (Settings search finds every setting on its page); they matter with Skip automatically.
+        ...[
+          SettingTarget(
+            'video-auto-skip-wait',
+            child: ChoiceTile<int>(
+              key: const ValueKey('video-auto-skip-wait'),
+              title: 'Skip automatically after',
+              subtitle: 'With Skip automatically: the Skip button shows and fills up for this long first',
+              value: video.autoSkipSeconds,
+              options: prefs.VideoSettings.autoSkipChoices,
+              label: (s) => s == 0 ? 'Straight away' : '$s second${s == 1 ? '' : 's'}',
+              onChanged: (s) => video.setSkipping(autoSeconds: s),
+            ),
+          ),
+          SettingTarget(
+            'video-auto-skip-first',
+            child: SwitchListTile(
+              title: const Text('Skip automatically on the first episode too'),
+              subtitle: const Text('Off: the first episode you play keeps its intro, so you hear the theme once'),
+              value: video.autoSkipFirst,
+              onChanged: (v) => video.setSkipping(autoFirst: v),
+            ),
+          ),
+        ],
+        SettingTarget(
+          'video-next-at-credits',
+          child: SwitchListTile(
+            title: const Text('Next episode as the credits start'),
+            subtitle: const Text('Shows the next episode, with Watch credits to stay'),
+            value: video.nextAtCredits,
+            onChanged: (v) => video.setSkipping(atCredits: v),
+          ),
+        ),
+        ...[
+          SettingTarget(
+            'video-next-plays-itself',
+            child: SwitchListTile(
+              title: const Text('Play it by itself'),
+              subtitle: const Text('After a countdown, unless there\'s a scene after the credits'),
+              value: video.nextPlaysItself,
+              onChanged: (v) => video.setSkipping(playsItself: v),
+            ),
+          ),
+          SettingTarget(
+              'video-next-countdown',
+              child: ChoiceTile<int>(
+                key: const ValueKey('video-next-countdown'),
+                title: 'Countdown',
+                value: video.nextCountdownSeconds,
+                options: prefs.VideoSettings.countdownChoices,
+                label: (s) => '$s seconds',
+                onChanged: (s) => video.setSkipping(countdown: s),
+              ),
+            ),
+        ],
+        // 19 Dec 2026, Part 9: sound and subtitle languages for each type, used when a show or film
+        // has no choice of its own (made in the player's Audio & subtitles, which still wins).
+        SettingTarget('video-languages', child: _TypeLanguagesSection(video: video)),
         // 0.1.57: draw straight from the phone's video chip (services/video_drawing.dart).
         SettingTarget(
           'video-direct',
@@ -235,5 +321,63 @@ class VideoSettings extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Settings › Videos › Languages (19 Dec 2026, Part 9): for Anime, TV and Films, the sound to pick
+/// and what to do about subtitles, when a show or film has no choice of its own.
+class _TypeLanguagesSection extends StatelessWidget {
+  const _TypeLanguagesSection({required this.video});
+  final prefs.VideoSettings video;
+
+  @override
+  Widget build(BuildContext context) {
+    const soundOptions = ['', ...offeredLanguages];
+    final subtitleOptions = ['asIs', 'off', 'forcedOnly', for (final l in offeredLanguages) 'lang:$l'];
+    String subtitleValue(TypeLanguages t) => switch (t.subtitles) {
+          SubtitleWant.language => 'lang:${t.subtitleLanguage}',
+          final w => w.name,
+        };
+    String subtitleLabel(String v) => v.startsWith('lang:')
+        ? 'In ${languageLabel(v.substring(5))}'
+        : SubtitleWant.named(v).label;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SettingsGroupTitle('Languages',
+          'For each type, the sound and subtitles to start with. A choice made for a show or film in the player\'s '
+          'Audio & subtitles still comes first, and a video without the language plays as it is.'),
+      for (final type in languageTypes) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(type, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        ChoiceTile<String>(
+          key: ValueKey('video-languages-sound:$type'),
+          title: 'Sound',
+          value: video.languagesFor(type).sound ?? '',
+          options: soundOptions,
+          label: (v) => v.isEmpty ? 'As the video has it' : languageLabel(v),
+          onChanged: (v) {
+            final now = video.languagesFor(type);
+            video.setTypeLanguages(type,
+                TypeLanguages(sound: v.isEmpty ? null : v, subtitles: now.subtitles, subtitleLanguage: now.subtitleLanguage));
+          },
+        ),
+        ChoiceTile<String>(
+          key: ValueKey('video-languages-subtitles:$type'),
+          title: 'Subtitles',
+          value: subtitleValue(video.languagesFor(type)),
+          options: subtitleOptions,
+          label: subtitleLabel,
+          onChanged: (v) {
+            final now = video.languagesFor(type);
+            video.setTypeLanguages(
+                type,
+                v.startsWith('lang:')
+                    ? TypeLanguages(sound: now.sound, subtitles: SubtitleWant.language, subtitleLanguage: v.substring(5))
+                    : TypeLanguages(sound: now.sound, subtitles: SubtitleWant.named(v)));
+          },
+        ),
+      ],
+    ]);
   }
 }

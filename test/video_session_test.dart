@@ -1,10 +1,12 @@
 // The video page's playback, without the page or the real engine (refactor phase 5): a
 // VideoSession driving a FakeVideoEngine over a real VideoLibraryModel (a two-season series made
 // of empty files).
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hometunes/models/video_item.dart';
+import 'package:hometunes/models/video_segments.dart';
 import 'package:hometunes/services/engine/video_engine.dart';
 import 'package:hometunes/services/storage.dart';
 import 'package:hometunes/state/library_model.dart';
@@ -12,6 +14,8 @@ import 'package:hometunes/state/player_model.dart';
 import 'package:hometunes/state/remote_videos.dart';
 import 'package:hometunes/state/video_library_model.dart';
 import 'package:hometunes/state/video_session.dart';
+import 'package:hometunes/state/settings/type_languages.dart';
+import 'package:hometunes/state/settings/settings_groups.dart' show SkipMode;
 import 'package:hometunes/state/video_shuffle.dart';
 import 'package:path/path.dart' as p;
 
@@ -204,6 +208,132 @@ void main() {
     engine.loaded(subtitles: const [MediaTrack('1', language: 'eng', title: 'Full')]);
     await until(() => s.sid == 'no');
     expect(engine.calls.last, 'subtitles off');
+  });
+
+  // 19 Dec 2026, Part 9: Settings › Videos › Languages fills in where the show has no choice.
+  test('the type\'s language choices are used when the show has none of its own', () async {
+    await lib.settings.video.setTypeLanguages(
+        'TV', const TypeLanguages(sound: 'jpn', subtitles: SubtitleWant.language, subtitleLanguage: 'eng'));
+    final s = start('Silo S01E01');
+    await settle();
+    engine.loaded(
+      audio: const [MediaTrack('1', language: 'eng'), MediaTrack('2', language: 'jpn')],
+      subtitles: const [MediaTrack('1', language: 'eng', title: 'Signs'), MediaTrack('2', language: 'eng', title: 'Full')],
+    );
+    await until(() => s.sid == '2');
+    expect(engine.calls, containsAllInOrder(['audio 2', 'subtitles 2']));
+
+    // A choice made in the player for the show wins over the type's.
+    await s.chooseAudio(const MediaTrack('1', language: 'eng'));
+    final before = engine.calls.length;
+    s.jump(forward: true);
+    await settle();
+    engine.loaded(audio: const [MediaTrack('1', language: 'eng'), MediaTrack('2', language: 'jpn')]);
+    await until(() => s.aid == '1');
+    expect(engine.calls.sublist(before), isNot(contains('audio 2')));
+    expect(s.aid, '1');
+  });
+
+  // 19 Dec 2026, Part 9: intros and credits from the file the sorter saves beside the video.
+  group('intros and credits', () {
+    void sideFile(String name, List<List<Object>> segs) {
+      final v = item(name);
+      File('${p.withoutExtension(v.path)}.segments.json').writeAsStringSync(jsonEncode({
+        'version': 1,
+        'segments': [
+          for (final x in segs) {'type': x[0], 'start': x[1], 'end': x[2], 'source': 'test'},
+        ],
+      }));
+    }
+
+    test('Skip intro shows while the intro plays; Undo goes back', () async {
+      sideFile('Silo S01E01', [['intro', 60, 150], ['credits', 1100, 1180]]);
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded();
+      await until(() => s.segments.length == 2);
+      engine.moveTo(const Duration(seconds: 10));
+      expect(s.skippable, isNull);
+      engine.moveTo(const Duration(seconds: 70));
+      expect(s.skippable?.kind, SegmentKind.intro);
+      expect(s.autoSkip, isNull); // a button by default, nothing by itself
+      s.skipSegment();
+      expect(engine.calls.last, 'seek ${const Duration(seconds: 150)}');
+      expect(s.skipped?.segment.kind, SegmentKind.intro);
+      expect(s.skippable, isNull);
+      s.undoSkip();
+      expect(engine.calls.last, 'seek ${const Duration(seconds: 70)}');
+      expect(s.skipped, isNull);
+    });
+
+    test('the credits: watched, and Next episode counts down; Watch credits leaves the usual Up next', () async {
+      sideFile('Silo S01E01', [['intro', 60, 150], ['credits', 1100, 1180]]);
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded(); // 20 minutes
+      await until(() => s.segments.isNotEmpty);
+      engine.moveTo(const Duration(seconds: 1105));
+      expect(videos.placeOf(idOf('Silo S01E01'))!.watched, isTrue);
+      expect(s.upNext?.id, idOf('Silo S01E02'));
+      expect(s.upNextAtCredits, isTrue);
+      expect(s.countdown, 10);
+      s.cancelUpNext(); // Watch credits
+      expect(s.upNext, isNull);
+      expect(s.upNextAtCredits, isFalse);
+      engine.moveTo(const Duration(seconds: 1150));
+      expect(s.upNext, isNull); // not again
+      engine.finish();
+      expect(s.upNext?.id, idOf('Silo S01E02'));
+      expect(s.upNextAtCredits, isFalse);
+    });
+
+    test('a scene after the credits: Next episode shows without counting down', () async {
+      sideFile('Silo S01E01', [['credits', 600, 700]]);
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded();
+      await until(() => s.segments.isNotEmpty);
+      engine.moveTo(const Duration(seconds: 610));
+      expect(s.upNext?.id, idOf('Silo S01E02'));
+      expect(s.countdown, 0);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(engine.openName, 'Silo S01E01');
+    });
+
+    test('Skip automatically, straight away (with the first episode too)', () async {
+      await lib.settings.video.setSkipping(intros: SkipMode.automatic, autoSeconds: 0, autoFirst: true);
+      sideFile('Silo S01E01', [['intro', 60, 150]]);
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded();
+      await until(() => s.segments.isNotEmpty);
+      engine.moveTo(const Duration(seconds: 61));
+      await until(() => engine.calls.contains('seek ${const Duration(seconds: 150)}'));
+      expect(s.skipped?.segment.kind, SegmentKind.intro);
+    });
+
+    test('Skip automatically leaves the first episode played alone (unless asked)', () async {
+      await lib.settings.video.setSkipping(intros: SkipMode.automatic, autoSeconds: 0);
+      sideFile('Silo S01E01', [['intro', 60, 150]]);
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded();
+      await until(() => s.segments.isNotEmpty);
+      engine.moveTo(const Duration(seconds: 61));
+      await settle();
+      expect(s.skippable?.kind, SegmentKind.intro); // the button only
+      expect(engine.calls, isNot(contains('seek ${const Duration(seconds: 150)}')));
+    });
+
+    test('no file: nothing changes', () async {
+      final s = start('Silo S01E01');
+      await settle();
+      engine.loaded();
+      engine.moveTo(const Duration(seconds: 70));
+      await settle();
+      expect(s.segments, isEmpty);
+      expect(s.skippable, isNull);
+    });
   });
 
   test('a video the engine can\'t open says so', () async {
@@ -506,6 +636,9 @@ void main() {
 /// A server that hands out its original or its converted copy (0.2.8).
 class _FakeServer implements RemoteVideoSource {
   final asked = <String>[];
+  List<VideoSegment>? segments;
+  @override
+  Future<List<VideoSegment>?> segmentsFor(VideoItem v) async => segments;
   @override
   Future<VideoAddress?> streamFor(VideoItem v, {bool converted = false, Duration? start, int? burnSubtitle}) async {
     if (burnSubtitle != null) {

@@ -171,6 +171,16 @@ extension _VideoPageControls on _VideoPageState {
       VideoSleepTimerButton(iconSize: look.size.desktop, color: look.buttons(accent)),
       speedButton,
       tracksButton,
+      // Pop out (Part 9, the PC): the video carries on in its own small window.
+      if (popoutOf(context) != null)
+        Tooltip(
+          message: 'Pop out (I)',
+          child: MaterialDesktopCustomButton(
+            key: const ValueKey('video-bar-pop-out'),
+            icon: const Icon(Icons.picture_in_picture_alt_outlined),
+            onPressed: () => unawaited(_popOut()),
+          ),
+        ),
       const MaterialDesktopFullscreenButton(),
     ];
     // Keys: as media_kit's, but ← → and J / L skip by the chosen amounts.
@@ -193,6 +203,8 @@ extension _VideoPageControls on _VideoPageState {
       const SingleActivator(LogicalKeyboardKey.mediaTrackNext): () => _session.jump(forward: true),
       const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious): () => _session.jump(forward: false),
       const SingleActivator(LogicalKeyboardKey.keyF): () => _videoKey.currentState?.toggleFullscreen(),
+      // Pop out (Part 9): the video carries on in its own small window.
+      const SingleActivator(LogicalKeyboardKey.keyI): () => unawaited(_popOut()),
       const SingleActivator(LogicalKeyboardKey.escape): () => _videoKey.currentState?.exitFullscreen(),
     };
     final phoneTracks = Builder(
@@ -254,7 +266,10 @@ extension _VideoPageControls on _VideoPageState {
           fill: Colors.black,
           // The mouse wheel: 5 s skips over the progress bar, volume elsewhere (30 Sep).
           // 0.1.84: the picture and time above the progress bar while moving through the video.
-          controls: (state) => VideoWheel(
+          // (Part 9) Skip intro and, in full screen, Next episode: over the picture, in the controls.
+          controls: (state) => SegmentOverlay(
+            session: _session,
+            child: VideoWheel(
               player: player,
               look: look,
               maxVolume: () => _settings.playback.maxVolume,
@@ -272,6 +287,7 @@ extension _VideoPageControls on _VideoPageState {
                 onActivate: player.playOrPause,
                 child: AdaptiveVideoControls(state),
               )),
+          ),
           // With libass the engine draws the subtitles into the picture; the app's own text
           // subtitles would show them twice.
           subtitleViewConfiguration: subtitleView(size: context.select<prefs.VideoSettings, double>((v) => v.subtitleSize)),

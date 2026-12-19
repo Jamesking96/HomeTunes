@@ -89,7 +89,7 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
         return AlertDialog(
           title: Text('${_s.name}: libraries'),
           content: SizedBox(
-            width: 520,
+            width: settingsDialogWidth(context, 520),
             height: 480,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

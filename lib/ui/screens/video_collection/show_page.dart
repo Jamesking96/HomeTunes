@@ -177,10 +177,9 @@ class _ShowPageState extends State<_ShowPage> with _EpisodeSelection {
     );
   }
 
-  /// The description and the subtitles.
+  /// The description, and the sound and subtitle languages (19 Dec 2026, Part 9; was subtitles only).
   List<Widget> _about(VideoCollection c) {
     final description = c.description ?? c.main.map((x) => x.showPlot).whereType<String>().firstOrNull;
-    final subtitles = {for (final x in c.main) ...filmSubtitleNames(x)}.toList();
     return [
       if (description != null)
         SliverToBoxAdapter(
@@ -197,16 +196,9 @@ class _ShowPageState extends State<_ShowPage> with _EpisodeSelection {
             child: Text(t, key: const ValueKey('info-tagline'), style: const TextStyle(fontStyle: FontStyle.italic, fontSize: 16)),
           ),
         ),
-      if (subtitles.isNotEmpty)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('Subtitles', style: TextStyle(color: AppColors.textDim)),
-              for (final s in subtitles) Chip(label: Text(s), visualDensity: VisualDensity.compact),
-            ]),
-          ),
-        ),
+      SliverToBoxAdapter(
+        child: VideoLanguagesSection(videos: c.main, padding: const EdgeInsets.fromLTRB(16, 16, 16, 0)),
+      ),
     ];
   }
 

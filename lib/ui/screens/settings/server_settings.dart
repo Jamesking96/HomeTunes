@@ -620,7 +620,7 @@ Future<void> showServerLibraries(BuildContext context, ServerReader model, Serve
           return AlertDialog(
             title: Text('${server.name}: libraries'),
             content: SizedBox(
-              width: 420,
+              width: settingsDialogWidth(context, 420),
               child: views.isEmpty
                   ? Text('No $what libraries found yet. Use Sync now to read the server.')
                   : Column(

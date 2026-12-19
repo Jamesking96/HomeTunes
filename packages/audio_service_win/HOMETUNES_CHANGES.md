@@ -29,3 +29,10 @@ Added in HomeTunes 0.1.21 (security review #2):
 6. The "Failed to set thumbnail in Notification" message no longer prints the cover address.
    A music-server cover address carries the login token. (HomeTunes now passes server covers as
    downloaded files anyway, see `lib/services/server_art_cache.dart`.)
+
+Added in HomeTunes 0.2.24 (19 Dec 2026):
+
+7. The MediaPlayer, its SMTC and the display updater are let go of in the plugin's destructor (with the
+   Flutter engine, while COM is still set up), the ButtonPressed handler is removed and the channel reset.
+   They used to be released by the static destructors after `wWinMain` had called `CoUninitialize`, which
+   crashed HomeTunes on closing (Windows.Media.MediaControl.dll, or ntdll with 0xC000000D).

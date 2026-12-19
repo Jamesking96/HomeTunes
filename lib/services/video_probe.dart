@@ -13,6 +13,7 @@ import 'dart:convert';
 
 import 'package:media_kit/media_kit.dart';
 
+import '../models/video_languages.dart';
 import 'engine/engines.dart';
 
 /// One track in a video file.
@@ -121,6 +122,18 @@ VideoProbe parseVideoProbe({String? format, String? duration, String? trackList,
     chapters: int.tryParse(chapters ?? '') ?? 0,
   );
 }
+
+/// The sound and subtitle languages in what the engine found (19 Dec 2026, Part 9).
+VideoLanguages languagesOf(VideoProbe probe) => VideoLanguages(
+      sound: [
+        for (final t in probe.audio)
+          LangTrack(language: t.language, title: t.title, channels: t.channels, isDefault: t.isDefault),
+      ],
+      subtitles: [
+        for (final t in probe.subtitles)
+          LangTrack(language: t.language, title: t.title, forced: t.forced, sdh: t.hearingImpaired, isDefault: t.isDefault),
+      ],
+    );
 
 /// Asks the engine what's inside [path]. Null when it couldn't be opened. Never throws.
 Future<VideoProbe?> probeVideo(String path, {Duration timeout = const Duration(seconds: 10)}) async {

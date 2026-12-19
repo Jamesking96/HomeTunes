@@ -141,7 +141,7 @@ class _VideoJob {
     json.removeWhere((k, v) => v == null || (k == 'subtitles' && (v as List).isEmpty));
     // Re-read because the rules changed, not the file: keep what was learned about it.
     if (unchanged) {
-      for (final k in ['thumb', 'width', 'height']) {
+      for (final k in ['thumb', 'width', 'height', 'langs']) {
         if (prev[k] != null) json[k] = prev[k];
       }
       if ((json['durationMs'] as int? ?? 0) == 0 && prev['durationMs'] != null) json['durationMs'] = prev['durationMs'];
