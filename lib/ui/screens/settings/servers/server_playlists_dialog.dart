@@ -71,7 +71,7 @@ class _ServerPlaylistsDialogState extends State<ServerPlaylistsDialog> {
         return AlertDialog(
           title: Text('${s.name}: playlists'),
           content: SizedBox(
-            width: 520,
+            width: settingsDialogWidth(context, 520),
             height: 520,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -18,6 +18,7 @@ import 'package:provider/provider.dart';
 import '../../../state/library_model.dart';
 import '../../theme.dart';
 import 'appearance_settings.dart';
+import 'settings_widgets.dart' show settingsDialogWidth;
 import '../../tv/tv_keyboard.dart' show TvTextField;
 
 /// File extension for a shared theme.
@@ -183,7 +184,7 @@ class _ShareThemeDialog extends StatelessWidget {
       key: const ValueKey('share-theme-dialog'),
       title: Text('Share "${theme.name}"'),
       content: SizedBox(
-        width: 420,
+        width: settingsDialogWidth(context, 420),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             ThemePreview(palette: theme, height: 110),
@@ -318,7 +319,7 @@ class _ImportThemeDialogState extends State<ImportThemeDialog> {
         key: const ValueKey('import-theme-preview'),
         title: Text('Add "${found.name}"?'),
         content: SizedBox(
-          width: 420,
+          width: settingsDialogWidth(context, 420),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ThemePreview(palette: found, height: 150),
@@ -344,7 +345,7 @@ class _ImportThemeDialogState extends State<ImportThemeDialog> {
       key: const ValueKey('import-theme-dialog'),
       title: const Text('Import a theme'),
       content: SizedBox(
-        width: 420,
+        width: settingsDialogWidth(context, 420),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Paste a theme code a friend sent you (it starts with $themeCodePrefix), or open a theme file.',

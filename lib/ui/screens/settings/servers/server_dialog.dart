@@ -190,7 +190,7 @@ class _ServerDialogState extends State<_ServerDialog> {
     return AlertDialog(
       title: Text(_editing == null ? 'Add a server' : 'Edit ${_editing!.name}'),
       content: SizedBox(
-        width: 460,
+        width: settingsDialogWidth(context, 460),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

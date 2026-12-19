@@ -135,13 +135,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ..._entries(),
           ]);
         }
-        // Wide: the list (300 px) on the left, then the open page with its title on the right.
+        // Wide: the list of pages on the left, then the open page with its title on the right. The list
+        // grows with the window, a fifth of it between 280 and 420 px (19 Dec 2026: it was a fixed 300 px
+        // and looked lost in a maximised window), and its descriptions get two lines.
+        final listWidth = (box.maxWidth * 0.2).clamp(280.0, 420.0);
         return Column(children: [
           const MusicAccessBanner(),
           Expanded(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(
-                width: 300,
+                width: listWidth,
                 child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [_searchField(), ..._entries()]),
               ),
               const VerticalDivider(width: 1),
@@ -235,7 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ListTile(
           leading: Icon(p.icon),
           title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(p.summary, maxLines: _wide ? 1 : 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(p.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
           dense: _wide,
           selected: _wide && p == _page,
           selectedTileColor: AppColors.surface,
