@@ -8,6 +8,7 @@
 // file's real extension (so the Format detail and the Source filter work); it is never opened as a
 // file: [RemoteVideoSource.streamFor] gives the address to play, with the sign-in in headers.
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 
 /// True for a video that comes from a server.
 bool isRemoteVideoId(String id) => id.startsWith('jf:');
@@ -95,4 +96,8 @@ abstract class RemoteVideoSource {
 
   /// The user marked videos watched or not watched.
   void watchedChanged(Iterable<VideoItem> list, bool watched);
+
+  /// [v]'s intros, recaps, credits and previews from its server (19 Dec 2026, Part 9); null when
+  /// the server can't be asked right now.
+  Future<List<VideoSegment>?> segmentsFor(VideoItem v);
 }

@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/video_group.dart';
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 import '../services/music_permission.dart';
 import '../services/path_safety.dart';
 import '../services/preview_sheets.dart';
@@ -884,6 +885,38 @@ class VideoLibraryModel extends ChangeNotifier {
     }
     final file = playableFile(v);
     return file == null ? null : VideoAddress(file);
+  }
+
+  // ---- intros, recaps and credits (19 Dec 2026, Part 9) ----
+
+  /// Server videos' segments as last read (video_segments.json).
+  final segmentCache = SegmentCache();
+  bool _segmentCacheRead = false;
+
+  /// [v]'s intros, recaps, credits and previews. A video from a folder: the
+  /// `<name>.segments.json` the sorter saved beside it. A server video: asked of its server, kept
+  /// for a week, and the last answer used when the server can't be reached (a downloaded copy).
+  Future<List<VideoSegment>> segmentsFor(VideoItem v) async {
+    if (!isServerVideo(v)) {
+      if (!isUsableLocalFile(v.path, roots: library.videoFolders, extensions: videoFileExtensions)) return const [];
+      try {
+        final f = File('${p.withoutExtension(v.path)}.segments.json');
+        return await f.exists() ? segmentsFromFile(await f.readAsString()) : const [];
+      } catch (_) {
+        return const [];
+      }
+    }
+    if (!_segmentCacheRead) {
+      _segmentCacheRead = true;
+      segmentCache.readFrom(await storage.read(SegmentCache.fileName));
+    }
+    final kept = segmentCache.of(v.id);
+    if (kept != null && kept.fresh) return kept.segments;
+    final asked = await remote?.segmentsFor(v);
+    if (asked == null) return kept?.segments ?? const [];
+    segmentCache.put(v.id, asked);
+    unawaited(storage.write(SegmentCache.fileName, segmentCache.toJson()));
+    return asked;
   }
 
   /// Gives [to] the place [from] had (Make it mine: the copy in your folder carries on where

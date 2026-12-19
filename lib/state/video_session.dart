@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/eq_preset.dart' show EqPreset;
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 import '../models/volume_boost.dart';
 import '../services/engine/audio_chain.dart';
 import '../services/engine/engines.dart' show VideoBuffer;
@@ -28,7 +29,7 @@ import 'now_watching.dart';
 import 'player_model.dart';
 import 'remote_videos.dart';
 import 'server_videos.dart' show serverSubtitleInfo, isPictureSubtitleCodec;
-import 'settings/settings_groups.dart' show PlaybackSettings, VideoSettings;
+import 'settings/settings_groups.dart' show PlaybackSettings, SkipMode, VideoSettings;
 import 'settings/type_languages.dart';
 import 'video_filters.dart';
 import 'video_library_model.dart';
@@ -153,6 +154,7 @@ class VideoSession extends ChangeNotifier {
           _watchClock(at);
         }
         if (opening && at > Duration.zero && engine.isPlaying) shown();
+        _followSegments(at);
       }),
       engine.playingStream.listen((playing) {
         // One thing at a time: whenever the video starts (or carries on), the music or
@@ -255,6 +257,29 @@ class VideoSession extends ChangeNotifier {
   // Playing on: the next video and the seconds left before it starts.
   VideoItem? upNext;
   int countdown = 0;
+
+  // ---- intros, recaps and credits (19 Dec 2026, Part 9) ----
+
+  /// The video's intros, recaps, credits and previews (state/video_segments.dart); none until read.
+  List<VideoSegment> segments = const [];
+
+  /// The intro or recap playing now, offering its Skip button (null: none).
+  VideoSegment? skippable;
+
+  /// With Skip automatically: 0 to 1 as the button fills before it skips; null when not counting.
+  double? autoSkip;
+
+  /// Just skipped: what, and where it was, for Undo (cleared after a few seconds).
+  ({VideoSegment segment, Duration from})? skipped;
+
+  /// The Up next card came as the credits started (Next episode / Watch credits). Its [countdown]
+  /// is 0 when it doesn't play on by itself (a scene after the credits, or the setting is off).
+  bool upNextAtCredits = false;
+
+  int _opened = 0;
+  bool _creditsDone = false;
+  final Set<VideoSegment> _noAuto = {};
+  Timer? _autoTimer, _skippedTimer;
 
   /// Opening (0.1.42): a video is being opened and isn't showing yet. The first time, the loading
   /// page covers the whole page; for the next / previous video a spinner shows on the picture.
@@ -516,6 +541,10 @@ class VideoSession extends ChangeNotifier {
     problem = null;
     tracksSetUp = false;
     upNext = null;
+    upNextAtCredits = false;
+    _resetSegments();
+    if (!converted) _opened++;
+    if (v != null) unawaited(_readSegments(id, v));
     aid = 'auto';
     sid = 'auto';
     opening = true;
@@ -860,10 +889,18 @@ class VideoSession extends ChangeNotifier {
   /// The end: counts as watched, then the next video in the collection starts after a countdown.
   void _finished() {
     savePlace(end: true);
+    // Already counting down since the credits started (Part 9): let it carry on.
+    if (upNext != null && (_upNextTimer?.isActive ?? false)) return;
     final next = neighbour(_id, forward: true);
     if (next == null || _disposed) return;
     upNext = next;
-    countdown = 10;
+    upNextAtCredits = false;
+    _countDown(next, 10);
+  }
+
+  /// Up next: [next] opens after [seconds], counting down on the card.
+  void _countDown(VideoItem next, int seconds) {
+    countdown = seconds;
     notifyListeners();
     _upNextTimer?.cancel();
     _upNextTimer = Timer.periodic(upNextTick, (t) {
@@ -878,10 +915,154 @@ class VideoSession extends ChangeNotifier {
     });
   }
 
+  // ---- intros, recaps and credits (19 Dec 2026, Part 9) ----
+
+  void _resetSegments() {
+    segments = const [];
+    skippable = null;
+    autoSkip = null;
+    skipped = null;
+    _creditsDone = false;
+    _noAuto.clear();
+    _autoTimer?.cancel();
+    _skippedTimer?.cancel();
+  }
+
+  Future<void> _readSegments(String id, VideoItem v) async {
+    final found = await videos.segmentsFor(v);
+    if (_disposed || _id != id || found.isEmpty) return;
+    segments = found;
+    PlaybackLog.add('Video "${v.title}": ${found.join(', ')}');
+    final at = engine.position;
+    if (at > Duration.zero) _followSegments(at);
+  }
+
+  /// Called as the video plays: the Skip button for an intro or recap (and skipping by itself,
+  /// if chosen), and Next episode once the credits start.
+  void _followSegments(Duration at) {
+    if (segments.isEmpty || _disposed || opening) return;
+    VideoSegment? now;
+    for (final s in segments) {
+      if ((s.kind == SegmentKind.intro || s.kind == SegmentKind.recap) && s.contains(at) && s.end - at > const Duration(seconds: 1)) {
+        now = s;
+        break;
+      }
+    }
+    final mode = switch (now?.kind) {
+      SegmentKind.intro => _video.skipIntros,
+      SegmentKind.recap => _video.skipRecaps,
+      _ => SkipMode.off,
+    };
+    if (mode == SkipMode.off) now = null;
+    if (now != skippable) {
+      skippable = now;
+      _autoTimer?.cancel();
+      autoSkip = null;
+      if (now != null && mode == SkipMode.automatic && !_noAuto.contains(now) && (_video.autoSkipFirst || _opened > 1)) {
+        _startAutoSkip(now);
+      }
+      notifyListeners();
+    }
+    VideoSegment? credits;
+    for (final s in segments) {
+      if (s.kind == SegmentKind.credits) credits = s;
+    }
+    if (credits == null) return;
+    if (!_creditsDone && credits.contains(at)) {
+      _creditsDone = true;
+      _atCredits(credits);
+    } else if (_creditsDone && at < credits.start - const Duration(seconds: 3)) {
+      // Went back to before the credits: they count again when reached.
+      _creditsDone = false;
+      if (upNextAtCredits) cancelUpNext();
+    }
+  }
+
+  void _startAutoSkip(VideoSegment s) {
+    final wait = Duration(seconds: _video.autoSkipSeconds);
+    if (wait <= Duration.zero) {
+      Future.microtask(() => skipSegment(segment: s, automatic: true));
+      return;
+    }
+    final started = DateTime.now();
+    autoSkip = 0;
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 200), (t) {
+      if (_disposed || skippable != s) return t.cancel();
+      final done = DateTime.now().difference(started).inMilliseconds / wait.inMilliseconds;
+      if (done >= 1) {
+        t.cancel();
+        skipSegment(segment: s, automatic: true);
+      } else {
+        autoSkip = done;
+        notifyListeners();
+      }
+    });
+  }
+
+  /// The Skip button: jumps to the end of [s] (the intro or recap showing), with Undo for a few seconds.
+  void skipSegment({VideoSegment? segment, bool automatic = false}) {
+    final s = segment ?? skippable;
+    if (s == null || _disposed) return;
+    _autoTimer?.cancel();
+    autoSkip = null;
+    skippable = null;
+    skipped = (segment: s, from: engine.position);
+    engine.seek(s.end);
+    PlaybackLog.add('Video: ${automatic ? 'skipped' : 'Skip pressed for'} the ${s.kind.word} (${s.start.inSeconds}–${s.end.inSeconds} s)');
+    _skippedTimer?.cancel();
+    _skippedTimer = Timer(const Duration(seconds: 6), () {
+      if (_disposed) return;
+      skipped = null;
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  /// Undo after a skip: back to where it was, and not skipped by itself again this time.
+  void undoSkip() {
+    final s = skipped;
+    if (s == null || _disposed) return;
+    _skippedTimer?.cancel();
+    skipped = null;
+    _noAuto.add(s.segment);
+    engine.seek(s.from);
+    notifyListeners();
+  }
+
+  /// The credits started: the video counts as watched, and (an episode with another after it)
+  /// Next episode shows, counting down unless there's a scene after the credits.
+  void _atCredits(VideoSegment credits) {
+    final length = _length();
+    // Counts as watched now, not at the very end (the user's pick, 19 Dec 2026).
+    if (length > Duration.zero && !(videos.placeOf(_id)?.watched ?? false)) {
+      videos.savePlace(_id, length, length, paused: !engine.isPlaying, quiet: true);
+      PlaybackLog.add('Video: the credits started, so it counts as watched');
+    }
+    if (!_video.nextAtCredits || upNext != null) return;
+    final next = neighbour(_id, forward: true);
+    if (next == null) return;
+    // A "next time" preview straight after the credits is part of them.
+    var end = credits.end;
+    for (final s in segments) {
+      if (s.kind == SegmentKind.preview && s.start - end <= const Duration(seconds: 5) && s.end > end) end = s.end;
+    }
+    final scene = length > Duration.zero && length - end > const Duration(seconds: 60);
+    upNext = next;
+    upNextAtCredits = true;
+    if (_video.nextPlaysItself && !scene) {
+      _countDown(next, _video.nextCountdownSeconds);
+    } else {
+      countdown = 0;
+      _upNextTimer?.cancel();
+      notifyListeners();
+    }
+  }
+
   /// Up next's Cancel.
   void cancelUpNext() {
     _upNextTimer?.cancel();
     upNext = null;
+    upNextAtCredits = false;
     notifyListeners();
   }
 
@@ -908,6 +1089,8 @@ class VideoSession extends ChangeNotifier {
     if (reported != null) Future.microtask(() => library.playbackStopped(reported, at, length));
     _saveTimer?.cancel();
     _upNextTimer?.cancel();
+    _autoTimer?.cancel();
+    _skippedTimer?.cancel();
     _openingTimer?.cancel();
     _stallTimer?.cancel();
     music.removeListener(_onMusicChanged);

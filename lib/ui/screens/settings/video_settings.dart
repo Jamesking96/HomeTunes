@@ -148,6 +148,87 @@ class VideoSettings extends StatelessWidget {
             ),
           ]),
         ),
+        // 19 Dec 2026, Part 9: Skip intro and Next episode at the credits.
+        const SettingsGroupTitle('Intros and credits',
+            'For episodes whose intros and credits have been found (the download sorter\'s tool, for the folders it\'s '
+            'set to). A video counts as watched once its credits start.'),
+        SettingTarget(
+          'video-skip-intros',
+          child: ChoiceTile<prefs.SkipMode>(
+            key: const ValueKey('video-skip-intros'),
+            title: 'Intros',
+            value: video.skipIntros,
+            options: prefs.SkipMode.values,
+            label: (m) => m.label,
+            onChanged: (m) => video.setSkipping(intros: m),
+          ),
+        ),
+        SettingTarget(
+          'video-skip-recaps',
+          child: ChoiceTile<prefs.SkipMode>(
+            key: const ValueKey('video-skip-recaps'),
+            title: 'Recaps ("Previously on…")',
+            value: video.skipRecaps,
+            options: prefs.SkipMode.values,
+            label: (m) => m.label,
+            onChanged: (m) => video.setSkipping(recaps: m),
+          ),
+        ),
+        // Always listed (Settings search finds every setting on its page); they matter with Skip automatically.
+        ...[
+          SettingTarget(
+            'video-auto-skip-wait',
+            child: ChoiceTile<int>(
+              key: const ValueKey('video-auto-skip-wait'),
+              title: 'Skip automatically after',
+              subtitle: 'With Skip automatically: the Skip button shows and fills up for this long first',
+              value: video.autoSkipSeconds,
+              options: prefs.VideoSettings.autoSkipChoices,
+              label: (s) => s == 0 ? 'Straight away' : '$s second${s == 1 ? '' : 's'}',
+              onChanged: (s) => video.setSkipping(autoSeconds: s),
+            ),
+          ),
+          SettingTarget(
+            'video-auto-skip-first',
+            child: SwitchListTile(
+              title: const Text('Skip automatically on the first episode too'),
+              subtitle: const Text('Off: the first episode you play keeps its intro, so you hear the theme once'),
+              value: video.autoSkipFirst,
+              onChanged: (v) => video.setSkipping(autoFirst: v),
+            ),
+          ),
+        ],
+        SettingTarget(
+          'video-next-at-credits',
+          child: SwitchListTile(
+            title: const Text('Next episode as the credits start'),
+            subtitle: const Text('Shows the next episode, with Watch credits to stay'),
+            value: video.nextAtCredits,
+            onChanged: (v) => video.setSkipping(atCredits: v),
+          ),
+        ),
+        ...[
+          SettingTarget(
+            'video-next-plays-itself',
+            child: SwitchListTile(
+              title: const Text('Play it by itself'),
+              subtitle: const Text('After a countdown, unless there\'s a scene after the credits'),
+              value: video.nextPlaysItself,
+              onChanged: (v) => video.setSkipping(playsItself: v),
+            ),
+          ),
+          SettingTarget(
+              'video-next-countdown',
+              child: ChoiceTile<int>(
+                key: const ValueKey('video-next-countdown'),
+                title: 'Countdown',
+                value: video.nextCountdownSeconds,
+                options: prefs.VideoSettings.countdownChoices,
+                label: (s) => '$s seconds',
+                onChanged: (s) => video.setSkipping(countdown: s),
+              ),
+            ),
+        ],
         // 19 Dec 2026, Part 9: sound and subtitle languages for each type, used when a show or film
         // has no choice of its own (made in the player's Audio & subtitles, which still wins).
         SettingTarget('video-languages', child: _TypeLanguagesSection(video: video)),

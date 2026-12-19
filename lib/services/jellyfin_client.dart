@@ -729,6 +729,10 @@ class JellyfinClient {
   }
 
   /// Marks an item watched or not.
+  /// The item's intros, recaps, credits and previews (19 Dec 2026, Part 9): Jellyfin's media
+  /// segments, filled by the HomeTunes Segments plugin from the files the sorter saves.
+  Future<Object?> mediaSegments(String itemId) => _json('GET', uri('/MediaSegments/$itemId'));
+
   Future<void> setPlayed(String itemId, bool played) async {
     final u = _need();
     await _send(played ? 'POST' : 'DELETE', uri('/UserPlayedItems/$itemId', {'userId': u}));

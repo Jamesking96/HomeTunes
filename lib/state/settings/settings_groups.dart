@@ -649,12 +649,53 @@ class VideoSettings extends SettingsGroup {
         _ => 'Largest',
       };
 
+  /// Intros and recaps (19 Dec 2026, Part 9; the user: "show a button that we can press (provide a
+  /// setting to enable auto skip and times for how long before it does the skip)").
+  SkipMode skipIntros = SkipMode.button;
+  SkipMode skipRecaps = SkipMode.button;
+
+  /// With Skip automatically: how long the button shows (filling up) before it skips.
+  int autoSkipSeconds = 3;
+
+  /// Skip automatically on the first episode played too (off: you hear the theme once).
+  bool autoSkipFirst = false;
+
+  /// Next episode as an episode's credits start, and whether it then plays by itself after
+  /// [nextCountdownSeconds].
+  bool nextAtCredits = true;
+  bool nextPlaysItself = true;
+  int nextCountdownSeconds = 10;
+
+  /// The choices offered.
+  static const autoSkipChoices = [0, 1, 2, 3, 5, 8, 10];
+  static const countdownChoices = [5, 10, 15, 20, 30];
+
   /// Sound and subtitle languages for Anime, TV and Films (19 Dec 2026, Part 9), by type: used
   /// when a collection has no choice of its own. Types not here are "as the video has them".
   Map<String, TypeLanguages> typeLanguages = {};
 
   /// One type's language choices.
   TypeLanguages languagesFor(String? type) => (type == null ? null : typeLanguages[type]) ?? TypeLanguages.asIs;
+
+  /// Changes the intro and credits choices (Settings › Videos › Intros and credits).
+  Future<void> setSkipping({
+    SkipMode? intros,
+    SkipMode? recaps,
+    int? autoSeconds,
+    bool? autoFirst,
+    bool? atCredits,
+    bool? playsItself,
+    int? countdown,
+  }) {
+    skipIntros = intros ?? skipIntros;
+    skipRecaps = recaps ?? skipRecaps;
+    autoSkipSeconds = autoSeconds ?? autoSkipSeconds;
+    autoSkipFirst = autoFirst ?? autoSkipFirst;
+    nextAtCredits = atCredits ?? nextAtCredits;
+    nextPlaysItself = playsItself ?? nextPlaysItself;
+    nextCountdownSeconds = countdown ?? nextCountdownSeconds;
+    return commit();
+  }
 
   /// Changes [type]'s language choices (Settings › Videos › Languages).
   Future<void> setTypeLanguages(String type, TypeLanguages choice) {
@@ -691,6 +732,17 @@ class VideoSettings extends SettingsGroup {
     Setting.decimal('subtitleSize', 1.0, () => subtitleSize, (v) => subtitleSize = v.clamp(0.5, 3.0).toDouble()),
     _shape('videoPictureShape', () => videoPictureShape, (v) => videoPictureShape = v),
     _shape('collectionPictureShape', () => collectionPictureShape, (v) => collectionPictureShape = v),
+    Setting<SkipMode>('skipIntros',
+        fallback: () => SkipMode.button, get: () => skipIntros, set: (v) => skipIntros = v,
+        write: (v) => v.name, read: (r) => SkipMode.named(r['skipIntros'])),
+    Setting<SkipMode>('skipRecaps',
+        fallback: () => SkipMode.button, get: () => skipRecaps, set: (v) => skipRecaps = v,
+        write: (v) => v.name, read: (r) => SkipMode.named(r['skipRecaps'])),
+    Setting.whole('autoSkipSeconds', 3, () => autoSkipSeconds, (v) => autoSkipSeconds = v.clamp(0, 30).toInt()),
+    Setting.flag('autoSkipFirst', false, () => autoSkipFirst, (v) => autoSkipFirst = v),
+    Setting.flag('nextAtCredits', true, () => nextAtCredits, (v) => nextAtCredits = v),
+    Setting.flag('nextPlaysItself', true, () => nextPlaysItself, (v) => nextPlaysItself = v),
+    Setting.whole('nextCountdownSeconds', 10, () => nextCountdownSeconds, (v) => nextCountdownSeconds = v.clamp(3, 60).toInt()),
     Setting<Map<String, TypeLanguages>>(
       'videoTypeLanguages',
       fallback: () => {},
@@ -750,6 +802,18 @@ class VideoSettings extends SettingsGroup {
   /// Adds a title to the special season list if it isn't there yet (typed in the Mark as special
   /// box, so it's offered next time).
   Future<void> addSpecialSeasonTitle(String title) => setSpecialSeasonTitles([...specialSeasonTitles, title]);
+}
+
+/// What happens at an intro or recap (19 Dec 2026, Part 9).
+enum SkipMode {
+  button('Show a Skip button'),
+  automatic('Skip automatically'),
+  off('Off');
+
+  const SkipMode(this.label);
+  final String label;
+
+  static SkipMode named(Object? name) => name is String ? values.asNameMap()[name] ?? button : button;
 }
 
 /// Settings › Appearance › TV mode (0.2.0): whether HomeTunes is laid out for a TV and driven

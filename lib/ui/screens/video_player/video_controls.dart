@@ -254,7 +254,10 @@ extension _VideoPageControls on _VideoPageState {
           fill: Colors.black,
           // The mouse wheel: 5 s skips over the progress bar, volume elsewhere (30 Sep).
           // 0.1.84: the picture and time above the progress bar while moving through the video.
-          controls: (state) => VideoWheel(
+          // (Part 9) Skip intro and, in full screen, Next episode: over the picture, in the controls.
+          controls: (state) => SegmentOverlay(
+            session: _session,
+            child: VideoWheel(
               player: player,
               look: look,
               maxVolume: () => _settings.playback.maxVolume,
@@ -272,6 +275,7 @@ extension _VideoPageControls on _VideoPageState {
                 onActivate: player.playOrPause,
                 child: AdaptiveVideoControls(state),
               )),
+          ),
           // With libass the engine draws the subtitles into the picture; the app's own text
           // subtitles would show them twice.
           subtitleViewConfiguration: subtitleView(size: context.select<prefs.VideoSettings, double>((v) => v.subtitleSize)),

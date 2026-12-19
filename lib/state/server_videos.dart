@@ -28,6 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../models/video_item.dart';
+import '../models/video_segments.dart';
 import '../services/jellyfin_client.dart';
 import '../services/preview_sheets.dart' show PreviewSheets, ServicePreviewSheets;
 import '../services/secret_store.dart';
@@ -1085,6 +1086,19 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       }
     }
     return out;
+  }
+
+  @override
+  Future<List<VideoSegment>?> segmentsFor(VideoItem v) async {
+    final key = remoteServerOf(v.id), item = remoteItemOf(v.id);
+    final s = key == null ? null : servers.byId(key);
+    if (s == null || item == null) return null;
+    try {
+      final c = await _signedIn(s);
+      return segmentsFromJellyfin(await c.mediaSegments(item));
+    } on JellyfinException {
+      return null;
+    }
   }
 
   @override

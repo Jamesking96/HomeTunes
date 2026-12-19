@@ -43,6 +43,7 @@ import '../nav.dart';
 import '../screens/video_details_screen.dart' show openVideoDetails;
 import '../theme.dart';
 import '../widgets/get_subtitles.dart';
+import '../widgets/skip_segment_ui.dart' show skippedText, upNextCancelLabel, upNextHeading;
 import 'tv_browse.dart';
 import 'tv_detail.dart' show TvIconButton;
 import 'tv_focus.dart' show TvRegion, tvActivateKeys;
@@ -189,6 +190,8 @@ class _TvVideoViewState extends State<TvVideoView> {
   final _catcher = FocusNode(debugLabel: 'tv video (controls hidden)');
   final _playNowNode = FocusNode(debugLabel: 'tv up next play now');
   final _playNode = FocusNode(debugLabel: 'tv video play');
+  final _skipNode = FocusNode(debugLabel: 'tv skip intro'); // Part 9
+  Object? _skipFor; // the Skip button that has had focus moved to it
   bool _shown = true;
   bool _panelOpen = false;
   String? _upNextFor; // the Up next card that has had focus moved to it
@@ -221,6 +224,7 @@ class _TvVideoViewState extends State<TvVideoView> {
     _catcher.dispose();
     _playNowNode.dispose();
     _playNode.dispose();
+    _skipNode.dispose();
     super.dispose();
   }
 
@@ -239,6 +243,26 @@ class _TvVideoViewState extends State<TvVideoView> {
     } else if (next == null && _upNextFor != null) {
       _upNextFor = null;
       _show();
+    }
+    // Skip intro / recap appeared (Part 9): the remote goes to it, unless it's moving along the
+    // bar or a panel is open. Gone again: back to where the remote would be.
+    final skip = _s.skippable;
+    if (skip != null && _skipFor != skip && next == null) {
+      _skipFor = skip;
+      if (!_bar.scrubbing && !_panelOpen) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _skipNode.context != null) _skipNode.requestFocus();
+        });
+      }
+    } else if (skip == null && _skipFor != null) {
+      final had = _skipNode.hasFocus;
+      _skipFor = null;
+      if (had) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          (_shown ? _barNode : _catcher).requestFocus();
+        });
+      }
     }
   }
 
@@ -344,7 +368,7 @@ class _TvVideoViewState extends State<TvVideoView> {
         k == LogicalKeyboardKey.arrowRight ||
         k == LogicalKeyboardKey.arrowUp ||
         k == LogicalKeyboardKey.arrowDown;
-    if (!_shown && _s.upNext == null && (arrow || tvActivateKeys.contains(k))) {
+    if (!_shown && _s.upNext == null && !_skipNode.hasFocus && (arrow || tvActivateKeys.contains(k))) {
       // Hidden: the first press only brings the controls back.
       if (e is KeyDownEvent) _show();
       return KeyEventResult.handled;
@@ -421,6 +445,9 @@ class _TvVideoViewState extends State<TvVideoView> {
                 ),
               ),
               if (upNext != null) Positioned(right: 40, bottom: 40, child: _upNextCard(upNext)),
+              // Skip intro / recap, or "Skipped intro" with Undo (Part 9).
+              if (upNext == null && (_s.skippable != null || _s.skipped != null))
+                Positioned(right: 40, bottom: _shown ? 170 : 40, child: _skipButton()),
             ],
           ),
         ),
@@ -633,8 +660,7 @@ class _TvVideoViewState extends State<TvVideoView> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_s.shuffle == null ? 'Up next in ${_s.countdown} s' : 'Up next (shuffled) in ${_s.countdown} s',
-            style: const TextStyle(fontSize: 13, color: Colors.white70)),
+        Text(upNextHeading(_s), style: const TextStyle(fontSize: 13, color: Colors.white70)),
         const SizedBox(height: 4),
         Text(
           [?next.episodeLabel, next.title].join(' · '),
@@ -654,12 +680,43 @@ class _TvVideoViewState extends State<TvVideoView> {
               onPressed: _s.playUpNextNow,
             ),
             const SizedBox(width: 10),
-            TvButton(key: const ValueKey('tv-up-next-cancel'), label: 'Cancel', onPressed: _s.cancelUpNext),
+            TvButton(key: const ValueKey('tv-up-next-cancel'), label: upNextCancelLabel(_s), onPressed: _s.cancelUpNext),
           ],
         ),
       ],
     ),
   );
+
+  /// Skip intro / Skip recap (filling up before an automatic skip), or "Skipped intro" with Undo.
+  Widget _skipButton() {
+    final s = _s.skippable, done = _s.skipped;
+    if (s != null) {
+      final fill = _s.autoSkip;
+      return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        TvButton(
+          key: const ValueKey('tv-skip-segment'),
+          focusNode: _skipNode,
+          label: s.kind.button,
+          icon: Icons.skip_next_rounded,
+          primary: true,
+          onPressed: () => _s.skipSegment(),
+        ),
+        if (fill != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: SizedBox(
+              width: 160,
+              child: LinearProgressIndicator(value: fill, minHeight: 3, backgroundColor: Colors.white24),
+            ),
+          ),
+      ]);
+    }
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Text(skippedText(done!.segment.kind), style: const TextStyle(fontSize: 16, color: Colors.white70)),
+      const SizedBox(width: 12),
+      TvButton(key: const ValueKey('tv-skip-undo'), label: 'Undo', onPressed: _s.undoSkip),
+    ]);
+  }
 
   // ---- The panels ----
 

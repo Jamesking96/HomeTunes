@@ -47,6 +47,7 @@ import '../widgets/always_on_top_button.dart';
 import '../widgets/get_subtitles.dart';
 import '../widgets/listening_controls.dart' show SpeedButton;
 import '../widgets/seek_preview_overlay.dart';
+import '../widgets/skip_segment_ui.dart';
 import '../widgets/video_controls_look.dart';
 import '../widgets/video_sleep_button.dart';
 import 'edit_video.dart';
@@ -394,35 +395,8 @@ class _VideoPageState extends State<_VideoPage> {
             ),
           ),
         ),
-      if (upNext != null)
-        Positioned(
-          right: 16,
-          bottom: 80,
-          child: Material(
-            color: Colors.black87,
-            borderRadius: AppShape.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.shuffle == null ? 'Up next in ${s.countdown} s' : 'Up next (shuffled) in ${s.countdown} s',
-                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: Text(
-                    [?upNext.episodeLabel, upNext.title].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  TextButton(onPressed: s.cancelUpNext, child: const Text('Cancel')),
-                  FilledButton(onPressed: s.playUpNextNow, child: const Text('Play now')),
-                ]),
-              ]),
-            ),
-          ),
-        ),
+      // Up next, or Next episode as the credits start (Part 9): skip_segment_ui.dart.
+      if (upNext != null) Positioned(right: 16, bottom: 80, child: UpNextCard(session: s)),
     ]);
 
     // Enlarged: the video fills the page, with a small bar to shrink it again.
