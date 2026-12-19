@@ -354,6 +354,10 @@ class _VideoPageState extends State<_VideoPage> {
   /// everything, and this page closes. Back to HomeTunes in the pop-out opens it here again.
   Future<void> _popOut() async {
     if (popoutOf(context) == null || _session.problem != null) return;
+    // From full screen: back to the page first, so closing the page below closes the page.
+    final video = _videoKey.currentState;
+    if (video != null && video.isFullscreen()) await video.exitFullscreen();
+    if (!mounted) return;
     final id = _session.id, shuffle = _session.shuffle;
     _session.savePlace();
     await _session.engine.pause();

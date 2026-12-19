@@ -346,8 +346,21 @@ class _PopoutAppState extends State<PopoutApp> {
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
             ),
           ),
-          button(Icons.open_in_full, 'Back to HomeTunes (double-click)', () => _close(tell: true, back: true), size: 18),
-          button(Icons.close, 'Close', () => _close(tell: true), size: 20),
+          // Back into HomeTunes (19 Dec: an icon alone wasn't found; now it says so when there's room).
+          if (View.of(context).physicalSize.width / View.of(context).devicePixelRatio >= 360)
+            Tooltip(
+              message: 'Back to HomeTunes (double-click or Esc)',
+              child: TextButton.icon(
+                key: const ValueKey('popout-back'),
+                style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
+                onPressed: () => _close(tell: true, back: true),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('Back to HomeTunes', style: TextStyle(fontSize: 12)),
+              ),
+            )
+          else
+            button(Icons.open_in_new, 'Back to HomeTunes (double-click or Esc)', () => _close(tell: true, back: true), size: 18),
+          button(Icons.close, 'Stop and close', () => _close(tell: true), size: 20),
         ]),
         const Spacer(),
         SliderTheme(

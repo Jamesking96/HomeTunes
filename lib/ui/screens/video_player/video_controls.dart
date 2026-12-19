@@ -171,6 +171,16 @@ extension _VideoPageControls on _VideoPageState {
       VideoSleepTimerButton(iconSize: look.size.desktop, color: look.buttons(accent)),
       speedButton,
       tracksButton,
+      // Pop out (Part 9, the PC): the video carries on in its own small window.
+      if (popoutOf(context) != null)
+        Tooltip(
+          message: 'Pop out (I)',
+          child: MaterialDesktopCustomButton(
+            key: const ValueKey('video-bar-pop-out'),
+            icon: const Icon(Icons.picture_in_picture_alt_outlined),
+            onPressed: () => unawaited(_popOut()),
+          ),
+        ),
       const MaterialDesktopFullscreenButton(),
     ];
     // Keys: as media_kit's, but ← → and J / L skip by the chosen amounts.
