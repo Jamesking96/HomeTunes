@@ -12,6 +12,7 @@ import 'package:hometunes/state/player_model.dart';
 import 'package:hometunes/state/remote_videos.dart';
 import 'package:hometunes/state/video_library_model.dart';
 import 'package:hometunes/state/video_session.dart';
+import 'package:hometunes/state/settings/type_languages.dart';
 import 'package:hometunes/state/video_shuffle.dart';
 import 'package:path/path.dart' as p;
 
@@ -204,6 +205,30 @@ void main() {
     engine.loaded(subtitles: const [MediaTrack('1', language: 'eng', title: 'Full')]);
     await until(() => s.sid == 'no');
     expect(engine.calls.last, 'subtitles off');
+  });
+
+  // 19 Dec 2026, Part 9: Settings › Videos › Languages fills in where the show has no choice.
+  test('the type\'s language choices are used when the show has none of its own', () async {
+    await lib.settings.video.setTypeLanguages(
+        'TV', const TypeLanguages(sound: 'jpn', subtitles: SubtitleWant.language, subtitleLanguage: 'eng'));
+    final s = start('Silo S01E01');
+    await settle();
+    engine.loaded(
+      audio: const [MediaTrack('1', language: 'eng'), MediaTrack('2', language: 'jpn')],
+      subtitles: const [MediaTrack('1', language: 'eng', title: 'Signs'), MediaTrack('2', language: 'eng', title: 'Full')],
+    );
+    await until(() => s.sid == '2');
+    expect(engine.calls, containsAllInOrder(['audio 2', 'subtitles 2']));
+
+    // A choice made in the player for the show wins over the type's.
+    await s.chooseAudio(const MediaTrack('1', language: 'eng'));
+    final before = engine.calls.length;
+    s.jump(forward: true);
+    await settle();
+    engine.loaded(audio: const [MediaTrack('1', language: 'eng'), MediaTrack('2', language: 'jpn')]);
+    await until(() => s.aid == '1');
+    expect(engine.calls.sublist(before), isNot(contains('audio 2')));
+    expect(s.aid, '1');
   });
 
   test('a video the engine can\'t open says so', () async {

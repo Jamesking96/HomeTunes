@@ -20,12 +20,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/video_item.dart';
-import '../../services/video_names.dart' show subtitleLabel;
-import '../../state/server_videos.dart' show serverSubtitleInfo;
 import '../../state/video_filters.dart' show resumeAt;
 import '../../state/video_groups.dart' show isFilm;
 import '../../state/video_library_model.dart';
-import '../../state/video_tracks.dart' show languageName;
 import '../nav.dart';
 import '../theme.dart';
 import '../widgets/download_ui.dart' show DownloadProgressOverlay;
@@ -33,28 +30,12 @@ import '../widgets/get_subtitles.dart';
 import '../widgets/quick_links.dart';
 import '../widgets/selectable_title.dart';
 import '../widgets/video_card.dart' show VideoCard;
+import '../widgets/video_languages_ui.dart';
 import '../widgets/video_info_ui.dart';
 import 'video_collection_screen.dart' show collectionLength, showCollectionMenu;
 import 'video_details_screen.dart' show openVideoDetails;
 import 'video_group_actions.dart' show showAddToGroup;
 import 'video_pictures.dart' show PosterPicture, showCollectionPosterOptions;
-
-/// The names of [v]'s subtitles, each once ("English", "Spanish (Forced)").
-List<String> filmSubtitleNames(VideoItem v) {
-  final out = <String>[];
-  for (final s in v.subtitles) {
-    final String name;
-    if (s.startsWith('jfsub:')) {
-      final info = serverSubtitleInfo(s);
-      if (info == null) continue;
-      name = languageName(info.language) ?? info.label;
-    } else {
-      name = subtitleLabel(s, v.path);
-    }
-    if (!out.contains(name)) out.add(name);
-  }
-  return out;
-}
 
 /// The film's video to play now: the part in progress or next, else the first.
 VideoItem filmVideo(VideoLibraryModel model, VideoCollection c) =>
@@ -160,7 +141,6 @@ class FilmPage extends StatelessWidget {
     final nav = context.read<AppNav>();
     final description = c.description ?? c.main.map((x) => x.description).whereType<String>().firstOrNull;
     final inGroups = isFilm(c) ? model.groups.of(c.key) : const [];
-    final subtitles = {for (final x in c.main) ...filmSubtitleNames(x)}.toList();
     final parts = c.main.length > 1 ? c.main : const <VideoItem>[];
     final extras = [for (final x in c.videos) if (x.extra) x];
     Widget heading(String text) => Padding(
@@ -195,9 +175,10 @@ class FilmPage extends StatelessWidget {
           ),
         ]),
       ],
-      if (subtitles.isNotEmpty) ...[
-        heading('Subtitles'),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final s in subtitles) Chip(label: Text(s))]),
+      // Sound and subtitle languages (19 Dec 2026, Part 9; was the subtitles only).
+      if (c.main.isNotEmpty) ...[
+        heading('Languages'),
+        VideoLanguagesSection(videos: c.main, what: 'parts'),
       ],
       if (parts.isNotEmpty) ...[heading('Parts'), cards(parts)],
       if (extras.isNotEmpty) ...[heading('Extras'), cards(extras)],

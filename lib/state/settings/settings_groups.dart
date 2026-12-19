@@ -16,6 +16,7 @@ import '../../services/window_pin.dart';
 import '../book_index.dart' show defaultBookGenres;
 import 'setting.dart';
 import 'card_size.dart';
+import 'type_languages.dart';
 
 export 'card_size.dart';
 
@@ -648,6 +649,23 @@ class VideoSettings extends SettingsGroup {
         _ => 'Largest',
       };
 
+  /// Sound and subtitle languages for Anime, TV and Films (19 Dec 2026, Part 9), by type: used
+  /// when a collection has no choice of its own. Types not here are "as the video has them".
+  Map<String, TypeLanguages> typeLanguages = {};
+
+  /// One type's language choices.
+  TypeLanguages languagesFor(String? type) => (type == null ? null : typeLanguages[type]) ?? TypeLanguages.asIs;
+
+  /// Changes [type]'s language choices (Settings › Videos › Languages).
+  Future<void> setTypeLanguages(String type, TypeLanguages choice) {
+    if (choice.isAsIs) {
+      typeLanguages.remove(type);
+    } else {
+      typeLanguages[type] = choice;
+    }
+    return commit();
+  }
+
   /// The usual picture shape for videos and for collections (each can have its own).
   PictureShape videoPictureShape = PictureShape.wide;
   PictureShape collectionPictureShape = PictureShape.wide;
@@ -673,6 +691,23 @@ class VideoSettings extends SettingsGroup {
     Setting.decimal('subtitleSize', 1.0, () => subtitleSize, (v) => subtitleSize = v.clamp(0.5, 3.0).toDouble()),
     _shape('videoPictureShape', () => videoPictureShape, (v) => videoPictureShape = v),
     _shape('collectionPictureShape', () => collectionPictureShape, (v) => collectionPictureShape = v),
+    Setting<Map<String, TypeLanguages>>(
+      'videoTypeLanguages',
+      fallback: () => {},
+      get: () => typeLanguages,
+      set: (v) => typeLanguages = v,
+      writeIf: (v) => v.isNotEmpty,
+      write: (v) => {for (final e in v.entries) e.key: e.value.toJson()},
+      read: (r) {
+        final m = r['videoTypeLanguages'];
+        if (m is! Map) return {};
+        return {
+          for (final e in m.entries)
+            if (e.key is String && !TypeLanguages.fromJson(e.value).isAsIs)
+              e.key as String: TypeLanguages.fromJson(e.value),
+        };
+      },
+    ),
   ];
 
   /// Changes any of the video settings (Settings › Videos).

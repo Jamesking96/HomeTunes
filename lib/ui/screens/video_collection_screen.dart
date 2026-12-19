@@ -34,6 +34,7 @@ import '../widgets/download_ui.dart' show downloadOptions, DownloadProgressBar, 
 import '../widgets/quick_links.dart';
 import '../widgets/source_mark.dart';
 import '../widgets/video_info_ui.dart';
+import '../widgets/video_languages_ui.dart';
 import '../widgets/video_shuffle_ui.dart';
 import 'film_screen.dart';
 import 'video_details_screen.dart' show openCollectionDetails;

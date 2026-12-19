@@ -6,6 +6,7 @@ import 'library_index.dart' show sortKey;
 import 'filters.dart';
 import 'sort_order.dart';
 import 'source_filter.dart';
+import 'video_languages_summary.dart' show soundLanguageNames;
 
 /// The chips along the top of the Videos tab.
 enum VideoShow { all, continueWatching, unwatched, watched }
@@ -250,6 +251,8 @@ final videoFilterFields = <FilterField<VideoItem>>[
   FilterField('Length', (v) => [?videoLengthGroup(v.duration)], order: _inOrder(videoLengthGroups)),
   FilterField('Picture', (v) => [?videoQuality(v)], order: _inOrder(videoQualityGroups)),
   FilterField('File type', (v) => [v.format]),
+  // The languages it can be heard in (19 Dec 2026, Part 9: "Filter videos by sound language").
+  FilterField('Sound language', soundLanguageNames, onlyWhenSeveral: true),
   // Ratings (Part 7): a minimum audience score, and a minimum critics' score.
   FilterField('Rating', (v) => ratingFilterValues(videoScore(v)), order: _inOrder(ratingFilterChoices)),
   FilterField('Critics', (v) => criticsFilterValues(v.info?.critics ?? v.showInfo?.critics),
@@ -289,6 +292,8 @@ final collectionFilterFields = <FilterField<VideoCollection>>[
   FilterField('Category', (c) => [if (c.category != null && c.category!.trim().isNotEmpty) c.category!.trim()]),
   FilterField('Genre', (c) => c.genres),
   FilterField('Decade', (c) => [?decadeOf(c.year)]),
+  // A language any of its videos can be heard in (19 Dec 2026, Part 9).
+  FilterField('Sound language', (c) => {for (final v in c.videos) ...soundLanguageNames(v)}, onlyWhenSeveral: true),
   FilterField('Rating', (c) => ratingFilterValues(collectionScore(c)), order: _inOrder(ratingFilterChoices)),
   FilterField('Critics', (c) => criticsFilterValues(infoOfCollection(c)?.critics),
       order: _inOrder(criticsFilterChoices), onlyWhenSeveral: true),

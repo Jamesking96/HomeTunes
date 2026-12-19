@@ -64,6 +64,10 @@
   "subtitleSize": 1.5,
   "videoPictureShape": "tall",
   "collectionPictureShape": "square",
+  "videoTypeLanguages": {
+    "Anime": {"sound": "jpn", "subtitles": "language", "subtitleLanguage": "eng"},
+    "Films": {"subtitles": "forcedOnly"}
+  },
   "videoPlayerLook": {
     "buttonColour": "#FFCC00",
     "size": "large",

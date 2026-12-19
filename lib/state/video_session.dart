@@ -29,10 +29,12 @@ import 'player_model.dart';
 import 'remote_videos.dart';
 import 'server_videos.dart' show serverSubtitleInfo, isPictureSubtitleCodec;
 import 'settings/settings_groups.dart' show PlaybackSettings, VideoSettings;
+import 'settings/type_languages.dart';
 import 'video_filters.dart';
 import 'video_library_model.dart';
 import 'video_shuffle.dart';
 import 'video_tracks.dart';
+import 'video_types.dart' show videoType;
 
 export '../services/video_drawing.dart' show VideoDrawing;
 
@@ -688,14 +690,27 @@ class VideoSession extends ChangeNotifier {
       }
     }
     final choice = videos.trackChoiceFor(videos.keyOf(v));
+    // Settings › Videos › Languages for this type (19 Dec 2026, Part 9): only where the collection
+    // has no choice of its own.
+    final byType = _video.languagesFor(videoType(v.category));
     await Future<void>.delayed(tracksSettle); // let the added files show up
+    String? heard;
     if (choice.audio != null) {
       if (choice.audio!.off) {
         await engine.setAudioTrack(null);
       } else {
         final t = matchTrack(engine.audioTracks, choice.audio!);
         if (t != null) await engine.setAudioTrack(t.id);
+        heard = t?.language;
       }
+    } else {
+      final real = [for (final t in engine.audioTracks) if (t.isReal) t];
+      final t = pickSound<MediaTrack>(real, byType, language: (t) => t.language, title: (t) => t.title);
+      if (t != null) {
+        await engine.setAudioTrack(t.id);
+        PlaybackLog.add('Video: sound in ${t.language} (Settings › Videos › Languages)');
+      }
+      heard = t?.language ?? (real.length == 1 ? real.first.language : null);
     }
     if (_burn != null) {
       // The server draws the subtitles into the picture: none of the player's on top.
@@ -715,6 +730,19 @@ class VideoSession extends ChangeNotifier {
         } else if (t != null) {
           await engine.setSubtitleTrack(t.id);
         }
+      }
+    } else {
+      // Picture subtitles the server would have to draw in are left out here: choosing one means
+      // opening the video again, which is only done when asked for in the player.
+      final text = [for (final t in subtitleTracks) if (t.isReal && !t.id.startsWith('burn:')) t];
+      switch (pickSubtitles<MediaTrack>(text, byType,
+          language: (t) => t.language, title: (t) => t.title, soundLanguage: heard)) {
+        case KeepSubtitles():
+          break;
+        case NoSubtitles():
+          await engine.setSubtitleTrack(null);
+        case UseSubtitles(:final track):
+          await engine.setSubtitleTrack(track.id);
       }
     }
     await _readCurrentTracks();

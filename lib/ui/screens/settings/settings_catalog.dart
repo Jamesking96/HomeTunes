@@ -127,6 +127,8 @@ const settingsCatalog = <SettingInfo>[
       'seek preview thumbnail scrub progress bar hover drag picture frame'),
   SettingInfo('video-subtitle-size', SettingsPage.videos, 'Subtitle size',
       'subtitles captions text bigger smaller larger font size read'),
+  SettingInfo('video-languages', SettingsPage.videos, 'Languages (Anime, TV, Films)',
+      'language languages audio sound dub dubbed japanese english subtitles subs forced captions anime tv films default track'),
   SettingInfo('video-direct', SettingsPage.videos, 'Smoother video on phones',
       'stutter lag laggy choppy smooth hardware video chip drawing black picture videos'),
   SettingInfo('video-trim-edge', SettingsPage.videos, 'Trim the edge of the picture',

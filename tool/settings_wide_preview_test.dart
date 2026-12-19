@@ -42,7 +42,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final key = GlobalKey();
-    for (final size in [const Size(1200, 800), const Size(1920, 1080), const Size(2560, 1440)]) {
+    for (final size in [const Size(1200, 800), const Size(1920, 1080), const Size(2560, 1440), const Size(1400, 3200)]) {
       tester.view.physicalSize = size;
       await tester.pumpWidget(MultiProvider(
         providers: [
@@ -62,7 +62,7 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      for (final page in ['appearance', 'library']) {
+      for (final page in ['appearance', 'library', 'videos']) {
         nav.openSettings(page);
         await tester.pumpAndSettle();
         await tester.runAsync(() async {
