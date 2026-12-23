@@ -25,7 +25,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:media_kit/media_kit.dart';
+import 'package:media_kit/media_kit.dart' hide Track;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -33,10 +33,12 @@ import 'package:provider/provider.dart';
 import '../../services/engine/engines.dart';
 import '../../services/video_drawing.dart';
 import '../../services/video_stats.dart';
+import '../../models/track.dart';
 import '../../state/player_model.dart';
 import '../theme.dart';
 import 'always_on_top_button.dart';
 import 'listening_controls.dart' show SkipIcon;
+import 'lyrics_view.dart';
 import 'player_controls.dart' show SeekBar, VolumeControl;
 import 'turn_full_screen.dart';
 import '../../state/settings/settings_groups.dart' as prefs;
@@ -119,6 +121,10 @@ class MusicVideoView extends StatefulWidget {
   final bool overlayControls;
   final VoidCallback? onClose;
 
+  /// Whether the lyrics are on (a PC, 23 Dec 2026): full screen shows them over the picture, and the
+  /// controls over it get a button for them. Null: neither.
+  final ValueNotifier<bool>? lyrics;
+
   const MusicVideoView({
     super.key,
     required this.file,
@@ -127,6 +133,7 @@ class MusicVideoView extends StatefulWidget {
     this.onToggleEnlarge,
     this.overlayControls = false,
     this.onClose,
+    this.lyrics,
   });
 
   @override
@@ -356,6 +363,7 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
                       onToggleEnlarge: widget.onToggleEnlarge,
                       overlay: widget.overlayControls,
                       onClose: widget.onClose,
+                      lyrics: widget.lyrics,
                     ),
                   ),
                   fill: Colors.black,
@@ -389,8 +397,11 @@ class MusicVideoControls extends StatefulWidget {
   /// screen; [onClose] closes Now Playing.
   final bool overlay;
   final VoidCallback? onClose;
+
+  /// See [MusicVideoView.lyrics].
+  final ValueNotifier<bool>? lyrics;
   const MusicVideoControls(
-      {super.key, this.enlarged = false, this.onToggleEnlarge, this.overlay = false, this.onClose});
+      {super.key, this.enlarged = false, this.onToggleEnlarge, this.overlay = false, this.onClose, this.lyrics});
 
   @override
   State<MusicVideoControls> createState() => _MusicVideoControlsState();
@@ -453,7 +464,7 @@ class _MusicVideoControlsState extends State<MusicVideoControls> {
       child: MouseRegion(
         onHover: (_) => _poke(),
         cursor: _visible || !full ? MouseCursor.defer : SystemMouseCursors.none,
-        child: GestureDetector(
+        child: _withLyrics(full, GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: _poke,
           onDoubleTap: () => toggleFullscreen(context),
@@ -471,17 +482,49 @@ class _MusicVideoControlsState extends State<MusicVideoControls> {
                     onPointerDown: (_) => _poke(),
                     onPointerMove: (_) => _poke(),
                     child: full
-                        ? const _FullScreenBar()
+                        ? _FullScreenBar(lyrics: widget.lyrics)
                         : widget.overlay
-                            ? _FullScreenBar(inPage: true, onClose: widget.onClose)
+                            ? _FullScreenBar(inPage: true, onClose: widget.onClose, lyrics: widget.lyrics)
                             : _cornerButtons(context),
                   ),
                 ),
               ),
             ),
           ]),
-        ),
+        )),
       ),
+    );
+  }
+
+  /// Full screen on a PC: the lyrics at the right, over the picture, when they're on. Beside the
+  /// [controls] rather than in them, so clicking a line isn't taken for the start of a double-click.
+  Widget _withLyrics(bool full, Widget controls) {
+    final on = widget.lyrics;
+    if (on == null || !full) return controls;
+    return ValueListenableBuilder<bool>(
+      valueListenable: on,
+      builder: (context, show, _) {
+        final track = context.select<PlayerModel, Track?>((p) => p.current);
+        final width = MediaQuery.sizeOf(context).width;
+        return Stack(children: [
+          Positioned.fill(child: controls),
+          if (show && track != null)
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 200),
+              top: 76, // under the pin
+              right: 24,
+              bottom: _visible ? 190 : 32, // over the bar while it's there
+              width: (width * 0.36).clamp(280.0, 620.0),
+              child: Material(
+                key: const ValueKey('music-video-lyrics'),
+                color: AppColors.surface.withValues(alpha: 0.75), // the theme's, as the words are
+                borderRadius: AppShape.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: LyricsView(key: ValueKey(track.id), track: track),
+              ),
+            ),
+        ]);
+      },
     );
   }
 
@@ -507,14 +550,18 @@ class _MusicVideoControlsState extends State<MusicVideoControls> {
 /// the same over the video on Now Playing in a small window, with Close (Now Playing) at the top
 /// and Full screen in the corner.
 class _FullScreenBar extends StatelessWidget {
-  const _FullScreenBar({this.inPage = false, this.onClose});
+  const _FullScreenBar({this.inPage = false, this.onClose, this.lyrics});
   final bool inPage;
+  final ValueNotifier<bool>? lyrics;
   final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
     final p = context.watch<PlayerModel>();
     final t = p.current;
+    return LayoutBuilder(builder: (context, area) {
+    // A small picture (sharing a small window with the lyrics): the title keeps clear of Close.
+    final small = inPage && area.maxHeight < 250;
     return Stack(children: [
       Positioned(
         left: 16,
@@ -559,10 +606,15 @@ class _FullScreenBar extends StatelessWidget {
                   () => p.skipBy(Duration(seconds: ahead)), key: const ValueKey('music-video-skip-forward')),
             ]);
             return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(t?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-              Text(t?.artist ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 16)),
+              Padding(
+                padding: EdgeInsets.only(left: small ? 48 : 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white, fontSize: small ? 17 : 22, fontWeight: FontWeight.w800)),
+                  Text(t?.artist ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white70, fontSize: small ? 13 : 16)),
+                ]),
+              ),
               const SizedBox(height: 4),
               const SeekBar(key: ValueKey('music-video-seek'), compact: true, timeColor: Colors.white70),
               Row(children: [
@@ -574,6 +626,19 @@ class _FullScreenBar extends StatelessWidget {
                 ),
                 if (wide) const VolumeControl(key: ValueKey('music-video-volume'), sliderWidth: 110),
                 const SizedBox(width: 8),
+                if (lyrics case final on?) ...[
+                  ValueListenableBuilder<bool>(
+                    valueListenable: on,
+                    builder: (context, show, _) => _RoundButton(
+                      key: const ValueKey('music-video-lyrics-button'),
+                      icon: Icons.lyrics_outlined,
+                      tooltip: show ? 'Hide lyrics' : 'Lyrics',
+                      on: show,
+                      onPressed: () => on.value = !show,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 inPage
                     ? _RoundButton(icon: Icons.fullscreen, tooltip: 'Full screen', onPressed: () => enterFullscreen(context))
                     : _RoundButton(
@@ -584,6 +649,7 @@ class _FullScreenBar extends StatelessWidget {
         ),
       ),
     ]);
+    });
   }
 }
 
@@ -591,7 +657,8 @@ class _RoundButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
-  const _RoundButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
+  final bool on;
+  const _RoundButton({super.key, required this.icon, required this.tooltip, required this.onPressed, this.on = false});
 
   @override
   Widget build(BuildContext context) => Material(
@@ -599,7 +666,7 @@ class _RoundButton extends StatelessWidget {
         shape: const CircleBorder(),
         child: IconButton(
           tooltip: tooltip,
-          icon: Icon(icon, color: Colors.white),
+          icon: Icon(icon, color: on ? Theme.of(context).colorScheme.primary : Colors.white),
           onPressed: onPressed,
         ),
       );

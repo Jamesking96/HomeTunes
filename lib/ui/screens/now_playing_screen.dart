@@ -3,12 +3,15 @@
 // It shows the big cover, title and artist (or chapter and book for audiobooks), the seek bar,
 // the transport buttons, the volume slider and a row of extras. Songs get Like, Lyrics and Queue buttons; books get
 // Bookmark, Speed, Chapters, Bookmarks and (if music is waiting) "Back to music".
-// Lyrics replace the cover on narrow screens and sit in a side panel on windows ≥900 px wide.
+// Lyrics replace the cover on narrow screens and sit in a side panel on windows ≥900 px wide. On a
+// PC a music video and the lyrics always show together (23 Dec 2026, the user's request): side by
+// side, or the video on top in a narrow window, enlarged, in a small window and in full screen too.
 // A song with a music video (0.1.40) shows the video, muted and in step with the song, in place
 // of the cover (MusicVideoView) — straight away, or when the video button beside Lyrics is
 // pressed if Settings › Music › "Play music videos automatically" is off. The button switches
 // between the video and the cover for the song playing.
 // Everything comes from PlayerModel, which this page watches.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -55,18 +58,33 @@ class NowPlayingScreen extends StatefulWidget {
   /// after that the title, progress bar and buttons shrink together to fit.
   static const smallestCover = 96.0;
 
+  /// Tests: stands in for the music video, which needs the video engine. Told whether the song's
+  /// controls go over the picture.
+  @visibleForTesting
+  static Widget Function(bool overlay)? videoStandIn;
+
   @override
   State<NowPlayingScreen> createState() => _NowPlayingScreenState();
 }
 
 /// Whether the lyrics are showing right now (they're never shown for books).
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
-  late bool _lyrics = widget.showLyrics ?? NowPlayingScreen.lyricsWereOpen;
+  /// A notifier, so the button and the lyrics over a full-screen music video share it.
+  late final ValueNotifier<bool> _lyrics = ValueNotifier(widget.showLyrics ?? NowPlayingScreen.lyricsWereOpen)
+    ..addListener(_lyricsChanged);
 
-  /// Shows or hides lyrics and remembers the choice for next time (this session only).
-  void _toggleLyrics() {
-    setState(() => _lyrics = !_lyrics);
-    NowPlayingScreen.lyricsWereOpen = _lyrics;
+  /// Remembers the choice for next time (this session only).
+  void _lyricsChanged() {
+    NowPlayingScreen.lyricsWereOpen = _lyrics.value;
+    if (mounted) setState(() {});
+  }
+
+  void _toggleLyrics() => _lyrics.value = !_lyrics.value;
+
+  @override
+  void dispose() {
+    _lyrics.dispose();
+    super.dispose();
   }
 
   // The playing song's music video file, looked up once per song (it checks the disk).
@@ -77,7 +95,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
   String? _videoChoiceFor;
   bool _videoChoice = false;
 
-  /// The music video fills the middle of the page (and the lyrics panel steps aside).
+  /// The music video fills the middle of the page (beside the lyrics, when they're on).
   bool _bigVideo = NowPlayingScreen.videoWasEnlarged;
 
   /// Keeps the one music video playing when the page switches between its usual layout and the
@@ -110,10 +128,11 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     final artSize = (size.shortestSide - 64).clamp(160.0, 460.0);
     final accent = Theme.of(context).colorScheme.primary;
     // Books don't have lyrics, so ignore the toggle while one is playing.
-    final lyrics = _lyrics && book == null;
+    final lyrics = _lyrics.value && book == null;
     final wide = size.width >= 900;
     // Keyed by song id so the lyrics view starts fresh (and loads new lyrics) on each song change.
-    final lyricsPanel = LyricsView(key: ValueKey(t.id), track: t);
+    Widget lyricsIn({bool large = true}) => LyricsView(key: ValueKey(t.id), track: t, large: large);
+    final lyricsPanel = lyricsIn();
     // Music video (0.1.40): songs only, and only while the setting / video button is on.
     final videoFile = book == null ? _videoOf(t) : null;
     final videosOn = context.select<prefs.PlaybackSettings, bool>((s) => s.showMusicVideos);
@@ -123,18 +142,28 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     final showVideo = videosOn && (_videoChoiceFor == t.id ? _videoChoice : autoPlay);
     final cover = Artwork(track: t, size: artSize, radius: 8);
     final videoShown = videoFile != null && showVideo;
-    // Enlarged: as big as the middle of the page allows (the lyrics panel steps aside).
+    // On a PC there's room for both, whatever the window's shape.
+    final pc = switch (defaultTargetPlatform) {
+      TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux => true,
+      _ => false,
+    };
+    final both = pc && videoShown && lyrics;
+    // Enlarged: as big as the middle of the page allows.
     final big = videoShown && _bigVideo;
     // The music video, the same one in either layout (its key keeps it playing).
-    Widget musicVideo({required bool overlay}) => MusicVideoView(
+    Widget musicVideo({required bool overlay}) {
+      if (NowPlayingScreen.videoStandIn case final standIn?) return KeyedSubtree(key: _videoViewKey, child: standIn(overlay));
+      return MusicVideoView(
           key: _videoViewKey,
           file: videoFile!,
           fallback: cover,
           enlarged: big,
           onToggleEnlarge: _toggleBigVideo,
           overlayControls: overlay,
+          lyrics: pc ? _lyrics : null,
           onClose: () => Navigator.of(context).pop(),
         );
+    }
     // Without a video (0.1.72): the cover fits the space left over, fading as it nears
     // [smallestCover] and gone below it. Drawn at its usual size and scaled, so the picture
     // isn't loaded again at every size while the window is dragged.
@@ -154,12 +183,16 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
     return Scaffold(
       body: LayoutBuilder(builder: (context, page) {
       // A short window with the music video showing (0.1.72): just the video, filling the page,
-      // with the song's controls over it as in full screen (the lyrics, when on, step aside).
+      // with the song's controls over it as in full screen. On a PC the lyrics, when on, go with it.
       if (videoShown && page.maxHeight < NowPlayingScreen.videoOnlyBelowHeight) {
         return ColoredBox(
           key: const ValueKey('now-playing-video-only'),
           color: Colors.black,
-          child: SafeArea(child: Center(child: musicVideo(overlay: true))),
+          child: SafeArea(
+            child: both
+                ? VideoWithLyrics(video: musicVideo(overlay: true), lyrics: lyricsIn)
+                : Center(child: musicVideo(overlay: true)),
+          ),
         );
       }
       // Background: a soft wash of the accent colour fading into the normal background.
@@ -209,7 +242,9 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
               Expanded(child: LayoutBuilder(builder: (context, area) => Column(children: [
               // The middle area: lyrics on narrow screens when turned on, else the cover.
               Expanded(
-                child: lyrics && !wide
+                child: both && !wide
+                    ? VideoWithLyrics(video: musicVideo(overlay: false), lyrics: lyricsIn)
+                    : lyrics && !wide
                     ? lyricsPanel
                     // Swipe the cover left / right: next / previous song, or skip in a book (0.1.17).
                     : PlayerSwipe(
@@ -370,7 +405,7 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
             ]))), // the middle-and-controls Column, its LayoutBuilder and its Expanded
             ])), // the left column and its Expanded
             // Right-hand lyrics panel on wide windows.
-            if (lyrics && wide && !big)
+            if (lyrics && wide)
               Container(
                 width: (size.width * 0.42).clamp(360.0, 620.0),
                 margin: const EdgeInsets.fromLTRB(0, 16, 16, 16),
@@ -386,6 +421,47 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
       }),
     );
   }
+}
+
+/// A music video and the lyrics in a window without room for the usual side panel (a PC): side by
+/// side, or in a narrow window the video on top, never more than half the height.
+class VideoWithLyrics extends StatelessWidget {
+  const VideoWithLyrics({super.key, required this.video, required this.lyrics});
+  final Widget video;
+
+  /// Told whether there's room for the big text.
+  final Widget Function({bool large}) lyrics;
+
+  /// From this width they're side by side.
+  static const sideBySide = 620.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final beside = box.maxWidth >= sideBySide;
+        final width = (box.maxWidth * 0.42).clamp(260.0, 460.0);
+        final picturePart = (box.maxWidth * 9 / 16).clamp(0.0, box.maxHeight / 2);
+        final large = beside ? width >= 380 : box.maxHeight - picturePart >= 300;
+        final panel = Padding(
+          padding: beside ? const EdgeInsets.fromLTRB(4, 8, 8, 8) : const EdgeInsets.fromLTRB(8, 4, 8, 4),
+          child: Material(
+            color: AppColors.surface.withValues(alpha: 0.85),
+            borderRadius: AppShape.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: lyrics(large: large),
+          ),
+        );
+        final picture = Padding(padding: const EdgeInsets.all(4), child: Center(child: video));
+        if (beside) {
+          return Row(children: [
+            Expanded(child: picture),
+            SizedBox(width: width, child: panel),
+          ]);
+        }
+        return Column(children: [
+          SizedBox(height: picturePart, child: picture),
+          Expanded(child: panel),
+        ]);
+      });
 }
 
 /// The chapter being listened to, kept up to date as the book plays.

@@ -160,15 +160,19 @@ Future<List<int>?> shrinkToJpeg(List<int> bytes,
     final codec = await ui.instantiateImageCodecWithSize(buffer,
         getTargetSize: (w, h) => (onlyShrink && w <= width) ? const ui.TargetImageSize() : ui.TargetImageSize(width: width));
     final frame = await codec.getNextFrame();
-    final image = frame.image;
-    final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-    final w = image.width, h = image.height;
-    image.dispose();
     codec.dispose();
-    if (data == null) return null;
-    final picture = img.Image.fromBytes(width: w, height: h, bytes: data.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
-    return img.encodeJpg(picture, quality: quality);
+    return await imageToJpeg(frame.image, quality: quality);
   } catch (_) {
     return null;
   }
+}
+
+/// [image] (which is let go of) as a JPEG, or null if it couldn't be read back.
+Future<List<int>?> imageToJpeg(ui.Image image, {int quality = 80}) async {
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final w = image.width, h = image.height;
+  image.dispose();
+  if (data == null) return null;
+  final picture = img.Image.fromBytes(width: w, height: h, bytes: data.buffer, numChannels: 4, order: img.ChannelOrder.rgba);
+  return img.encodeJpg(picture, quality: quality);
 }

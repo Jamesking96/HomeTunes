@@ -478,6 +478,18 @@ again). Quick links only show on a computer, where there's a sidebar.
     background the server has. **Change background** on the page (or in its ⋮ menu) sets one in
     HomeTunes instead, from a file, a frame of the video or a search. With neither, HomeTunes uses a
     picture from the video.
+  - **Moving and scaling a picture:** on a PC or phone, after you choose a poster, a background or a
+    video's picture, you can place it before it's set. Drag it to move it, and scroll, pinch or use
+    the slider to scale it; the arrow keys and **+** / **-** work too. The frame shows what will be
+    kept. For a poster, pick a **Tall**, **Square** or **Wide** frame; make the picture smaller than the
+    frame to keep all of it. A background's frame is the shape of the top of the page in your window.
+    **Start again** puts it back as it came, and **Cancel** changes nothing.
+  - **A background for Jellyfin too:** for a film or show from a Jellyfin server, tick **Use it on
+    (your server) too** under the picture, and Jellyfin's own apps and your other devices show it as
+    well. For a background you chose earlier, open **Change background** and pick **Use this
+    background on (your server) too**. Jellyfin keeps its own backgrounds, after yours; **Use the
+    automatic picture** takes yours off again, on the device you sent it from. Your Jellyfin user
+    needs to be an administrator.
   - **A show's page** shows its poster, years, how many seasons and episodes, genres and how much
     you've watched, with **Continue S2 E3 from 12:40** (or **Play**), **Shuffle** and the rest.
     Under it, each season is a card with its own poster, a watched bar and ▶ on the season you're
@@ -513,6 +525,10 @@ again). Quick links only show on a computer, where there's a sidebar.
     Change them in **Edit details** or **Edit collection** (type them with commas between, or press
     the 🔍 beside the box to look them up). The **Filter** button can show one genre, and **Sort ›
     Genre** lists collections and videos under each of their genres.
+  - **Music video and lyrics together:** on a PC, press **Lyrics** on Now Playing while the music video
+    shows and you get both: side by side, or the video on top in a narrow window. It works with the video
+    enlarged and in a small window too, and in full screen, where the lyrics go over the right of the
+    picture (the **Lyrics** button is with the other controls).
   - **Music videos in full screen** show the song's title, a progress bar, skip back / forward,
     previous / play / next, the volume (on a big screen) and **Leave full screen**, like a normal
     video. Tap or move the mouse to bring them back. On a PC, Space plays or pauses, the arrow
