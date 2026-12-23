@@ -1,7 +1,8 @@
 // Turn the phone sideways and a playing video goes full screen (23 Dec 2026, the user's request);
 // turn it upright again and it comes back to the page. For the video page and for music videos on
 // Now Playing. It only follows the phone's own rotation, so with auto-rotate off nothing changes,
-// and computers, tablets and TVs are left as they were.
+// and computers, tablets and TVs are left as they were. Settings › Videos can switch it off, or have
+// it go while the video is paused too; it's only ever for a video that's open and in front.
 //
 // media_kit's full screen locks the screen sideways, which would stop it turning back, so full
 // screen entered with the phone already sideways isn't locked. The Full screen button on an
@@ -40,20 +41,23 @@ class TurnFullScreen {
   /// Full screen was opened from upright, so media_kit is holding the screen sideways.
   bool _locked = false;
 
-  bool _phone = false, _sideways = false;
+  bool _on = true, _phone = false, _sideways = false;
 
-  /// What to do now. [full]: asked from inside full screen; [inFront]: nothing is over the video
+  /// What to do now. [on]: switched on in Settings; [playing]: the video is
+  /// one to go full screen with now; [full]: asked from inside full screen; [inFront]: nothing is over the video
   /// (another tab, a dialog, another page).
   TurnAction next({
+    bool on = true,
     required bool phone,
     required bool sideways,
     required bool playing,
     required bool full,
     required bool inFront,
   }) {
+    _on = on;
     _phone = phone;
     _sideways = sideways;
-    if (!phone) return TurnAction.none;
+    if (!phone || !on) return TurnAction.none;
     if (!sideways) {
       if (_locked) return TurnAction.none; // the screen is still on its way round
       _ready = true;
@@ -67,7 +71,7 @@ class TurnFullScreen {
   /// For Video.onEnterFullscreen.
   Future<void> onEnter() async {
     _ready = false;
-    if (_phone && _sideways) {
+    if (_on && _phone && _sideways) {
       _locked = false;
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       return;
@@ -87,6 +91,7 @@ class TurnFullScreenWatcher extends StatefulWidget {
   const TurnFullScreenWatcher({
     super.key,
     required this.turn,
+    this.on = _always,
     required this.playing,
     required this.changes,
     required this.child,
@@ -97,7 +102,12 @@ class TurnFullScreenWatcher extends StatefulWidget {
 
   final TurnFullScreen turn;
 
-  /// Whether the video is playing with a picture to show, asked each time.
+  static bool _always() => true;
+
+  /// Whether turning does anything (Settings › Videos), asked each time.
+  final bool Function() on;
+
+  /// Whether there's a picture to show and it's playing (or that doesn't matter), asked each time.
   final bool Function() playing;
 
   /// Anything that may change [playing].
@@ -149,6 +159,7 @@ class _TurnFullScreenWatcherState extends State<TurnFullScreenWatcher> {
   void _check() {
     final size = MediaQuery.sizeOf(context);
     final action = widget.turn.next(
+      on: widget.on(),
       phone: phoneSideOf(context) != null,
       // Wide enough to be a phone on its side, not a short strip in split screen.
       sideways: size.width > size.height && size.width >= 560,

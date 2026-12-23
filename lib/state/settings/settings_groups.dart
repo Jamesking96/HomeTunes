@@ -609,7 +609,8 @@ class VideoSettings extends SettingsGroup {
   SettingScope get scope => SettingScope.profile;
 
   @override
-  Map<String, SettingScope> get scopeExceptions => const {'videoDirectDrawing': SettingScope.device, 'videoTrimEdge': SettingScope.device};
+  Map<String, SettingScope> get scopeExceptions => const {'videoDirectDrawing': SettingScope.device, 'videoTrimEdge': SettingScope.device,
+        'videoTurnFullScreen': SettingScope.device, 'videoTurnOnlyPlaying': SettingScope.device};
 
   /// Titles offered when marking a video season as special (0.1.66).
   static const defaultSpecialSeasonTitles = ['Specials', 'OVA', 'Movies', 'Bonus episodes'];
@@ -634,6 +635,11 @@ class VideoSettings extends SettingsGroup {
 
   /// The small picture above a video's progress bar while moving through it (0.1.84).
   bool videoSeekPreview = true;
+
+  /// Phones: turning sideways with a video open goes full screen (ui/widgets/turn_full_screen.dart),
+  /// and whether only while it plays or paused too (23 Dec 2026, the user's request). This phone's own.
+  bool videoTurnFullScreen = true;
+  bool videoTurnOnlyPlaying = true;
 
   /// How big subtitles are, as a multiple of the usual size (0.2.8; the user, 2 Nov 2026:
   /// "Subtitles having a size setting somewhere appropriate").
@@ -729,6 +735,8 @@ class VideoSettings extends SettingsGroup {
     Setting.flag('videoDirectDrawing', true, () => videoDirectDrawing, (v) => videoDirectDrawing = v),
     Setting.flag('videoTrimEdge', true, () => videoTrimEdge, (v) => videoTrimEdge = v),
     Setting.flag('videoSeekPreview', true, () => videoSeekPreview, (v) => videoSeekPreview = v),
+    Setting.flag('videoTurnFullScreen', true, () => videoTurnFullScreen, (v) => videoTurnFullScreen = v),
+    Setting.flag('videoTurnOnlyPlaying', true, () => videoTurnOnlyPlaying, (v) => videoTurnOnlyPlaying = v),
     Setting.decimal('subtitleSize', 1.0, () => subtitleSize, (v) => subtitleSize = v.clamp(0.5, 3.0).toDouble()),
     _shape('videoPictureShape', () => videoPictureShape, (v) => videoPictureShape = v),
     _shape('collectionPictureShape', () => collectionPictureShape, (v) => collectionPictureShape = v),
@@ -785,6 +793,13 @@ class VideoSettings extends SettingsGroup {
     videoRewindOnResume = rewindOnResume ?? videoRewindOnResume;
     videoPictureShape = videoShape ?? videoPictureShape;
     collectionPictureShape = collectionShape ?? collectionPictureShape;
+    return commit();
+  }
+
+  /// Turning the phone sideways (Settings › Videos).
+  Future<void> setTurning({bool? on, bool? onlyPlaying}) {
+    videoTurnFullScreen = on ?? videoTurnFullScreen;
+    videoTurnOnlyPlaying = onlyPlaying ?? videoTurnOnlyPlaying;
     return commit();
   }
 

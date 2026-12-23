@@ -2,7 +2,7 @@
 //   Watching: skip back / forward amounts (the player's buttons, ← → and J / L, double-tap on a
 //             phone), the speed for collections that haven't had one chosen, rewinding a little
 //             when carrying on, the preview above the progress bar (0.1.84), smoother video on phones (0.1.57: drawing straight from the
-//             video chip), and a separate equaliser preset for videos.
+//             video chip), turning a phone for full screen (0.2.27), and a separate equaliser preset for videos.
 //   Where your videos are: the video folders (the same list as Settings › Folders & scanning).
 //   Your edits: whether edits are also saved into .nfo files beside the videos.
 //   Look: the usual picture shape for videos and for collections (wide, tall or square); each
@@ -24,6 +24,8 @@ import '../../theme.dart';
 import '../../widgets/listening_controls.dart' show SpeedButton;
 import '../../widgets/save_nfo.dart' show canSaveNfo;
 import '../../widgets/subtitle_size_preview.dart';
+import '../../widgets/turn_full_screen.dart' show phoneSideOf;
+import '../../tv/tv_focus.dart' show tvModeOf;
 import '../equalizer_screen.dart';
 import '../special_seasons.dart' show SpecialSeasonTitlesSection;
 import 'library_settings.dart' show VideoFoldersSection;
@@ -42,6 +44,7 @@ class VideoSettings extends StatelessWidget {
     final video = context.watch<prefs.VideoSettings>();
     final eq = context.watch<EqualizerModel>();
     final videos = context.watch<VideoLibraryModel>();
+    final phone = phoneSideOf(context) != null;
     const skips = [5, 10, 15, 30, 45, 60];
 
     Widget shapes(String title, PictureShape value, ValueChanged<PictureShape> onChanged, String key) => Column(
@@ -128,6 +131,32 @@ class VideoSettings extends StatelessWidget {
             onChanged: (v) => lib.updateVideoSettings(seekPreview: v),
           ),
         ),
+        // 23 Dec 2026: turning the phone (ui/widgets/turn_full_screen.dart). Not on a TV.
+        if (!tvModeOf(context)) ...[
+          SettingTarget(
+            'video-turn',
+            child: SwitchListTile(
+              title: const Text('Turn the phone for full screen'),
+              subtitle: Text(phone
+                  ? 'With a video open, turning the phone sideways goes full screen and turning it upright comes '
+                      'back. Needs the phone\'s auto-rotate. Nothing else in HomeTunes is affected.'
+                  : 'Only changes anything on a phone.'),
+              value: video.videoTurnFullScreen,
+              onChanged: phone ? (v) => video.setTurning(on: v) : null,
+            ),
+          ),
+          SettingTarget(
+            'video-turn-when',
+            child: ChoiceTile<bool>(
+              title: 'When turning goes full screen',
+              subtitle: video.videoTurnFullScreen || !phone ? null : 'Only matters with the switch above on',
+              value: video.videoTurnOnlyPlaying,
+              options: const [true, false],
+              label: (v) => v ? 'While playing' : 'Paused too',
+              onChanged: (v) => video.setTurning(onlyPlaying: v),
+            ),
+          ),
+        ],
         // 0.2.8: subtitle size (the user: "Subtitles having a size setting somewhere appropriate").
         SettingTarget(
           'video-subtitle-size',

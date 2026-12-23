@@ -273,7 +273,9 @@ extension _VideoPageControls on _VideoPageState {
           // Turning the phone goes in and out of full screen (23 Dec 2026).
           controls: (state) => TurnFullScreenWatcher(
             turn: _turn,
-            playing: () => player.state.playing && (player.state.width ?? 0) > 0,
+            on: () => _settings.video.videoTurnFullScreen,
+            playing: () =>
+                (player.state.playing || !_settings.video.videoTurnOnlyPlaying) && (player.state.width ?? 0) > 0,
             changes: [player.stream.playing, player.stream.width],
             child: SegmentOverlay(
             session: _session,

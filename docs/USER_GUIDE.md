@@ -497,6 +497,8 @@ again). Quick links only show on a computer, where there's a sidebar.
     **Leave full screen** in full screen); **Full screen** is in the bottom corner with the other
     controls. On a phone, turning it sideways while a video plays goes full screen by itself, and
     turning it upright comes back (with the phone's auto-rotate on; music videos do it too).
+    **Settings › Videos › Turn the phone for full screen** switches that off, and **When turning goes
+    full screen** can have it work while the video is paused too. It never happens without a video open.
     The phone's timeline sits in its own strip above the buttons, so it's easy to grab.
     The same buttons are below the video too, with more. On a PC, Space, the arrow keys, F and Esc work, and the mouse wheel over
     any progress bar skips 5 seconds.

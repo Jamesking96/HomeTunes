@@ -147,6 +147,7 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
   final GlobalKey<VideoState> _videoKey = GlobalKey<VideoState>();
   // Turning the phone sideways goes full screen, and upright comes back (23 Dec 2026).
   final TurnFullScreen _turn = TurnFullScreen();
+  prefs.VideoSettings? _videoSettings; // for turning the phone
   late final PlayerModel _song;
   final List<StreamSubscription> _subs = [];
 
@@ -167,6 +168,7 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _song = context.read<PlayerModel>();
+    _videoSettings = Provider.of<prefs.VideoSettings?>(context, listen: false);
     _onScreen = videoVisible(WidgetsBinding.instance.lifecycleState);
     _setUp();
   }
@@ -344,7 +346,10 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
                   controller: _controller,
                   controls: (state) => TurnFullScreenWatcher(
                     turn: _turn,
-                    playing: () => _video.state.playing && (_video.state.width ?? 0) > 0,
+                    on: () => _videoSettings?.videoTurnFullScreen ?? true,
+                    playing: () =>
+                        (_video.state.playing || !(_videoSettings?.videoTurnOnlyPlaying ?? true)) &&
+                        (_video.state.width ?? 0) > 0,
                     changes: [_video.stream.playing, _video.stream.width],
                     child: MusicVideoControls(
                       enlarged: widget.enlarged,
