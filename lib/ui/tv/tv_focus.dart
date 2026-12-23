@@ -246,8 +246,14 @@ class _RegionArrowAction extends DirectionalFocusAction {
 bool tvCanGo(FocusNode n) {
   final context = n.context;
   if (!n.canRequestFocus || n.skipTraversal || context == null || !context.mounted) return false;
-  final route = ModalRoute.of(context);
-  return route == null || route.isCurrent;
+  // Every page it's inside: a tab's page is the top one of its own tab, but the player can cover
+  // the whole app (23 Dec 2026: ← from the video player's Pause went to a tile on Home, unseen).
+  for (var route = ModalRoute.of(context); route != null;) {
+    if (!route.isCurrent) return false;
+    final outside = route.navigator?.context;
+    route = outside == null || !outside.mounted ? null : ModalRoute.of(outside);
+  }
+  return true;
 }
 
 /// Gives [n] focus and scrolls it into view ([tvReveal]).
@@ -412,6 +418,13 @@ ThemeData tvTheme(ThemeData theme, Color accent) {
   );
 }
 
+/// Set while focus goes to one particular tab or place (a connection to it, tv_nav.dart), so the tabs
+/// and the menu don't send it on to the one showing.
+bool tvGoingToOne = false;
+
+/// Set while a Back press the user connected to "Go back" (tv_nav.dart) passes the page's steps.
+bool tvLeavingPage = false;
+
 /// One row Back can step up to (0.2.8): [node] is gone to (its first item; a tab bar puts focus
 /// on the tab showing), and [holds] says whether a focused thing counts as in this row (by
 /// default: anything inside [node]). A row with no [node] is only stepped up from.
@@ -450,7 +463,7 @@ class _TvBackStepsState extends State<TvBackSteps> {
 
   KeyEventResult _key(FocusNode node, KeyEvent e) {
     final k = e.logicalKey;
-    if (k != LogicalKeyboardKey.goBack && k != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    if (tvLeavingPage || (k != LogicalKeyboardKey.goBack && k != LogicalKeyboardKey.escape)) return KeyEventResult.ignored;
     if (e is KeyUpEvent) {
       if (!_taken) return KeyEventResult.ignored;
       _taken = false;

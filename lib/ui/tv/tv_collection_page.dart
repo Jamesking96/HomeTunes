@@ -21,6 +21,7 @@ import 'tv_browse.dart';
 import 'tv_detail.dart';
 import 'tv_focus.dart' show TvBackRung, TvBackSteps;
 import 'tv_items.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 
 class TvCollectionPage extends StatefulWidget {
@@ -103,6 +104,7 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
           );
 
     final page = TvDetailPage<VideoItem>(
+      nav: 'show',
       itemHeight: 66,
       startAt: _startAt,
       header: TvDetailHeader(
@@ -177,7 +179,10 @@ class _TvCollectionPageState extends State<TvCollectionPage> {
         after: groups.length > 1
             ? Focus(
                 focusNode: _seasons,
-                child: TvTabBar(labels: labels, selected: group, onSelect: (i) => setState(() => _group = i)),
+                child: TvNavZone(
+                  id: 'seasons',
+                  child: TvTabBar(labels: labels, selected: group, onSelect: (i) => setState(() => _group = i)),
+                ),
               )
             : null,
       ),
@@ -219,6 +224,7 @@ class _TvFilmPage extends StatelessWidget {
     final description = c.description ?? c.main.map((x) => x.description).whereType<String>().firstOrNull;
     final rows = [if (c.main.length > 1) ...c.main, for (final x in c.videos) if (x.extra) x];
     return TvDetailPage<VideoItem>(
+      nav: 'film',
       itemHeight: 66,
       header: TvDetailHeader(
         picture: DownloadProgressOverlay(

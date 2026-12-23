@@ -125,7 +125,8 @@ class _VideoJob {
     final nfoMs = nfoStamps.isEmpty ? null : nfoStamps.reduce((a, b) => a + b);
     if (unchanged && (prev['scan'] as int? ?? 0) >= videoScanVersion && prev['nfoMs'] == nfoMs) {
       final season = findSeasonCover(info.collectionFolder, file.path, prev['season'] as int?, _files);
-      return {...prev, 'subtitles': subs, 'seasonCover': season}
+      final backdrop = findBackdrop(info.collectionFolder, file.path, _files);
+      return {...prev, 'subtitles': subs, 'seasonCover': season, 'backdrop': backdrop}
         ..removeWhere((k, v) => v == null || (k == 'subtitles' && (v as List).isEmpty));
     }
     final json = readVideo(file.path, modified, stat.size,
@@ -137,6 +138,7 @@ class _VideoJob {
         .toJson();
     json['cover'] = findCover(info.collectionFolder, file.path, _files);
     json['seasonCover'] = findSeasonCover(info.collectionFolder, file.path, json['season'] as int?, _files);
+    json['backdrop'] = findBackdrop(info.collectionFolder, file.path, _files);
     json['subtitles'] = subs;
     json.removeWhere((k, v) => v == null || (k == 'subtitles' && (v as List).isEmpty));
     // Re-read because the rules changed, not the file: keep what was learned about it.
@@ -231,6 +233,31 @@ String? findCover(String collectionFolder, String videoPath, List<File> Function
     for (final g in files(p.dirname(videoPath))) if (_pictureExtensions.contains(p.extension(g.path).toLowerCase())) g.path
   ]) {
     if (p.basenameWithoutExtension(f).toLowerCase() == video) return f;
+  }
+  return null;
+}
+
+/// Picture names for the wide picture behind a film's or show's page, best first: Jellyfin's, Kodi's
+/// and Plex's names.
+const _backdropNames = ['backdrop', 'fanart', 'background', 'art'];
+
+/// The wide picture behind a film's or show's page (23 Dec 2026): "Film-backdrop.jpg" /
+/// "Film-fanart.jpg" beside the video, else backdrop.jpg, fanart.jpg, background.jpg or art.jpg in
+/// the collection's folder (any case). Null when there's none.
+String? findBackdrop(String collectionFolder, String videoPath, List<File> Function(String dir) files) {
+  String? pick(String dir, String name) {
+    for (final f in files(dir)) {
+      if (_pictureExtensions.contains(p.extension(f.path).toLowerCase()) && p.basenameWithoutExtension(f.path).toLowerCase() == name) return f.path;
+    }
+    return null;
+  }
+
+  final video = p.basenameWithoutExtension(videoPath).toLowerCase();
+  for (final name in _backdropNames) {
+    if (pick(p.dirname(videoPath), '$video-$name') case final f?) return f;
+  }
+  for (final name in _backdropNames) {
+    if (pick(collectionFolder, name) case final f?) return f;
   }
   return null;
 }

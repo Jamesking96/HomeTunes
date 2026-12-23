@@ -70,15 +70,11 @@ class _CollectionContentsPanelState extends State<CollectionContentsPanel> with 
         shape: RoundedRectangleBorder(borderRadius: AppShape.circular(12)),
         clipBehavior: Clip.antiAlias,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SelectableTitle(c.name, maxLines: 1, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  Text(details, style: TextStyle(color: AppColors.textDim, fontSize: 13)),
-                ]),
-              ),
+          // On a phone the name and details have the full width, with the buttons under them (23 Dec
+          // 2026: beside the buttons there was no room left, and the details ran down the screen one
+          // letter to a line).
+          LayoutBuilder(builder: (context, box) {
+            final buttons = <Widget>[
               if (next != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 4),
@@ -113,14 +109,29 @@ class _CollectionContentsPanelState extends State<CollectionContentsPanel> with 
                   },
                 ),
               ),
+            ];
+            final close =
               IconButton(
                 key: const ValueKey('panel-close'),
                 tooltip: 'Close',
                 icon: const Icon(Icons.close),
                 onPressed: widget.onClose,
-              ),
-            ]),
-          ),
+              );
+            final words = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SelectableTitle(c.name, maxLines: 1, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              Text(details, style: TextStyle(color: AppColors.textDim, fontSize: 13)),
+            ]);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
+              child: box.maxWidth >= 600
+                  ? Row(children: [Expanded(child: words), ...buttons, close])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: words), close]),
+                      const SizedBox(height: 4),
+                      Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: buttons),
+                    ]),
+            );
+          }),
           if (selectingVideos) selectionBar(c),
           for (final (heading, list) in groups) ...[
             if (heading != null)

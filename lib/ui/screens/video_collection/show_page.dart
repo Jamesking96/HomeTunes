@@ -43,8 +43,9 @@ class _ShowPageState extends State<_ShowPage> with _EpisodeSelection {
         groups.where((g) => next != null && g.$2.any((v) => v.id == next.id)).firstOrNull ??
         groups.first;
     final poster = model.coverFile(c);
-    // A wide picture from the show (the next episode's, else the first's), else its poster blurred.
-    final still = [?next, ...c.main].map(model.thumbFile).whereType<String>().firstOrNull;
+    // The background chosen, or in the show's folder or on its server (23 Dec 2026); else a wide
+    // picture from the show (the next episode's, else the first's), else its poster blurred.
+    final still = model.backdropFile(c) ?? [?next, ...c.main].map(model.thumbFile).whereType<String>().firstOrNull;
     final order = [for (final (_, l) in groups) for (final x in l) x.id];
     return Scaffold(
       appBar: AppBar(
@@ -391,6 +392,12 @@ class _ShowActions extends StatelessWidget {
           icon: const Icon(Icons.image_outlined),
           label: const Text('Change poster'),
           onPressed: () => showCollectionPosterOptions(context, c),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('change-background'),
+          icon: const Icon(Icons.wallpaper),
+          label: const Text('Change background'),
+          onPressed: () => showCollectionBackgroundOptions(context, c),
         ),
       ]),
     ]);

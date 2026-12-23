@@ -67,6 +67,7 @@ import 'ui/shell.dart';
 import 'ui/start_screen.dart';
 import 'ui/theme.dart';
 import 'ui/tv/tv_focus.dart';
+import 'ui/tv/tv_nav.dart' show TvNavMap;
 import 'ui/tv/tv_shell.dart' show AppHome;
 import 'ui/widgets/notices.dart';
 import 'ui/widgets/offline_warning.dart';
@@ -122,6 +123,7 @@ Future<void> main() async {
   PlaybackLog.add('HomeTunes started');
   // Android TV / Google TV (0.2.0): asked once, before any screen is built.
   if (await DeviceKind.detect()) PlaybackLog.add('Running on a TV');
+  await TvNavMap.load(); // the remote's connections (tv_nav.dart)
   // Whose things these are (Profiles plan): the person's own files are saved through
   // profile.storage, the shared ones through storage. With profiles off both are the data
   // folder. With them on, the last profile used opens and "Who's listening?" asks (phase 1).

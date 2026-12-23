@@ -15,6 +15,7 @@ import '../../state/library_model.dart';
 import '../theme.dart';
 import 'tv_browse.dart' show TvButton;
 import 'tv_focus.dart' show tvModeOf;
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 import 'tv_words.dart';
 
@@ -165,7 +166,10 @@ class _TvKeyboardState extends State<TvKeyboard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (w.predictions != null) ...[
-            TvPredictionRow(predictions: w.predictions!, onPredict: (p) => w.onPredict?.call(p), fallback: _first),
+            TvNavItem(
+              id: 'suggestion',
+              child: TvPredictionRow(predictions: w.predictions!, onPredict: (p) => w.onPredict?.call(p), fallback: _first),
+            ),
             const SizedBox(height: g + 2),
           ],
           if (_numbers)

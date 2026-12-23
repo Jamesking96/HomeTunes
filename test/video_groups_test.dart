@@ -155,15 +155,15 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('Collections: the groups, then what isn\'t in one; All videos: every show and film', (tester) async {
+  testWidgets('Collections: the groups, then every show and film; All videos: every show and film', (tester) async {
     await tester.runAsync(scan);
     videos.groups.create('Pokémon', [for (final c in videos.collections) if (c.name.startsWith('Pokemon')) c]);
     await show(tester, const VideosScreen());
     expect(find.text('Film collections'), findsOneWidget);
     expect(find.widgetWithText(GroupCard, 'Pokémon'), findsOneWidget);
     expect(find.textContaining('3 films · 1998–2000'), findsOneWidget);
-    expect(find.byType(CollectionCard), findsNWidgets(2)); // Silo and Snatch, not the Pokémon films
-    expect(find.widgetWithText(CollectionCard, 'Pokemon 3'), findsNothing);
+    expect(find.byType(CollectionCard), findsNWidgets(5)); // every show and film, the Pokémon ones too (23 Dec 2026)
+    expect(find.widgetWithText(CollectionCard, 'Pokemon 3'), findsOneWidget);
 
     await tester.tap(find.text('All videos'));
     await tester.pumpAndSettle();
@@ -186,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(GroupCard), findsNothing);
     expect(find.text('  ·  1'), findsOneWidget); // how many, while folded
-    expect(find.byType(CollectionCard), findsNWidgets(2));
+    expect(find.byType(CollectionCard), findsNWidgets(5));
     await tester.tap(find.byKey(const ValueKey('fold:videos.collections:Shows and films')));
     await tester.pumpAndSettle();
     expect(find.byType(CollectionCard), findsNothing);
@@ -240,7 +240,7 @@ void main() {
     expect(g.name, 'Guy Ritchie');
     expect(g.keys, ['snatch']);
     expect(find.widgetWithText(GroupCard, 'Guy Ritchie'), findsOneWidget);
-    expect(find.widgetWithText(CollectionCard, 'Snatch'), findsNothing); // now inside the collection
+    expect(find.widgetWithText(CollectionCard, 'Snatch'), findsOneWidget); // in the collection and still in the list
 
     // A show's menu has no Add to collection (shows stay their own collections).
     await rightClick(tester, find.widgetWithText(CollectionCard, 'Silo'));
@@ -348,7 +348,7 @@ void main() {
     final g = videos.groups.create('Pokémon', [for (final c in videos.collections) if (c.name.startsWith('Pokemon')) c]);
     await tv(tester, const TvVideosScreen());
     expect(find.byKey(ValueKey('tv-group:${g.id}')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tv-collection:Pokemon 3')), findsNothing);
+    expect(find.byKey(const ValueKey('tv-collection:Pokemon 3')), findsOneWidget); // in both (23 Dec 2026)
     expect(find.byKey(const ValueKey('tv-collection:Snatch')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('tv-tab-All videos')));
     await tester.pumpAndSettle();

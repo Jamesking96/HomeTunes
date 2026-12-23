@@ -4,7 +4,8 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'tv_focus.dart' show tvFocusOn;
+import 'tv_focus.dart' show tvFocusOn, tvGoingToOne;
+import 'tv_nav.dart' show TvNavItem;
 import 'tv_widgets.dart';
 
 /// One place on the rail.
@@ -132,7 +133,7 @@ class TvRailState extends State<TvRail> {
         // Coming onto the rail from the page lands on the place showing, whichever item was
         // nearest (0.2.5: ← from Search's bottom row landed on Settings, ↑ from a collection's
         // Play on Music). What's playing, at the bottom, is reached with ↓ from there.
-        if (inside) {
+        if (inside && !tvGoingToOne) {
           final at = FocusManager.instance.primaryFocus;
           final here = _nodes[widget.selected.clamp(0, _nodes.length - 1)];
           if (at != here && _nodes.contains(at)) here.requestFocus();
@@ -166,7 +167,7 @@ class TvRailState extends State<TvRail> {
           if (widget.profile != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: TvPressable(
+              child: TvNavItem(id: 'profile', child: TvPressable(
                 key: const ValueKey('tv-rail-profile'),
                 semanticLabel: widget.profileLabel ?? 'Switch profile',
                 onPressed: widget.onProfile,
@@ -177,10 +178,10 @@ class TvRailState extends State<TvRail> {
                   here: false,
                   focused: focused,
                 ),
-              ),
+              )),
             ),
           if (widget.nowPlaying != null)
-            TvPressable(
+            TvNavItem(id: 'now-playing', child: TvPressable(
               key: const ValueKey('tv-rail-now-playing'),
               semanticLabel: widget.nowPlayingLabel ?? 'Now playing',
               onPressed: widget.onNowPlaying,
@@ -191,7 +192,7 @@ class TvRailState extends State<TvRail> {
                 here: false,
                 focused: focused,
               ),
-            ),
+            )),
         ]),
       ),
     );

@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 
 /// One action in the panel.
@@ -91,7 +92,7 @@ class _TvOptionsPanel extends StatelessWidget {
               ]),
               const SizedBox(height: 18),
               Expanded(
-                child: ListView(controller: ScrollController(initialScrollOffset: (focusIndex - 3).clamp(0, 9999) * 48.0), children: [
+                child: TvNavPage(id: 'options', child: TvNavZone(id: 'options', labels: true, child: ListView(controller: ScrollController(initialScrollOffset: (focusIndex - 3).clamp(0, 9999) * 48.0), children: [
                   for (var i = 0; i < options.length; i++)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
@@ -111,7 +112,7 @@ class _TvOptionsPanel extends StatelessWidget {
                         onPressed: () => Navigator.of(context).pop(options[i]),
                       ),
                     ),
-                ]),
+                ]))),
               ),
               const SizedBox(height: 8),
               Text.rich(TextSpan(style: TextStyle(fontSize: 12, color: AppColors.textDim), children: const [

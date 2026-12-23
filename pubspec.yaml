@@ -6,7 +6,7 @@ publish_to: 'none'
 # Format is <version>+<build number>: "0.1.9" is the human version (major.minor.patch);
 # "+9" is the build number, which Android uses to tell newer installs from older ones, so it
 # must go up with every release. tool/build_release.ps1 reads this line.
-version: 0.2.25+177
+version: 0.2.26+179
 
 # Minimum Dart and Flutter versions needed to build HomeTunes.
 environment:
@@ -96,6 +96,8 @@ flutter:
     # big screens, the 1080p one elsewhere.
     - assets/splash_1920x1080.png
     - assets/splash_3840x2160.png
+    # The TV remote's connections, made with the TV Navigation Designer (lib/ui/tv/tv_nav.dart).
+    - assets/tv_navigation.json
     - licenses/LGPL-3.0.txt
     - licenses/GPL-3.0.txt
     - licenses/ENGINE-COMPONENTS.txt

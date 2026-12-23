@@ -5,9 +5,11 @@
 // can jump to them: SettingsScreen puts a [SettingsHighlight] above the page naming the setting
 // to show, and the matching SettingTarget scrolls itself into view and glows for a moment.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../theme.dart';
 import '../../tv/tv_focus.dart' show tvModeOf;
+import '../../tv/tv_nav.dart';
 import '../../tv/tv_options.dart';
 
 /// The scrolling body of one settings page. [intro] is a short line under the
@@ -20,6 +22,8 @@ class SettingsPageList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.only(bottom: 32),
+        // On a TV, a connection can go to any part of the page (tv_nav.dart), so all of it is there.
+        scrollCacheExtent: TvNavPageState.of(context)?.hasOwnPart ?? false ? const ScrollCacheExtent.pixels(20000) : null,
         children: [
           if (intro != null)
             Padding(
@@ -38,7 +42,7 @@ class SettingsGroupTitle extends StatelessWidget {
   const SettingsGroupTitle(this.title, [this.subtitle, Key? key]) : super(key: key);
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => TvNavHeading(title, child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title.toUpperCase(),
@@ -53,7 +57,7 @@ class SettingsGroupTitle extends StatelessWidget {
             Text(subtitle!, style: TextStyle(color: AppColors.textDim, fontSize: 13)),
           ],
         ]),
-      );
+      ));
 }
 
 /// Which setting a page was opened to show (from search), if any.
@@ -110,7 +114,7 @@ class _SettingTargetState extends State<SettingTarget> {
         color: _lit ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.18) : Colors.transparent,
         // Its own see-through Material so list tiles' hover and tap effects
         // still show above the highlight.
-        child: Material(type: MaterialType.transparency, child: widget.child),
+        child: Material(type: MaterialType.transparency, child: TvNavItem(id: widget.id, several: true, child: widget.child)),
       );
 }
 

@@ -76,6 +76,7 @@ class TvAlbumPage extends StatelessWidget {
     }
 
     return TvDetailPage<Object>(
+      nav: 'album',
       header: TvDetailHeader(
         picture: ArtworkFill(track: album.artTrack, radius: 0),
         kind: 'Album',
@@ -142,6 +143,7 @@ class TvArtistPage extends StatelessWidget {
     final playing = _playingId(context);
     final albums = artist.albums;
     return TvDetailPage<Object>(
+      nav: 'artist',
       header: TvDetailHeader(
         picture: LayoutBuilder(builder: (context, c) => Artwork(artist: artist, size: c.maxWidth, radius: 0, placeholder: Icons.person)),
         round: true,
@@ -152,7 +154,7 @@ class TvArtistPage extends StatelessWidget {
           ...tvPlayButtons(context, tracks, label),
           TvIconButton(icon: Icons.more_horiz, label: 'More options', onPressed: () => showArtistOptions(context, artist, onPage: true)),
         ],
-        after: TvShelf(title: 'Albums', children: [for (final a in albums) tvAlbumTile(context, a, width: 124)]),
+        after: TvShelf(nav: 'albums', title: 'Albums', children: [for (final a in albums) tvAlbumTile(context, a, width: 124)]),
       ),
       items: <Object>['Songs', ...tracks],
       itemBuilder: (context, x, i, node) => x is String
@@ -193,6 +195,7 @@ class TvPlaylistPage extends StatelessWidget {
     final length = tracks.fold(Duration.zero, (a, t) => a + t.duration);
 
     return TvDetailPage<Object>(
+      nav: 'playlist',
       header: TvDetailHeader(
         picture: playlist == null
             ? TvColourPicture(colour: AppColors.accent, icon: Icons.favorite)

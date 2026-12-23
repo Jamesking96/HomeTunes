@@ -77,29 +77,35 @@ Future<void> showVideoPictureOptions(BuildContext context, VideoItem v) async {
 }
 
 /// Change poster… for a collection.
-Future<void> showCollectionPosterOptions(BuildContext context, VideoCollection c) async {
+Future<void> showCollectionPosterOptions(BuildContext context, VideoCollection c) => _collectionPicture(context, c);
+
+/// Change background… for a film or show (23 Dec 2026): the wide picture behind the top of its page.
+Future<void> showCollectionBackgroundOptions(BuildContext context, VideoCollection c) => _collectionPicture(context, c, background: true);
+
+Future<void> _collectionPicture(BuildContext context, VideoCollection c, {bool background = false}) async {
+  final what = background ? 'background' : 'poster';
   final model = context.read<VideoLibraryModel>();
   final online = context.read<prefs.OnlineSettings>().onlineVideoArt;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final frameOf = model.nextUp(c) ?? (c.main.isNotEmpty ? c.main.first : (c.videos.isNotEmpty ? c.videos.first : null));
   final choice = await _askHow(context,
-      title: 'Poster for "${c.name}"',
+      title: '${background ? 'Background' : 'Poster'} for "${c.name}"',
       frameLabel: frameOf == null ? null : 'Pick a frame from ${frameOf.episodeLabel ?? '"${frameOf.title}"'}…',
       online: online,
-      canReset: model.hasOwnPoster(c));
+      canReset: background ? model.hasOwnBackdrop(c) : model.hasOwnPoster(c));
   if (choice == null || !context.mounted) return;
   if (choice == 'auto') {
-    await model.setPoster(c, null);
-    messenger?.showSnackBar(const SnackBar(content: Text('Back to the automatic poster')));
+    await (background ? model.setBackdrop(c, null) : model.setPoster(c, null));
+    messenger?.showSnackBar(SnackBar(content: Text('Back to the automatic $what')));
     return;
   }
   final bytes = await _getPicture(context, choice,
-      frameOf: frameOf, query: c.name, hints: pictureSearchHints(c.category), forPoster: true);
+      frameOf: frameOf, query: c.name, hints: pictureSearchHints(c.category), forPoster: !background);
   if (bytes == null) return;
   // The collection may have been renamed meanwhile: find it again by one of its videos.
   final now = frameOf != null ? (model.collectionOf(model.byId(frameOf.id) ?? frameOf) ?? c) : c;
-  await model.setPoster(now, bytes);
-  messenger?.showSnackBar(SnackBar(content: Text('New poster for "${now.name}"')));
+  await (background ? model.setBackdrop(now, bytes) : model.setPoster(now, bytes));
+  messenger?.showSnackBar(SnackBar(content: Text('New $what for "${now.name}"')));
 }
 
 Future<String?> _askHow(BuildContext context,

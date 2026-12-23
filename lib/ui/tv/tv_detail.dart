@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../nav.dart';
 import '../theme.dart';
 import 'tv_browse.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 
 /// The hints on a page: what OK and holding OK do on its rows.
@@ -43,7 +44,11 @@ class TvDetailPage<T> extends StatelessWidget {
     this.itemHeight = 52,
     this.hints = tvPageHints,
     this.startAt,
+    this.nav,
   });
+
+  /// Its id for the remote's connections (tv_nav.dart).
+  final String? nav;
 
   /// The item focused when the page opens (0.2.8).
   final int? startAt;
@@ -56,6 +61,11 @@ class TvDetailPage<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final page = _page();
+    return nav == null ? page : TvNavPage(id: nav!, child: page);
+  }
+
+  Widget _page() {
     return TvPageHintsHere(
       hints: hints,
       child: Material(
@@ -147,9 +157,9 @@ class TvDetailHeader extends StatelessWidget {
                   ),
               if (buttons.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Wrap(spacing: 12, runSpacing: 10, children: buttons),
+                TvNavZone(id: 'buttons', child: Wrap(spacing: 12, runSpacing: 10, children: buttons)),
               ],
-              if (below != null) ...[const SizedBox(height: 14), below!],
+              if (below != null) ...[const SizedBox(height: 14), TvNavZone(id: 'description', child: below!)],
             ]),
           ),
         ]),
@@ -172,7 +182,7 @@ class TvIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TvPressable(
+    return TvNavItem.wrap(TvNavItem.idFor(key, icon), TvPressable(
       onPressed: onPressed,
       focusNode: focusNode,
       semanticLabel: label,
@@ -187,7 +197,7 @@ class TvIconButton extends StatelessWidget {
           child: Icon(icon, size: 20, color: on ? AppColors.accent : (focused ? const Color(0xFF101114) : AppColors.text)),
         ),
       ),
-    );
+    ));
   }
 }
 

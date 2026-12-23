@@ -27,6 +27,7 @@ import '../widgets/jump_back_in.dart';
 import 'tv_browse.dart';
 import 'tv_downloads.dart' show tvDownloadOptions;
 import 'tv_items.dart';
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import 'tv_widgets.dart';
 
@@ -49,7 +50,7 @@ class TvHomeScreen extends StatelessWidget {
     Widget page(Widget body) => TvPageHints(
           tab: 0,
           hints: TvHints.browsing,
-          child: Material(color: AppColors.bg, child: body),
+          child: TvNavPage(id: 'home', child: Material(color: AppColors.bg, child: body)),
         );
 
     if (lib.tracks.isEmpty && lib.books.isEmpty && !hasVideos) {
@@ -93,6 +94,7 @@ class TvHomeScreen extends StatelessWidget {
       if (carryOn.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-carry-on'),
+          nav: 'carry-on',
           title: 'Carry on',
           gap: 16,
           children: [for (final j in carryOn) _CarryOnCard(jump: j)],
@@ -100,12 +102,14 @@ class TvHomeScreen extends StatelessWidget {
       if (played.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-recent'),
+          nav: 'recently-played',
           title: 'Recently played',
           children: [for (final j in played) _playedTile(context, j)],
         ),
       if (lib.tracks.isNotEmpty || pl.playlists.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-playlists'),
+          nav: 'playlists',
           title: 'Your playlists',
           children: [
             if (lib.tracks.isNotEmpty)
@@ -124,18 +128,21 @@ class TvHomeScreen extends StatelessWidget {
       if (recentAlbums.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-new-albums'),
+          nav: 'new-music',
           title: 'Recently added music',
           children: [for (final a in recentAlbums) tvAlbumTile(context, a, width: tile)],
         ),
       if (recentBooks.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-new-books'),
+          nav: 'new-audiobooks',
           title: 'Recently added audiobooks',
           children: [for (final b in recentBooks) tvBookTile(context, b, width: math.min(tile, tile * bookAspect * 1.2), aspectRatio: bookAspect)],
         ),
       if (recentCollections.isNotEmpty)
         TvShelf(
           key: const ValueKey('tv-home-new-videos'),
+          nav: 'new-videos',
           title: 'Recently added videos',
           children: [
             for (final c in recentCollections)

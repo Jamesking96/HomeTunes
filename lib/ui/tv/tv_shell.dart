@@ -29,6 +29,7 @@ import 'tv_focus.dart';
 import 'tv_home.dart';
 import 'tv_menus.dart' show tvSnackBar;
 import 'tv_music.dart';
+import 'tv_nav.dart';
 import 'tv_rail.dart';
 import 'tv_search.dart';
 import 'tv_settings.dart';
@@ -183,7 +184,7 @@ class _TvShellState extends State<TvShell> {
             top: 0,
             bottom: 0,
             child: TvRegion(
-              child: TvRail(
+              child: TvNavZone(id: 'menu', labels: true, shared: true, child: TvRail(
                 key: _rail,
                 items: [for (final p in tvRailPlaces) p.$1],
                 selected: place < 0 ? 0 : place,
@@ -204,7 +205,7 @@ class _TvShellState extends State<TvShell> {
                     openNowPlaying(context);
                   }
                 },
-              ),
+              )),
             ),
           ),
           Positioned(

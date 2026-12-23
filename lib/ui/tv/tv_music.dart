@@ -193,6 +193,7 @@ class _TvMusicScreenState extends State<TvMusicScreen> {
       tab: AppNav.libraryTab,
       hints: lib.tracks.isEmpty && _tab != TvMusicTab.playlists && !lib.busy ? tvEmptyLibraryHints : tvLibraryHints,
       child: TvPage(
+        nav: 'music',
         title: 'Music',
         tabs: TvTabBar(
           labels: [for (final t in TvMusicTab.values) t.label],

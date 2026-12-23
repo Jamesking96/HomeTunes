@@ -1,5 +1,6 @@
 // The TV interface, step 3 (0.2.0): the pages. In TV mode an album, a playlist, a book and a video
 // collection open on their TV pages, and everything on them works with the arrow keys and OK.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import 'package:hometunes/ui/tv/tv_book_pages.dart';
 import 'package:hometunes/ui/tv/tv_collection_page.dart';
 import 'package:hometunes/ui/tv/tv_focus.dart';
 import 'package:hometunes/ui/tv/tv_menus.dart' show showVideoOptions;
+import 'package:hometunes/ui/tv/tv_nav.dart';
 import 'package:hometunes/ui/tv/tv_pages.dart';
 import 'package:hometunes/ui/tv/tv_shell.dart';
 import 'package:path/path.dart' as p;
@@ -383,5 +385,150 @@ void main() {
       expect(focusedKey(), 'tv-episode:${v.id}');
     });
   });
-}
 
+  // ---- the connections made in the TV Navigation Designer (tv_nav.dart, 23 Dec 2026) ----
+
+  group('connections', () {
+    tearDown(() => TvNavMap.current = const TvNavMap({}));
+    void connect(String page, Map<String, Map<String, Map<String, String>>> links) =>
+        TvNavMap.current = TvNavMap.fromJson({'pages': {page: {'links': links}}});
+    FocusNode focus() => FocusManager.instance.primaryFocus!;
+    bool on(String key) => find.ancestor(of: find.byWidget(focus().context!.widget), matching: find.byKey(ValueKey(key))).evaluate().isNotEmpty;
+    String? zone() {
+      for (final MapEntry(:key, :value) in TvNavPageState.showing!.zones.entries) {
+        if (value.nodes.contains(focus())) return key;
+      }
+      return TvNavZoneState.shared['menu']!.nodes.contains(focus()) ? 'menu' : null;
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> album(WidgetTester tester) async {
+      await pumpApp(tester);
+      nav.openAlbum(lib.albums.firstWhere((a) => a.title == 'Paper Lanterns'));
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      TvNavPageState.showing!.zones['buttons']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a zone\'s connection is used at its edge; the rest works as before', (tester) async {
+      await album(tester);
+      connect('album', {
+        'items': {'down': {'to': 'buttons', 'land': 'first'}, 'right': {'to': '@stay'}, 'left': {'to': 'buttons/shuffle'}},
+      });
+      await press(tester, LogicalKeyboardKey.arrowDown); // no connection: down to the songs, as ever
+      expect(zone(), 'items');
+      final first = focus();
+      await press(tester, LogicalKeyboardKey.arrowDown); // inside the list: along it
+      expect(zone(), 'items');
+      expect(focus(), isNot(first));
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(zone(), 'items');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(zone(), 'items'); // stays put
+      await press(tester, LogicalKeyboardKey.arrowDown); // the last song: round to Play
+      expect(on('tv-page-play'), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowLeft); // not the menu: Shuffle
+      expect(on('tv-page-shuffle'), isTrue);
+    });
+
+    testWidgets('a button\'s own connection, and the last item used', (tester) async {
+      await album(tester);
+      connect('album', {
+        'buttons/play': {'right': {'to': 'items', 'land': 'first'}},
+        'buttons': {'down': {'to': 'items', 'land': 'last'}},
+        'items': {'up': {'to': 'buttons', 'land': 'first'}, 'left': {'to': 'buttons', 'land': 'first'}},
+      });
+      await press(tester, LogicalKeyboardKey.arrowRight); // not on to Shuffle
+      expect(zone(), 'items');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      final second = focus();
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(zone(), 'buttons');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focus(), second);
+    });
+
+    testWidgets('the remote never goes to a page that is covered', (tester) async {
+      await album(tester);
+      TvNavZoneState.shared['menu']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+      expect(zone(), 'menu');
+      await press(tester, LogicalKeyboardKey.arrowLeft); // was: a tile of the tab's page, under the album's
+      expect(zone(), 'menu');
+      // Something over the whole app: nothing under it can be reached.
+      final under = TvNavPageState.showing!.zones['buttons']!.nodes.first;
+      expect(tvCanGo(under), isTrue);
+      Navigator.of(tester.element(find.byType(TvShell)), rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await tester.pumpAndSettle();
+      expect(tvCanGo(under), isFalse);
+    });
+
+    testWidgets('Back: to a zone, or straight off the page past its own steps', (tester) async {
+      Future<bool> back() => tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.browserBack, platform: 'web');
+      await pumpApp(tester, withVideos: true);
+      nav.openVideoCollection('Coastline');
+      await tester.pumpAndSettle();
+      final page = TvNavPageState.showing!;
+      expect(page.id, 'show');
+      page.zones['items']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+      expect(await back(), isTrue); // as ever: up to the seasons
+      await tester.pumpAndSettle();
+      expect(zone(), 'seasons');
+      connect('show', {'items': {'back': {'to': 'buttons'}}});
+      page.zones['items']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+      expect(await back(), isTrue);
+      await tester.pumpAndSettle();
+      expect(zone(), 'buttons');
+      connect('show', {'items': {'back': {'to': '@back'}}});
+      page.zones['items']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+      // Left to the system's Back, which goes back a page.
+      expect(await back(), isFalse);
+    });
+
+    testWidgets('the menu\'s connections are those of the page showing; a zone that isn\'t there is passed over', (tester) async {
+      await album(tester);
+      connect('album', {
+        'menu': {'right': {'to': 'items', 'land': 'first'}},
+        'buttons': {'down': {'to': 'no-such-zone'}, 'left': {'to': 'menu'}},
+      });
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(zone(), 'items'); // as if there were no connection
+      TvNavPageState.showing!.zones['buttons']!.nodes.first.requestFocus();
+      await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(zone(), 'menu');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(zone(), 'items');
+    });
+
+    test('damaged connections are skipped, the good ones kept', () {
+      final map = TvNavMap.fromJson({
+        'pages': {
+          'a': {'links': {'x': {'down': {'to': 'y', 'land': 7}, 'sideways': {'to': 'y'}, 'up': 'y', 'left': {'to': ''}}, 'z': 3}},
+          'b': 4,
+        },
+      });
+      expect(map.pages.keys, ['a']);
+      expect(map.link(['a'], 'x', null, 'down')!.to, 'y');
+      expect(map.pages['a']!['x']!.keys, ['down']);
+      expect(TvNavMap.fromJson('nonsense').pages, isEmpty);
+    });
+
+    test('the app\'s own file is one it can read', () {
+      final json = jsonDecode(File('assets/tv_navigation.json').readAsStringSync()) as Map;
+      expect(json['format'], 'tv-nav/1');
+      final kept = TvNavMap.fromJson(json).pages.values.expand((p) => p.values).expand((l) => l.values).length;
+      final written = (json['pages'] as Map).values.expand((p) => ((p as Map)['links'] as Map).values).expand((l) => (l as Map).values).length;
+      expect(kept, written);
+    });
+  });
+}

@@ -26,6 +26,7 @@ import '../widgets/bookmark_widgets.dart' show addBookmarkNow;
 import '../widgets/lyrics_view.dart';
 import 'tv_browse.dart';
 import 'tv_detail.dart' show TvIconButton;
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import 'tv_seek_bar.dart';
 import 'tv_widgets.dart';
@@ -65,7 +66,7 @@ class _TvNowPlayingPageState extends State<TvNowPlayingPage> {
         listenable: _bar,
         builder: (context, _) => Scaffold(
           backgroundColor: AppColors.bg,
-          body: t == null ? _nothing() : _playing(context, player, t),
+          body: TvNavPage(id: 'now-playing', child: t == null ? _nothing() : _playing(context, player, t)),
         ),
       ),
     );
@@ -120,7 +121,7 @@ class _TvNowPlayingPageState extends State<TvNowPlayingPage> {
               const SizedBox(height: 4),
               Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, color: AppColors.text)),
               const SizedBox(height: 24),
-              TvSeekBar(
+              TvNavZone(id: 'bar', child: TvSeekBar(
                 key: const ValueKey('tv-np-bar'),
                 controller: _bar,
                 position: () => player.position,
@@ -128,11 +129,11 @@ class _TvNowPlayingPageState extends State<TvNowPlayingPage> {
                 positions: player.positionStream,
                 onSeek: player.seek,
                 onActivate: player.togglePlay,
-              ),
+              )),
               const SizedBox(height: 18),
-              _transport(context, player),
+              TvNavZone(id: 'transport', labels: true, child: _transport(context, player)),
               const SizedBox(height: 22),
-              _extras(context, player, t),
+              TvNavZone(id: 'extras', labels: true, child: _extras(context, player, t)),
             ]),
           ),
         ]),
@@ -241,7 +242,18 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = big ? 72.0 : 52.0;
-    return TvPressable(
+    final ids = {
+      Icons.play_arrow_rounded: 'play',
+      Icons.pause_rounded: 'play',
+      Icons.skip_previous_rounded: 'previous',
+      Icons.skip_next_rounded: 'next',
+      Icons.shuffle: 'shuffle',
+      Icons.repeat: 'repeat',
+      Icons.repeat_one: 'repeat',
+      Icons.replay: 'skip-back',
+      Icons.forward_30: 'skip-forward',
+    };
+    return TvNavItem.wrap(ids[icon], TvPressable(
       onPressed: onPressed,
       autofocus: autofocus,
       semanticLabel: label,
@@ -257,7 +269,7 @@ class _RoundButton extends StatelessWidget {
               color: big || focused ? const Color(0xFF16202B) : (on ? AppColors.accent : Colors.white)),
         ),
       ),
-    );
+    ));
   }
 }
 

@@ -48,7 +48,7 @@ class DownloadSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final dl = downloadsOf(context, listen: true);
     if (dl == null) return const SizedBox.shrink();
-    final android = phone ?? Platform.isAndroid;
+    final android = phone ?? dl.android;
     final used = fileSizeText(dl.usedBytes);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SettingsGroupTitle('Downloads',

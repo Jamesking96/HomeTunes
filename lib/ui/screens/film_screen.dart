@@ -35,7 +35,7 @@ import '../widgets/video_info_ui.dart';
 import 'video_collection_screen.dart' show collectionLength, showCollectionMenu;
 import 'video_details_screen.dart' show openVideoDetails;
 import 'video_group_actions.dart' show showAddToGroup;
-import 'video_pictures.dart' show PosterPicture, showCollectionPosterOptions;
+import 'video_pictures.dart' show PosterPicture, showCollectionBackgroundOptions, showCollectionPosterOptions;
 
 /// The film's video to play now: the part in progress or next, else the first.
 VideoItem filmVideo(VideoLibraryModel model, VideoCollection c) =>
@@ -55,9 +55,10 @@ class FilmPage extends StatelessWidget {
     final v = filmVideo(model, c);
     final poster = model.coverFile(c);
     final picture = main.isEmpty ? null : model.thumbFile(main.first);
-    // The film's wide picture behind it (a server film's own; a file's: a frame from it), else
-    // its poster, blurred.
-    final backdrop = picture ?? poster;
+    // Behind it: the background chosen, or in its folder or on its server (23 Dec 2026); else its
+    // wide picture (a server film's own; a file's: a frame from it); else its poster, blurred.
+    final own = model.backdropFile(c);
+    final backdrop = own ?? picture ?? poster;
     return Scaffold(
       appBar: AppBar(
         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -86,7 +87,7 @@ class FilmPage extends StatelessWidget {
           SizedBox(
             height: heroHeight,
             child: Stack(fit: StackFit.expand, children: [
-              PageBackdrop(file: backdrop, blur: picture == null),
+              PageBackdrop(file: backdrop, blur: own == null && picture == null),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -301,6 +302,12 @@ class _Actions extends StatelessWidget {
           icon: const Icon(Icons.image_outlined),
           label: const Text('Change poster'),
           onPressed: () => showCollectionPosterOptions(context, c),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('change-background'),
+          icon: const Icon(Icons.wallpaper),
+          label: const Text('Change background'),
+          onPressed: () => showCollectionBackgroundOptions(context, c),
         ),
         if (getSubtitles != null)
           OutlinedButton.icon(

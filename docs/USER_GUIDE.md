@@ -472,6 +472,12 @@ again). Quick links only show on a computer, where there's a sidebar.
     **Details**, **Edit details** and **Change poster**, then the film collections it's in, its
     parts and its extras. Two films with the same name (say *Dune* from 1984 and 2021) are listed
     separately, told apart by year, then by folder.
+  - **The picture behind a film's or show's page** is its background. Put a wide picture named
+    `backdrop.jpg` or `fanart.jpg` (`background.jpg` and `art.jpg` work too) in the film's or show's
+    folder, or next to a film as `Film name-backdrop.jpg`; from a Jellyfin server, it's the
+    background the server has. **Change background** on the page (or in its ⋮ menu) sets one in
+    HomeTunes instead, from a file, a frame of the video or a search. With neither, HomeTunes uses a
+    picture from the video.
   - **A show's page** shows its poster, years, how many seasons and episodes, genres and how much
     you've watched, with **Continue S2 E3 from 12:40** (or **Play**), **Shuffle** and the rest.
     Under it, each season is a card with its own poster, a watched bar and ▶ on the season you're
