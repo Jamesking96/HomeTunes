@@ -145,6 +145,7 @@ class _TvBooksScreenState extends State<TvBooksScreen> {
       tab: AppNav.booksTab,
       hints: lib.books.isEmpty && !lib.busy ? tvEmptyLibraryHints : tvLibraryHints,
       child: TvPage(
+        nav: 'audiobooks',
         title: 'Audiobooks',
         tabs: TvTabBar(
           labels: [for (final t in TvBookTab.values) t.label],

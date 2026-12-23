@@ -13,6 +13,7 @@ import '../nav.dart';
 import '../theme.dart';
 import 'tv_browse.dart';
 import 'tv_items.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 
 /// The songs with [genre], by artist, album and track.
@@ -141,14 +142,14 @@ class _TvSongListPage extends StatelessWidget {
         const SizedBox(height: 4),
         Text('$n song${n == 1 ? '' : 's'}', style: TextStyle(fontSize: 14, color: AppColors.textDim)),
         const SizedBox(height: 14),
-        Row(children: [
+        TvNavZone(id: 'buttons', child: Row(children: [
           TvButton(label: 'Play', icon: Icons.play_arrow, primary: true, onPressed: all.isEmpty ? null : () => player.playTracks(all, label: label)),
           const SizedBox(width: 12),
           TvButton(label: 'Shuffle', icon: Icons.shuffle, onPressed: all.isEmpty ? null : () => player.shufflePlay(all, label: label)),
-        ]),
+        ])),
       ]),
     );
-    return Material(
+    return TvNavPage(id: 'song-list', child: Material(
       color: AppColors.bg,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(TvStyle.sideMargin, TvStyle.topMargin, 20, TvStyle.bottomMargin),
@@ -166,6 +167,6 @@ class _TvSongListPage extends StatelessWidget {
           },
         ),
       ),
-    );
+    ));
   }
 }

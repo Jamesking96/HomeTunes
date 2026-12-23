@@ -276,6 +276,7 @@ class TvDownloadsPage extends StatelessWidget {
         'Nothing downloaded yet. Hold OK on anything from a server and choose Download.',
     ];
     return TvDetailPage<Object>(
+      nav: 'downloads',
       itemHeight: 60,
       header: TvDetailHeader(
         picture: TvColourPicture(colour: AppColors.accent, icon: Icons.download_for_offline),

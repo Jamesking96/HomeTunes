@@ -27,6 +27,7 @@ import 'tv_browse.dart';
 import 'tv_groups.dart' show tvGroupTile, showTvGroupSuggestions;
 import 'tv_items.dart';
 import 'tv_music.dart' show tvEmptyLibraryHints, tvLibraryHints;
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import '../widgets/card_size_button.dart' show cardSizeOf;
 import '../../state/settings/settings_groups.dart' as prefs;
@@ -216,14 +217,15 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
       );
     }
 
-    // The Collections tab (step 4): the user's groups of films first, then the shows and films
-    // not in one. A group shows when any of its films passes the type and filters.
+    // The Collections tab (step 4): the user's groups of films first, then every show and film,
+    // those in a group too (23 Dec 2026). A group shows when any of its films passes the type and
+    // filters.
     Widget withGroups() {
       final groups = [
         for (final g in videos.groups.all)
           if (chosen(videos.filmsIn(g)).isNotEmpty || (g.keys.isEmpty && _choice.type == null && _choice.filters == 0)) g,
       ];
-      final rest = _sortedCollections(videos, chosen(videos.ungrouped));
+      final rest = _sortedCollections(videos, chosen(videos.collections));
       if (groups.isEmpty && rest.isEmpty) return nothing();
       final items = <Object>[...groups, ...rest];
       String name(Object x) => x is VideoGroup ? x.name : (x as VideoCollection).name;
@@ -299,14 +301,15 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: TvTabBar(
+                child: TvNavZone(id: 'types', labels: true, child: TvTabBar(
                   key: const ValueKey('tv-video-types'),
                   labels: labels,
                   selected: _choice.type == null ? 0 : labels.indexOf(_choice.type!),
                   onSelect: (i) => setState(() => _choice = i == 0 ? _choice.copyWith(clear: {'type'}) : _choice.copyWith(type: labels[i])),
-                ),
+                )),
               ),
             ),
+            TvNavZone(id: 'filters', child: Row(mainAxisSize: MainAxisSize.min, children: [
             // Suggested collections (step 5): made only on a yes.
             if (_tab == TvVideoTab.collections && videos.ungrouped.where(isFilm).length >= 2) ...[
               TvButton(
@@ -324,6 +327,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
               primary: _choice.filters > 0,
               onPressed: () => _chooseFilters(context, genres, sounds),
             ),
+            ])),
             const SizedBox(width: 10),
           ]),
         )),
@@ -336,6 +340,7 @@ class _TvVideosScreenState extends State<TvVideosScreen> {
       tab: AppNav.videosTab,
       hints: videos.videos.isEmpty && !videos.busy ? tvEmptyLibraryHints : tvLibraryHints,
       child: TvPage(
+        nav: 'videos',
         title: 'Videos',
         tabs: TvTabBar(
           labels: [for (final t in TvVideoTab.values) t.label],

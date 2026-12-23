@@ -1,0 +1,31 @@
+{
+  "format": "tv-nav/1",
+  "app": "hometunes",
+  "pages": {
+    "videos": {
+      "links": {
+        "filters": {
+          "up": {
+            "to": "actions",
+            "land": "nearest"
+          }
+        },
+        "actions": {
+          "down": {
+            "to": "filters",
+            "land": "nearest"
+          }
+        }
+      }
+    },
+    "search": {
+      "links": {
+        "keyboard": {
+          "down": {
+            "to": "@stay"
+          }
+        }
+      }
+    }
+  }
+}

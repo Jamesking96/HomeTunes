@@ -155,7 +155,7 @@ void main() {
     });
 
     Future<void> pumpPage(WidgetTester tester, _Nav nav, Widget page, {bool tv = false}) async {
-      tester.view.physicalSize = tv ? const Size(960, 540) : const Size(1200, 900);
+      tester.view.physicalSize = tv ? const Size(960, 540) : const Size(1200, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MultiProvider(

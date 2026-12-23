@@ -90,6 +90,7 @@ class TvBookPage extends StatelessWidget {
     ];
 
     return TvDetailPage<_BookRow>(
+      nav: 'book',
       itemHeight: 56,
       header: TvDetailHeader(
         picture: BookCover(book: book, width: 150, radius: 0),
@@ -211,6 +212,7 @@ class TvSeriesPage extends StatelessWidget {
             : (progress.finished == 0 ? 'Play' : 'Play ${progress.next.title}');
 
     return TvDetailPage<Book>(
+      nav: 'series',
       itemHeight: 64,
       header: TvDetailHeader(
         picture: SeriesCover(series: series, width: 150, radius: 0),

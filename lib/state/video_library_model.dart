@@ -56,7 +56,7 @@ class VideoLibraryModel extends ChangeNotifier {
   /// The person's edits (0.2.13; were in [fileName]): edits, chosen pictures and posters, picture
   /// shapes, season titles, special seasons, collection descriptions.
   static const editsFileName = 'video_edits.json';
-  static const editKeys = {'edits', 'pictures', 'posters', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', 'showInfoEdits'};
+  static const editKeys = {'edits', 'pictures', 'posters', 'backdrops', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', 'showInfoEdits'};
 
   /// The person's places (0.2.13; were in [fileName]): places and watched, favourite collections,
   /// speeds, shuffle choices, audio and subtitle choices.
@@ -297,8 +297,9 @@ class VideoLibraryModel extends ChangeNotifier {
   /// [g]'s films that are here now, in its order.
   List<VideoCollection> filmsIn(VideoGroup g) => groups.films(g, (k) => _collectionByKey[k]);
 
-  /// The shows and films that aren't in any group (the Collections tab lists these after the
-  /// groups, so each thing shows once).
+  /// The shows and films that aren't in any group: what "Suggested collections" looks through.
+  /// (Until 23 Dec 2026 the Collections tab only listed these after the groups; now it lists
+  /// every show and film, so putting a film in a collection doesn't take it out of the list.)
   List<VideoCollection> get ungrouped =>
       groups.isEmpty ? collections : [for (final c in collections) if (!groups.contains(c.key)) c];
 
@@ -700,6 +701,11 @@ class VideoLibraryModel extends ChangeNotifier {
     return null;
   }
 
+  /// The wide picture behind [c]'s page (23 Dec 2026): the one the user chose, else the one in its
+  /// folder or from its server; null when there's neither (its page uses a video's picture).
+  String? backdropFile(VideoCollection c) =>
+      _ownPicture(_backdrops[c.key]) ?? _shared([for (final v in c.videos) ?v.backdrop]);
+
   /// A film's or a show's ratings and extra details (Part 7, 10 Dec 2026): a film's own (its main
   /// video's, the first part's for a film in parts), else what its videos' series says.
   VideoInfo? collectionInfo(VideoCollection c) => infoOfCollection(c);
@@ -754,11 +760,13 @@ class VideoLibraryModel extends ChangeNotifier {
 
   /// A season's poster (10 Dec 2026, media redesign Part 6): the one most of [list]'s videos
   /// share (from the season's folder, or downloaded from its server), else null.
-  String? seasonCoverFile(List<VideoItem> list) {
+  String? seasonCoverFile(List<VideoItem> list) => _shared([for (final v in list) ?v.seasonCover]);
+
+  /// The picture most of a collection's videos share, from its folder or downloaded.
+  String? _shared(List<String> pictures) {
     final counts = <String, int>{};
-    for (final v in list) {
-      final s = v.seasonCover;
-      if (s != null) counts[s] = (counts[s] ?? 0) + 1;
+    for (final s in pictures) {
+      counts[s] = (counts[s] ?? 0) + 1;
     }
     final ranked = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
     for (final s in ranked) {
@@ -831,6 +839,8 @@ class VideoLibraryModel extends ChangeNotifier {
       if (t != null) _trackChoices[newKey] = t;
       final poster = _posters.remove(oldKey);
       if (poster != null) _posters[newKey] = poster;
+      final backdrop = _backdrops.remove(oldKey);
+      if (backdrop != null) _backdrops[newKey] = backdrop;
       final shape = _collectionShapes.remove(oldKey);
       if (shape != null) _collectionShapes[newKey] = shape;
       final speed = _speeds.remove(oldKey);
@@ -1235,6 +1245,7 @@ class VideoLibraryModel extends ChangeNotifier {
   // By video id, and by collection key: files in art/video/custom/.
   Map<String, String> _pictures = {};
   Map<String, String> _posters = {};
+  Map<String, String> _backdrops = {};
 
   /// Where chosen pictures are kept (inside the thumbnail folder, whose tidy-up only looks at
   /// its own files, not sub-folders).
@@ -1244,6 +1255,7 @@ class VideoLibraryModel extends ChangeNotifier {
 
   bool hasOwnPicture(VideoItem v) => _pictures.containsKey(v.id);
   bool hasOwnPoster(VideoCollection c) => _posters.containsKey(c.key);
+  bool hasOwnBackdrop(VideoCollection c) => _backdrops.containsKey(c.key);
 
   /// Whether the user wrote [c]'s description (Edit collection), rather than its tvshow.nfo.
   bool hasOwnDescription(VideoCollection c) => _descriptions.containsKey(c.key);
@@ -1269,6 +1281,16 @@ class VideoLibraryModel extends ChangeNotifier {
     await _afterPictureChange();
   }
 
+  /// Gives collection [c]'s page the background [bytes], or with null goes back to the automatic one.
+  Future<void> setBackdrop(VideoCollection c, List<int>? bytes) async {
+    if (bytes == null) {
+      _backdrops.remove(c.key);
+    } else {
+      _backdrops[c.key] = await _keep(bytes);
+    }
+    await _afterPictureChange();
+  }
+
   /// Saves a chosen picture under a name made from its contents (so the same one is kept once,
   /// and a changed picture never shows an old cached copy).
   Future<String> _keep(List<int> bytes) {
@@ -1285,6 +1307,7 @@ class VideoLibraryModel extends ChangeNotifier {
     await _pictureStore.removeUnused({
       ..._pictures.values,
       ..._posters.values,
+      ..._backdrops.values,
       for (final g in groups.all) ?groupPosterFile(g),
     });
   }
@@ -1430,6 +1453,7 @@ class VideoLibraryModel extends ChangeNotifier {
         m is Map ? {for (final e in m.entries) if (e.key is String && e.value is String) e.key as String: e.value as String} : {};
     _pictures = strings(j['pictures']);
     _posters = strings(j['posters']);
+    _backdrops = strings(j['backdrops']);
     Map<String, PictureShape> shapes(Object? m) => {
           for (final e in strings(m).entries)
             if (PictureShape.byName(e.value) != null) e.key: PictureShape.byName(e.value)!
@@ -1500,6 +1524,7 @@ class VideoLibraryModel extends ChangeNotifier {
       if (!shareGroups) 'shareGroups': false,
       if (_pictures.isNotEmpty) 'pictures': _pictures,
       if (_posters.isNotEmpty) 'posters': _posters,
+      if (_backdrops.isNotEmpty) 'backdrops': _backdrops,
       if (_shapes.isNotEmpty) 'shapes': {for (final e in _shapes.entries) e.key: e.value.name},
       if (_collectionShapes.isNotEmpty) 'collectionShapes': {for (final e in _collectionShapes.entries) e.key: e.value.name},
       if (_speeds.isNotEmpty) 'speeds': _speeds,
@@ -1714,6 +1739,7 @@ class VideoLibraryModel extends ChangeNotifier {
         _KeyStore.map(_showInfoEdits),
         _KeyStore.map(_trackChoices),
         _KeyStore.map(_posters),
+        _KeyStore.map(_backdrops),
         _KeyStore.map(_collectionShapes),
         _KeyStore.map(_speeds),
         _KeyStore.map(_seasonTitles),

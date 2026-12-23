@@ -272,7 +272,7 @@ class _CollectionGridState extends State<_CollectionGrid> with AutomaticKeepAliv
     final model = context.watch<VideoLibraryModel>();
     final every = widget.favourites
         ? model.favouriteCollections
-        : (widget.withGroups ? model.ungrouped : model.collections);
+        : model.collections; // films in a collection are here too (23 Dec 2026)
     if (widget.favourites && every.isEmpty) {
       return const EmptyState(
         icon: Icons.favorite_border,

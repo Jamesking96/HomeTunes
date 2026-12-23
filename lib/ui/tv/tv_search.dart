@@ -23,6 +23,7 @@ import 'tv_browse.dart';
 import 'tv_detail.dart' show TvListHeading;
 import 'tv_items.dart';
 import 'tv_keyboard.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 import 'tv_words.dart';
 
@@ -88,6 +89,7 @@ class _TvSearchScreenState extends State<TvSearchScreen> {
       tab: tvSearchTab,
       hints: tvSearchHints,
       child: TvPage(
+        nav: 'search',
         title: 'Search',
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,17 +98,17 @@ class _TvSearchScreenState extends State<TvSearchScreen> {
               canRequestFocus: false,
               skipTraversal: true,
               onKeyEvent: _hardKey,
-              child: _Keyboard(
+              child: TvNavZone(id: 'keyboard', labels: true, child: _Keyboard(
                 query: _query,
                 predictions: _query.trim().isEmpty ? const [] : words.predict(_query, max: TvKeyboard.most),
                 onPredict: _predict,
                 onType: _type,
                 onDelete: _delete,
                 onClear: _clear,
-              ),
+              )),
             ),
             const SizedBox(width: 28),
-            Expanded(child: TvSearchResults(query: _query)),
+            Expanded(child: TvNavZone(id: 'results', child: TvSearchResults(query: _query))),
           ],
         ),
       ),

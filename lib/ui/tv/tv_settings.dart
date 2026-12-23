@@ -22,6 +22,7 @@ import '../widgets/music_access_banner.dart';
 import 'tv_browse.dart';
 import 'tv_focus.dart';
 import 'tv_keyboard.dart';
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import 'tv_widgets.dart';
 
@@ -153,13 +154,31 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
     );
   }
 
-  /// → from the list: into the page showing (the one the remote is on), at its top.
+  /// → from the list: into the page showing (the one the remote is on), at its top, or where it's
+  /// connected to (tv_nav.dart). The page is shown first, as its own connections are the ones used.
   KeyEventResult _listKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
-    final on = _rows.entries.where((r) => r.value.hasPrimaryFocus).map((r) => r.key).firstOrNull;
-    _show(on ?? _page, into: true);
+    final on = _rows.entries.where((r) => r.value.hasPrimaryFocus).map((r) => r.key).firstOrNull ?? _page;
+    void go() {
+      if (_list.currentState?.press('right') != true) _enter();
+    }
+
+    if (on == _page) {
+      _settle?.cancel();
+      go();
+    } else {
+      _show(on);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) go();
+      });
+    }
     return KeyEventResult.handled;
   }
+
+  final _list = GlobalKey<TvNavZoneState>();
+
+  /// The page's id in the remote's connections, from its code name.
+  static String navPart(SettingsPage p) => p.name.toLowerCase();
 
   /// ← at the page's left edge: back to its row in the list (not whichever row is level with it).
   KeyEventResult _paneKey(FocusNode node, KeyEvent e) {
@@ -183,13 +202,15 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
       tab: AppNav.settingsTab,
       hints: tvSettingsHints,
       child: TvPage(
+        nav: 'settings',
+        navPart: navPart(_page),
         title: 'Settings',
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
               width: 250,
-              child: Focus(
+              child: TvNavZone(key: _list, id: 'pages', labels: true, showing: () => _rows[_page], child: Focus(
                 canRequestFocus: false,
                 skipTraversal: true,
                 onKeyEvent: _listKey,
@@ -222,7 +243,7 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
                         onPressed: () => _show(p, into: true),
                       ),
                   ],
-                ),
+                )),
               ),
             ),
             const SizedBox(width: 20),
@@ -252,11 +273,11 @@ class _TvSettingsScreenState extends State<TvSettingsScreen> {
                       child: Focus(
                         focusNode: _pane,
                         onKeyEvent: _paneKey,
-                        child: SettingsHighlight(
+                        child: TvNavZone(id: 'settings', labels: true, headings: true, child: SettingsHighlight(
                           key: ValueKey('${_page.name}/$_opened'),
                           id: _highlight,
                           child: settingsPageBody(_page),
-                        ),
+                        )),
                       ),
                     ),
                   ),

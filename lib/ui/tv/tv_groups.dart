@@ -17,6 +17,7 @@ import 'tv_browse.dart';
 import 'tv_detail.dart';
 import 'tv_items.dart';
 import 'tv_keyboard.dart' show showTvTextInput;
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import 'tv_pictures.dart' show showTvPictureSearch;
 import 'tv_widgets.dart';
@@ -75,7 +76,7 @@ class TvGroupPage extends StatelessWidget {
     final nextVideo = next == null ? null : videos.nextUp(next);
     final started = nextVideo != null && (videos.placeOf(nextVideo.id)?.inProgress ?? false);
     final watched = videos.watchedInGroup(g);
-    return TvPageHintsHere(
+    return TvNavPage(id: 'film-collection', child: TvPageHintsHere(
       hints: tvPageHints,
       child: Material(
         color: AppColors.bg,
@@ -119,7 +120,7 @@ class TvGroupPage extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

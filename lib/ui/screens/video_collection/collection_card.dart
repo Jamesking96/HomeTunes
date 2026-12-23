@@ -214,6 +214,11 @@ Future<void> showCollectionMenu(BuildContext context, VideoCollection c,
       ...groupMenuItems(model, c),
       const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit collection…'))),
       const PopupMenuItem(value: 'poster', child: ListTile(leading: Icon(Icons.image_outlined), title: Text('Change poster…'))),
+      if (opensAsFilm(c) || opensAsShow(c))
+        const PopupMenuItem(
+            key: ValueKey('menu-background'),
+            value: 'background',
+            child: ListTile(leading: Icon(Icons.wallpaper), title: Text('Change background…'))),
       PopupMenuItem(
         value: 'watched',
         child: ListTile(
@@ -257,6 +262,8 @@ Future<void> showCollectionMenu(BuildContext context, VideoCollection c,
       await lib.toggleQuickLink(link);
     case 'edit':
       await showEditCollection(context, c);
+    case 'background':
+      await showCollectionBackgroundOptions(context, c);
     case 'poster':
       await showCollectionPosterOptions(context, c);
     case 'watched':

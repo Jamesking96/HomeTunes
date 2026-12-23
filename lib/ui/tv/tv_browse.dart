@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import '../../state/library_index.dart' show sortKey;
 import '../theme.dart';
 import 'tv_focus.dart';
+import 'tv_nav.dart';
 import 'tv_widgets.dart';
 
 /// The letter [name] is listed under on the A–Z strip: its first letter, ignoring a leading
@@ -84,7 +85,12 @@ class TvPageHints extends StatelessWidget {
 /// Back (0.2.8): from the body, up to [rows] (rows of choices at the top of the body, such as the
 /// Videos tab's types, the last first), then the tabs, before it goes on to the menu.
 class TvPage extends StatefulWidget {
-  const TvPage({super.key, required this.title, this.tabs, this.actions = const [], required this.body, this.rows = const []});
+  const TvPage({super.key, this.nav, this.navPart, required this.title, this.tabs, this.actions = const [], required this.body, this.rows = const []});
+  /// Its id for the remote's connections (tv_nav.dart).
+  final String? nav;
+
+  /// Which of the pages inside it is showing (Settings).
+  final String? navPart;
   final String title;
   final Widget? tabs;
   final List<Widget> actions;
@@ -119,6 +125,11 @@ class _TvPageState extends State<TvPage> {
 
   @override
   Widget build(BuildContext context) {
+    final page = _steps();
+    return widget.nav == null ? page : TvNavPage(id: widget.nav!, part: widget.navPart, child: page);
+  }
+
+  Widget _steps() {
     final page = _page();
     if (widget.tabs == null && widget.rows.isEmpty) return page;
     return TvBackSteps(rungs: [
@@ -143,9 +154,14 @@ class _TvPageState extends State<TvPage> {
               Expanded(
                 child: widget.tabs == null
                     ? const SizedBox.shrink()
-                    : Align(alignment: Alignment.centerLeft, child: Focus(focusNode: _tabs, child: widget.tabs!)),
+                    : Align(alignment: Alignment.centerLeft, child: Focus(focusNode: _tabs, child: TvNavZone(id: 'tabs', labels: true, child: widget.tabs!))),
               ),
-              for (final a in widget.actions) Padding(padding: const EdgeInsets.only(left: 10), child: a),
+              TvNavZone(
+                id: 'actions',
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (final a in widget.actions) Padding(padding: const EdgeInsets.only(left: 10), child: a),
+                ]),
+              ),
             ]),
           ),
           const SizedBox(height: 10),
@@ -170,7 +186,7 @@ class TvButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TvPressable(
+    return TvNavItem.wrap(TvNavItem.idFor(key, icon), TvPressable(
       onPressed: onPressed,
       focusNode: focusNode,
       autofocus: autofocus,
@@ -193,7 +209,7 @@ class TvButton extends StatelessWidget {
           ),
         );
       },
-    );
+    ));
   }
 }
 
@@ -255,7 +271,7 @@ class _TvTabBarState extends State<TvTabBar> {
       // Coming in from outside: onto the tab that's showing, wherever the press came from.
       onFocusChange: (inside) {
         final sel = widget.selected.clamp(0, _nodes.length - 1);
-        if (inside && !_nodes[sel].hasFocus) _nodes[sel].requestFocus();
+        if (inside && !tvGoingToOne && !_nodes[sel].hasFocus) _nodes[sel].requestFocus();
       },
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -492,6 +508,44 @@ class _TvAzGridState<T> extends State<TvAzGrid<T>> {
     super.dispose();
   }
 
+  // For the connections (tv_nav.dart): the grid's first item, and the last one used, wherever it's
+  // scrolled to; and back up to the page's header.
+  void _toStart() {
+    bool go() {
+      // The first thing in it that takes focus: a list can start with a heading.
+      final first = (_nodes.keys.toList()..sort()).where((i) => tvCanGo(_nodes[i]!)).firstOrNull;
+      if (first != null) tvFocusOn(_nodes[first]!, TraversalDirection.up);
+      return first != null;
+    }
+
+    if (!_jumpToTop() && go()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) go();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _toLast() {
+    final i = _focusedIndex;
+    if (i == null || i >= widget.items.length) return _toStart();
+    if (_nodes[i]?.context == null && _scroll.hasClients) {
+      _scroll.jumpTo((_headerExtent + i ~/ _columns * _rowExtent - 120).clamp(0.0, _scroll.position.maxScrollExtent));
+    }
+    _enter();
+  }
+
+  bool _jumpToTop() {
+    if (!_scroll.hasClients || _scroll.position.pixels <= 0) return false;
+    _scroll.jumpTo(0);
+    return true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.header != null) TvNavPageState.of(context)?.toTop = _jumpToTop;
+  }
+
   String? _letterAt(int? i) =>
       (i == null || widget.letterOf == null || i >= widget.items.length) ? null : widget.letterOf!(widget.items[i]);
 
@@ -556,7 +610,11 @@ class _TvAzGridState<T> extends State<TvAzGrid<T>> {
         scrollCacheExtent: const ScrollCacheExtent.pixels(900),
         slivers: [
           if (widget.header != null) SliverToBoxAdapter(child: _HeaderMeasure(onHeight: (h) => _headerExtent = h, child: widget.header!)),
-          SliverPadding(
+          TvNavZone(
+            id: 'items',
+            toStart: _toStart,
+            toLast: _toLast,
+            child: SliverPadding(
             padding: const EdgeInsets.fromLTRB(pad, pad, pad, 64),
             sliver: SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -580,7 +638,7 @@ class _TvAzGridState<T> extends State<TvAzGrid<T>> {
                 child: Align(alignment: Alignment.topLeft, child: widget.itemBuilder(context, widget.items[i], i, _node(i), tileW)),
               ),
             ),
-          ),
+          )),
         ],
       );
       if (!strip) return grid;
@@ -593,12 +651,12 @@ class _TvAzGridState<T> extends State<TvAzGrid<T>> {
             focusNode: _stripNode,
             canRequestFocus: false,
             skipTraversal: true,
-            child: TvLetterStrip(
+            child: TvNavZone(id: 'letters', child: TvLetterStrip(
               available: available,
               current: _stripLetter ?? _letterAt(_focusedIndex) ?? (available.isEmpty ? null : tvLetters.firstWhere(available.contains)),
               onLetter: _jumpTo,
               onEnter: _enter,
-            ),
+            )),
           ),
         ),
       ]);
@@ -632,13 +690,21 @@ class _RenderHeaderMeasure extends RenderProxyBox {
 /// A heading with a row of tiles under it that scrolls sideways (Home's rows). The tiles are
 /// all built (a row holds a few dozen at most), so → always has somewhere to go.
 class TvShelf extends StatelessWidget {
-  const TvShelf({super.key, required this.title, required this.children, this.gap = 18});
+  const TvShelf({super.key, required this.title, required this.children, this.gap = 18, this.nav});
+
+  /// Its zone's id for the remote's connections (tv_nav.dart).
+  final String? nav;
   final String title;
   final List<Widget> children;
   final double gap;
 
   @override
   Widget build(BuildContext context) {
+    final shelf = _shelf();
+    return nav == null ? shelf : TvNavZone(id: nav!, child: shelf);
+  }
+
+  Widget _shelf() {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.textDim)),
       const SizedBox(height: 4),

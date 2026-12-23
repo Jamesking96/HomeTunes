@@ -95,6 +95,10 @@ class VideoItem {
   /// show, `poster.jpg` / `folder.jpg` in its season folder, or a server's season picture.
   final String? seasonCover;
 
+  /// The wide picture behind the top of its film's or show's page (23 Dec 2026): `backdrop.jpg` /
+  /// `fanart.jpg` in the folder, or its server's.
+  final String? backdrop;
+
   /// Its ratings and extra details (Part 7): from its .nfo or the server; null when none.
   final VideoInfo? info;
 
@@ -153,6 +157,7 @@ class VideoItem {
     this.thumb,
     this.cover,
     this.seasonCover,
+    this.backdrop,
     this.info,
     this.showInfo,
     this.subtitles = const [],
@@ -232,6 +237,7 @@ class VideoItem {
         thumb: thumb ?? this.thumb,
         cover: cover,
         seasonCover: seasonCover,
+        backdrop: backdrop,
         info: info,
         showInfo: showInfo,
         subtitles: subtitles,
@@ -250,7 +256,7 @@ class VideoItem {
       _with(thumb: thumb, duration: duration, width: width, height: height);
 
   /// A copy with other pictures: a server video's still and poster, once downloaded (0.2.1).
-  VideoItem withPictures({String? thumb, String? cover, String? seasonCover}) => VideoItem(
+  VideoItem withPictures({String? thumb, String? cover, String? seasonCover, String? backdrop}) => VideoItem(
         id: id,
         path: path,
         title: title,
@@ -274,6 +280,7 @@ class VideoItem {
         thumb: thumb ?? this.thumb,
         cover: cover ?? this.cover,
         seasonCover: seasonCover ?? this.seasonCover,
+        backdrop: backdrop ?? this.backdrop,
         info: info,
         showInfo: showInfo,
         subtitles: subtitles,
@@ -317,6 +324,7 @@ class VideoItem {
         thumb: thumb,
         cover: cover,
         seasonCover: seasonCover,
+        backdrop: backdrop,
         info: info,
         showInfo: showInfo,
         subtitles: subtitles,
@@ -359,6 +367,7 @@ class VideoItem {
         if (thumb != null) 'thumb': thumb,
         if (cover != null) 'cover': cover,
         if (seasonCover != null) 'seasonCover': seasonCover,
+        if (backdrop != null) 'backdrop': backdrop,
         if (info != null) 'info': info!.toJson(),
         if (showInfo != null) 'showInfo': showInfo!.toJson(),
         if (subtitles.isNotEmpty) 'subtitles': subtitles,
@@ -397,6 +406,7 @@ class VideoItem {
       thumb: j['thumb'] as String?,
       cover: j['cover'] as String?,
       seasonCover: j['seasonCover'] as String?,
+      backdrop: j['backdrop'] as String?,
       info: VideoInfo.fromJson(j['info']),
       showInfo: VideoInfo.fromJson(j['showInfo']),
       subtitles: (j['subtitles'] as List? ?? const []).cast<String>(),

@@ -102,6 +102,54 @@ void main() {
         (d) => Directory(d).listSync().whereType<File>().toList()), isNull);
   });
 
+  test('the background: from the folder, or the one chosen', () async {
+    await scan();
+    expect(videos.backdropFile(videos.collectionNamed('Silo')!), isNull);
+    final art = File(p.join(dir.path, 'vids', 'TV', 'Silo', 'Fanart.JPG'))..writeAsBytesSync([1]);
+    await videos.scan();
+    var silo = videos.collectionNamed('Silo')!;
+    expect(videos.backdropFile(silo), art.path);
+    expect(videos.coverFile(silo), endsWith('poster.jpg'));
+    // backdrop.jpg comes before fanart.jpg; a film's own "-backdrop" before either.
+    File(p.join(dir.path, 'vids', 'TV', 'Silo', 'backdrop.png')).writeAsBytesSync([1]);
+    await videos.scan();
+    silo = videos.collectionNamed('Silo')!;
+    expect(videos.backdropFile(silo), endsWith('backdrop.png'));
+    // Chosen in HomeTunes: that one, kept when the show is renamed, until it's taken away.
+    await videos.setBackdrop(silo, [1, 2, 3]);
+    expect(p.isWithin(videos.customPictureDir, videos.backdropFile(silo)!), isTrue);
+    await videos.editCollection(silo, name: 'Silo (2023)');
+    silo = videos.collectionNamed('Silo (2023)')!;
+    expect(videos.hasOwnBackdrop(silo), isTrue);
+    await videos.setBackdrop(silo, null);
+    expect(videos.backdropFile(silo), endsWith('backdrop.png'));
+  });
+
+  testWidgets('a folder of clips on a phone: its name and details have the full width', (tester) async {
+    await tester.runAsync(scan);
+    await show(tester, const SizedBox());
+    tester.view.physicalSize = const Size(360, 780);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ...libraryProviders(lib),
+        ChangeNotifierProvider.value(value: videos),
+        ChangeNotifierProvider(create: (_) => AppNav()),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionContentsPanel(collection: videos.collectionNamed('Holiday')!, onClose: () {}),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final details = tester.getRect(find.textContaining('2 videos').first);
+    expect(details.height, lessThan(45)); // one or two lines, not a letter to a line
+    expect(tester.getRect(find.byKey(const ValueKey('panel-play'))).top, greaterThanOrEqualTo(details.bottom));
+    expect(tester.getRect(find.byKey(const ValueKey('panel-close'))).top, lessThan(details.bottom));
+  });
+
   testWidgets('a show opens its own page: season cards, the next one\'s episodes listed, others on a tap', (tester) async {
     await tester.runAsync(scan);
     final silo = videos.collectionNamed('Silo')!;

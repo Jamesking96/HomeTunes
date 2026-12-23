@@ -27,6 +27,7 @@ import 'package:hometunes/ui/theme.dart';
 import 'package:hometunes/ui/tv/tv_focus.dart';
 import 'package:hometunes/ui/tv/tv_items.dart';
 import 'package:hometunes/ui/tv/tv_keyboard.dart';
+import 'package:hometunes/ui/tv/tv_nav.dart';
 import 'package:hometunes/ui/tv/tv_settings.dart';
 import 'package:hometunes/ui/tv/tv_shell.dart';
 import 'package:path/path.dart' as p;
@@ -426,6 +427,118 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(focusedKey(), 'tv-below');
       expect(value, greaterThan(0.5));
+    });
+  });
+
+  // The TV Navigation Designer's deeper level (23 Dec 2026): each settings page, the sections its
+  // headings make, and the switches, choices and buttons in them.
+  group('connections in Settings', () {
+    tearDown(() => TvNavMap.current = const TvNavMap({}));
+    void connect(Map<String, Map<String, Map<String, Map<String, String>>>> pages) =>
+        TvNavMap.current = TvNavMap.fromJson({'pages': {for (final e in pages.entries) e.key: {'links': e.value}}});
+    FocusNode focus() => FocusManager.instance.primaryFocus!;
+    TvNavPageState page() => TvNavPageState.showing!;
+    // "section/setting", or "pages/row" in the list.
+    String at() {
+      for (final z in page().zones.values) {
+        if (z.widget.headings) {
+          for (final p in z.parts) {
+            if (p.nodes.contains(focus())) return '${p.id}/${TvNavItem.of(focus())}';
+          }
+        } else if (z.nodes.contains(focus())) {
+          return '${z.widget.id}/${TvNavItem.of(focus())}';
+        }
+      }
+      return '?';
+    }
+
+    Future<void> press(WidgetTester tester, LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(WidgetTester tester, String name) async {
+      await pumpApp(tester);
+      nav.selectTab(AppNav.settingsTab);
+      await tester.pumpAndSettle();
+      final row = page().zones['pages']!.nodes.firstWhere((n) => n.debugLabel == 'tv settings $name');
+      row.requestFocus();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(page().ids, ['settings-$name', 'settings']);
+    }
+
+    testWidgets('its sections and settings have names, and the arrows are as ever without connections', (tester) async {
+      await open(tester, 'playback');
+      final sections = page().zones['settings']!.parts;
+      expect(sections.first.id, 'sound');
+      expect([for (final n in sections.first.nodes) TvNavItem.of(n)], containsAll(['equaliser', 'gapless', 'replaygain']));
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(at(), 'sound/equaliser');
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(at(), 'pages/playback');
+    });
+
+    testWidgets('from the list straight to a setting, on to one far down the page, and to another page', (tester) async {
+      connect({
+        'settings-playback': {
+          'pages/playback': {'right': {'to': 'sound/gapless'}},
+          'sound/gapless': {'right': {'to': 'recently-played', 'land': 'first'}},
+          'recently-played': {'left': {'to': 'pages/videos'}},
+        },
+      });
+      await open(tester, 'playback');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(at(), 'sound/gapless');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(at(), startsWith('recently-played/'));
+      expect(focus().rect.bottom, lessThanOrEqualTo(540)); // scrolled to
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(at(), 'pages/videos');
+      expect(page().ids.first, 'settings-videos');
+    });
+
+    testWidgets("a section's edge, then the whole page's; Settings' own go for every page", (tester) async {
+      connect({
+        'settings': {
+          'settings': {'back': {'to': 'pages', 'land': 'first'}},
+          'pages': {'right': {'to': 'settings', 'land': 'first'}},
+        },
+        'settings-playback': {
+          'sound': {'down': {'to': 'pages'}},
+        },
+      });
+      await open(tester, 'playback');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(at(), 'sound/equaliser');
+      final inSound = page().zones['settings']!.parts.first.nodes.length;
+      for (var i = 0; i < inSound + 2 && at().startsWith('sound/'); i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(at(), 'pages/playback'); // the row of the page showing
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.goBack, physicalKey: PhysicalKeyboardKey.browserBack, platform: 'web'), isTrue);
+      await tester.pumpAndSettle();
+      expect(at(), 'pages/playback');
+    });
+
+    testWidgets('→ quickly after ↓ uses the connections of the page arrived at', (tester) async {
+      connect({
+        'settings-playback': {'pages': {'right': {'to': 'recently-played', 'land': 'first'}}},
+      });
+      await open(tester, 'playback');
+      final rows = page().zones['pages']!.nodes;
+      rows[rows.indexWhere((n) => n.debugLabel == 'tv settings playback') - 1].requestFocus();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(page().ids.first, isNot('settings-playback'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 20)); // before the page is shown
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(page().ids.first, 'settings-playback');
+      expect(at(), startsWith('recently-played/'));
     });
   });
 }

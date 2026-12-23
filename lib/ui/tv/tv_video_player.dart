@@ -48,6 +48,7 @@ import 'tv_browse.dart';
 import 'tv_detail.dart' show TvIconButton;
 import 'tv_focus.dart' show TvRegion, tvActivateKeys;
 import 'tv_menus.dart' show tvNotice;
+import 'tv_nav.dart';
 import 'tv_options.dart';
 import 'tv_seek_bar.dart';
 
@@ -410,7 +411,7 @@ class _TvVideoViewState extends State<TvVideoView> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: Focus(
+        body: TvNavPage(id: 'video-player', child: Focus(
           onKeyEvent: _key,
           child: Stack(
             fit: StackFit.expand,
@@ -450,7 +451,7 @@ class _TvVideoViewState extends State<TvVideoView> {
                 Positioned(right: 40, bottom: _shown ? 170 : 40, child: _skipButton()),
             ],
           ),
-        ),
+        )),
       ),
     );
   }
@@ -546,7 +547,7 @@ class _TvVideoViewState extends State<TvVideoView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TvSeekBar(
+              TvNavZone(id: 'bar', child: TvSeekBar(
                 key: const ValueKey('tv-video-bar'),
                 controller: _bar,
                 focusNode: _barNode,
@@ -566,11 +567,11 @@ class _TvVideoViewState extends State<TvVideoView> {
                         !_s.settings.settings.video.videoSeekPreview
                     ? null
                     : (target, length) => _PreviewPicture(previewer: widget.previewer!, target: target, length: length),
-              ),
+              )),
               const SizedBox(height: 12),
               // Its own region (23 Oct): ← → go by where the buttons are, so moving left out of the
               // scrolling part on the right reaches +s, −s and Play instead of losing its way.
-              TvRegion(child: Row(
+              TvRegion(child: TvNavZone(id: 'buttons', child: Row(
                 children: [
                   TvIconButton(
                     key: const ValueKey('tv-video-play'),
@@ -637,7 +638,7 @@ class _TvVideoViewState extends State<TvVideoView> {
                     ),
                   ),
                 ],
-              )),
+              ))),
             ],
           ),
         ),

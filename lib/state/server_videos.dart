@@ -359,7 +359,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   static const progressEvery = Duration(seconds: 10);
 
   /// The picture sizes asked for: a video's own (wide) and a collection's poster.
-  static const thumbWidth = 640, posterWidth = 500, personWidth = 200;
+  static const thumbWidth = 640, posterWidth = 500, personWidth = 200, backdropWidth = 1280;
 
   static String _thisDevice() {
     try {
@@ -1018,15 +1018,15 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// Puts the downloaded pictures on the videos.
   void _applyPictures(ServerEntry s, List<ServerPicture> jobs, Set<String> existing) {
     final st = _of(s.id);
-    final thumbs = <String, String>{}, covers = <String, String>{}, seasons = <String, String>{};
+    final thumbs = <String, String>{}, covers = <String, String>{}, seasons = <String, String>{}, backdrops = <String, String>{};
     for (final j in jobs) {
       if (j.person || !existing.contains(p.normalize(j.file))) continue;
-      (j.season ? seasons : (j.cover ? covers : thumbs))[j.videoId] = j.file;
+      (j.backdrop ? backdrops : (j.season ? seasons : (j.cover ? covers : thumbs)))[j.videoId] = j.file;
     }
     st.videos = [
       for (final v in st.videos)
-        if (thumbs[v.id] != null || covers[v.id] != null || seasons[v.id] != null)
-          v.withPictures(thumb: thumbs[v.id], cover: covers[v.id], seasonCover: seasons[v.id])
+        if (thumbs[v.id] != null || covers[v.id] != null || seasons[v.id] != null || backdrops[v.id] != null)
+          v.withPictures(thumb: thumbs[v.id], cover: covers[v.id], seasonCover: seasons[v.id], backdrop: backdrops[v.id])
         else
           v,
     ];
@@ -1360,10 +1360,13 @@ class ServerPicture {
   /// The season's poster (10 Dec 2026, media redesign Part 6).
   final bool season;
 
+  /// The wide picture behind the film's or show's page (23 Dec 2026).
+  final bool backdrop;
+
   /// A cast member's photo (Part 7): kept for the details, not put on the video.
   final bool person;
   const ServerPicture(this.videoId, this.itemId, this.type, this.tag, this.file, this.width,
-      {this.cover = false, this.season = false, this.person = false});
+      {this.cover = false, this.season = false, this.backdrop = false, this.person = false});
 }
 
 /// A subtitle file the server keeps beside a video, as kept in [VideoItem.subtitles]. Null for
@@ -1597,12 +1600,21 @@ VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, S
     }
     if (tags['Primary'] is String) add(itemId, 'Primary', tags['Primary'] as String, ServerVideosModel.posterWidth, cover: true);
   }
+  // The wide picture behind its page (23 Dec 2026): the series' or the film's backdrop, which the
+  // server takes from backdrop.jpg / fanart.jpg in the folder, or finds online. Its own file name:
+  // a film's small copy of the same picture may be its thumbnail.
+  final wide = episode ? (show?['BackdropImageTags'] ?? j['ParentBackdropImageTags']) : backdrops;
+  final wideOf = episode ? seriesId : itemId;
+  if (wideOf != null && wide is List && wide.isNotEmpty && wide.first is String) {
+    final tag = wide.first as String;
+    jobs.add(ServerPicture(id, wideOf, 'Backdrop', tag, file(wideOf, 'BackdropWide', tag), ServerVideosModel.backdropWidth, backdrop: true));
+  }
   // [existing] (0.2.12): the picture files already downloaded, listed once per sync in the
   // background, instead of asking the disk about each one here (about 12,000 checks for the
   // user's ~5,900 videos, on the thread that draws the screen).
-  String? have(bool cover, {bool season = false}) {
+  String? have(bool cover, {bool season = false, bool backdrop = false}) {
     for (final x in jobs) {
-      if (!x.person && x.cover == cover && x.season == season && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
+      if (!x.person && x.cover == cover && x.season == season && x.backdrop == backdrop && (existing?.contains(p.normalize(x.file)) ?? File(x.file).existsSync())) return x.file;
     }
     return null;
   }
@@ -1631,6 +1643,7 @@ VideoInfo? jellyfinInfo(Map<String, dynamic> j, String Function(String person, S
     thumb: have(false),
     cover: have(true),
     seasonCover: have(false, season: true),
+    backdrop: have(false, backdrop: true),
     info: jellyfinInfo(j, (person, tag) {
       final f = file(person, 'Primary', tag);
       jobs.add(ServerPicture(id, person, 'Primary', tag, f, ServerVideosModel.personWidth, person: true));

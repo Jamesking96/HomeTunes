@@ -9,6 +9,7 @@ import '../../profiles/profile_pin.dart';
 import '../../profiles/profile_ui.dart';
 import '../../theme.dart';
 import '../../tv/tv_focus.dart' show tvModeOf;
+import '../../tv/tv_nav.dart' show TvNavItem;
 import '../../tv/tv_options.dart';
 import 'settings_widgets.dart';
 
@@ -228,7 +229,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
       if (_busy) const LinearProgressIndicator(),
       if (m.on)
         // 8 Nov: open straight into the last one used (on at first), or ask each time.
-        SwitchListTile(
+        TvNavItem(id: 'profiles-open-last', child: SwitchListTile(
           key: const ValueKey('profiles-open-last'),
           title: const Text('Open with the last profile used'),
           subtitle: Text(m.openLast
@@ -237,7 +238,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
               : 'Off: HomeTunes asks who\'s listening each time it opens'),
           value: m.openLast,
           onChanged: _busy ? null : (v) => m.setOpenLast(v),
-        ),
+        )),
       if (m.on) ...[
         SettingTarget('profiles-list', child: Column(children: [
           for (final p in m.profiles)
@@ -266,7 +267,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
         ])),
         // Phase 5: an optional PIN for the profile in use.
         if (m.current case final me?)
-          ListTile(
+          TvNavItem(id: 'profiles-pin', child: ListTile(
             key: const ValueKey('profiles-pin'),
             leading: Icon(me.hasPin ? Icons.lock_outline : Icons.lock_open_outlined),
             title: Text(me.hasPin ? 'PIN for ${me.name}: on' : 'PIN for ${me.name}'),
@@ -276,7 +277,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                     : 'Off: anyone can switch to ${me.name}. Set a PIN so it\'s asked for',
                 style: TextStyle(color: AppColors.textDim)),
             onTap: _busy ? null : () => _pin(m),
-          ),
+          )),
         SettingTarget('profiles-add', child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.add)),
           title: const Text('Add a profile'),

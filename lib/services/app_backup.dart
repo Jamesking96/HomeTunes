@@ -64,7 +64,7 @@ class AppBackup {
   /// parts to their own files when it next opens them. Null when there's nothing.
   static Future<Map<String, dynamic>?> videosAll(Storage storage, {Storage? personal}) async {
     const personalKeys = {
-      'edits', 'pictures', 'posters', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', // video_edits.json
+      'edits', 'pictures', 'posters', 'backdrops', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', // video_edits.json
       'places', 'favourites', 'speeds', 'shuffle', 'trackChoices', // video_places.json
     };
     final shared = await storage.read('videos.json');
@@ -493,6 +493,7 @@ class AppBackup {
           // Pictures the user chose for videos and collections: the backup's win.
           'pictures': {...part(cv, 'pictures'), ...part(bv, 'pictures')},
           'posters': {...part(cv, 'posters'), ...part(bv, 'posters')},
+          'backdrops': {...part(cv, 'backdrops'), ...part(bv, 'backdrops')},
           // Picture shapes and speeds per video / collection: the backup's win.
           'shapes': {...part(cv, 'shapes'), ...part(bv, 'shapes')},
           'collectionShapes': {...part(cv, 'collectionShapes'), ...part(bv, 'collectionShapes')},
@@ -692,7 +693,7 @@ class AppBackup {
         }
       }
       // So must the pictures chosen for videos and collections (they're copied there).
-      for (final key in const ['pictures', 'posters']) {
+      for (final key in const ['pictures', 'posters', 'backdrops']) {
         final m = json[key];
         if (m is Map) m.removeWhere((_, v) => v is! String || !p.isWithin(artDir, p.normalize(v)));
       }
