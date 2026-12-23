@@ -38,6 +38,7 @@ import '../theme.dart';
 import 'always_on_top_button.dart';
 import 'listening_controls.dart' show SkipIcon;
 import 'player_controls.dart' show SeekBar, VolumeControl;
+import 'turn_full_screen.dart';
 import '../../state/settings/settings_groups.dart' as prefs;
 
 /// How far the video may drift from the song before it jumps back into step (0.1.56: was 0.4 s;
@@ -144,6 +145,8 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
   late final VideoStats? _stats = VideoStats.forPlayer(_video, 'Music video');
   // Reaches the Video widget to go full screen.
   final GlobalKey<VideoState> _videoKey = GlobalKey<VideoState>();
+  // Turning the phone sideways goes full screen, and upright comes back (23 Dec 2026).
+  final TurnFullScreen _turn = TurnFullScreen();
   late final PlayerModel _song;
   final List<StreamSubscription> _subs = [];
 
@@ -339,13 +342,20 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
                 child: Video(
                   key: _videoKey,
                   controller: _controller,
-                  controls: (state) => MusicVideoControls(
-                    enlarged: widget.enlarged,
-                    onToggleEnlarge: widget.onToggleEnlarge,
-                    overlay: widget.overlayControls,
-                    onClose: widget.onClose,
+                  controls: (state) => TurnFullScreenWatcher(
+                    turn: _turn,
+                    playing: () => _video.state.playing && (_video.state.width ?? 0) > 0,
+                    changes: [_video.stream.playing, _video.stream.width],
+                    child: MusicVideoControls(
+                      enlarged: widget.enlarged,
+                      onToggleEnlarge: widget.onToggleEnlarge,
+                      overlay: widget.overlayControls,
+                      onClose: widget.onClose,
+                    ),
                   ),
                   fill: Colors.black,
+                  onEnterFullscreen: _turn.onEnter,
+                  onExitFullscreen: _turn.onExit,
                   // The video plays and pauses with the song; see didChangeAppLifecycleState.
                   pauseUponEnteringBackgroundMode: false,
                 ),

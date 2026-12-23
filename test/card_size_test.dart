@@ -1,6 +1,7 @@
 // Card size for the Library, Audiobooks and Videos grids (14 Dec 2026): Automatic keeps the old
 // rule (fill the row, at most 8 across); a fixed size keeps the card's width, so a wide window
 // fits more; each page has its own, saved in settings.json; the page's button and Settings change it.
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hometunes/state/settings/setting.dart';
@@ -32,6 +33,44 @@ void main() {
     }
     expect(tvTileWidth(132, CardSize.auto), 132);
     expect(tvTileWidth(132, CardSize.large), closeTo(171.6, 0.01));
+  });
+
+  test('on a phone the cards are a share of its screen, and every size differs', () {
+    const sizes = [CardSize.extraSmall, CardSize.small, CardSize.medium, CardSize.large, CardSize.extraLarge];
+    for (final side in const <double>[320, 360, 411, 480]) {
+      for (final page in CardPage.values) {
+        expect([for (final s in sizes) phoneCardColumns(side, side, page, s)], [5, 4, 3, 2, 1]);
+        // An artist page's grid is 16 px narrower: the same number across.
+        expect([for (final s in sizes) phoneCardColumns(side - 16, side, page, s)], [5, 4, 3, 2, 1]);
+      }
+      expect(phoneCardColumns(side, side, CardPage.library, CardSize.auto), 3);
+      expect(phoneCardColumns(side, side, CardPage.audiobooks, CardSize.auto), 3);
+      expect(phoneCardColumns(side, side, CardPage.videos, CardSize.auto), 2);
+    }
+    // On its side: more of about the same size.
+    expect(phoneCardColumns(914, 411, CardPage.library, CardSize.medium), 7);
+  });
+
+  testWidgets('phones, tablets and computers each get their own rule', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    Future<int> across(Size size) async {
+      tester.view.physicalSize = size;
+      late int n;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (context) {
+          n = cardColumnsOf(context, CardPage.videos, size.width);
+          return const SizedBox();
+        }),
+      ));
+      return n;
+    }
+
+    expect(await across(const Size(411, 914)), 2);
+    expect(await across(const Size(800, 1280)), 3); // a tablet: as before
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    expect(await across(const Size(411, 914)), 1); // a narrow PC window: as before
+    debugDefaultTargetPlatformOverride = null;
   });
 
   test('each page keeps its own size, saved and read back; Automatic isn\'t written', () {

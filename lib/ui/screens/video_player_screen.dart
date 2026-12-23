@@ -49,6 +49,7 @@ import '../widgets/popout_ui.dart';
 import '../widgets/listening_controls.dart' show SpeedButton;
 import '../widgets/seek_preview_overlay.dart';
 import '../widgets/skip_segment_ui.dart';
+import '../widgets/turn_full_screen.dart';
 import '../widgets/video_controls_look.dart';
 import '../widgets/video_sleep_button.dart';
 import 'edit_video.dart';
@@ -273,6 +274,9 @@ class _VideoPageState extends State<_VideoPage> {
   final GlobalKey<VideoState> _videoKey = GlobalKey<VideoState>();
   late final prefs.AppSettings _settings;
 
+  /// Turning the phone sideways goes full screen, and upright comes back (23 Dec 2026).
+  final TurnFullScreen _turn = TurnFullScreen();
+
   /// Everything about playing (refactor phase 5): opening, previous / next, Up next, tracks,
   /// speed, places, the equaliser, the music and the bottom bar. This page only draws it.
   late final VideoSession _session;
@@ -416,7 +420,7 @@ class _VideoPageState extends State<_VideoPage> {
           ),
         ),
       // Up next, or Next episode as the credits start (Part 9): skip_segment_ui.dart.
-      if (upNext != null) Positioned(right: 16, bottom: 80, child: UpNextCard(session: s)),
+      if (upNext != null) Positioned(right: 16, bottom: overVideoBottom(full: false, desktop: 80), child: UpNextCard(session: s)),
     ]);
 
     // Enlarged: the video fills the page, with a small bar to shrink it again.

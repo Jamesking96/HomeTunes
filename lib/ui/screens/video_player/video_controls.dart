@@ -251,6 +251,7 @@ extension _VideoPageControls on _VideoPageState {
         bar: phoneBar,
         skipBack: Duration(seconds: back),
         skipForward: Duration(seconds: ahead),
+        full: full,
         top: full ? fullTop : const []);
     MaterialDesktopVideoControlsThemeData desktop({bool full = false}) =>
         desktopControlsTheme(look, accent, bar: desktopBar, keys: keys, top: full ? fullTop : const []);
@@ -264,10 +265,17 @@ extension _VideoPageControls on _VideoPageState {
           key: _videoKey,
           controller: _controller,
           fill: Colors.black,
+          onEnterFullscreen: _turn.onEnter,
+          onExitFullscreen: _turn.onExit,
           // The mouse wheel: 5 s skips over the progress bar, volume elsewhere (30 Sep).
           // 0.1.84: the picture and time above the progress bar while moving through the video.
           // (Part 9) Skip intro and, in full screen, Next episode: over the picture, in the controls.
-          controls: (state) => SegmentOverlay(
+          // Turning the phone goes in and out of full screen (23 Dec 2026).
+          controls: (state) => TurnFullScreenWatcher(
+            turn: _turn,
+            playing: () => player.state.playing && (player.state.width ?? 0) > 0,
+            changes: [player.stream.playing, player.stream.width],
+            child: SegmentOverlay(
             session: _session,
             child: VideoWheel(
               player: player,
@@ -287,7 +295,7 @@ extension _VideoPageControls on _VideoPageState {
                 onActivate: player.playOrPause,
                 child: AdaptiveVideoControls(state),
               )),
-          ),
+          )),
           // With libass the engine draws the subtitles into the picture; the app's own text
           // subtitles would show them twice.
           subtitleViewConfiguration: subtitleView(size: context.select<prefs.VideoSettings, double>((v) => v.subtitleSize)),

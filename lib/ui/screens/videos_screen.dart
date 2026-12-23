@@ -407,7 +407,7 @@ class _CollectionGridState extends State<_CollectionGrid> with AutomaticKeepAliv
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
           // Its card size (14 Dec 2026).
-          final cols = prefs.cardColumns(c.maxWidth, 250, cardSizeOf(context, prefs.CardPage.videos), autoMin: 1);
+          final cols = cardColumnsOf(context, prefs.CardPage.videos, c.maxWidth);
           final itemWidth = (c.maxWidth - 16) / cols;
           return CustomScrollView(slivers: [
             // Suggested collections (step 5, 9 Nov 2026): made only on a yes.
@@ -663,7 +663,7 @@ class _AllVideosTabState extends State<_AllVideosTab> with AutomaticKeepAliveCli
       Expanded(
         child: LayoutBuilder(builder: (context, c) {
           // Its card size (14 Dec 2026).
-          final cols = prefs.cardColumns(c.maxWidth, 250, cardSizeOf(context, prefs.CardPage.videos), autoMin: 1);
+          final cols = cardColumnsOf(context, prefs.CardPage.videos, c.maxWidth);
           final itemWidth = (c.maxWidth - 16) / cols;
           return CustomScrollView(slivers: [
             SliverToBoxAdapter(

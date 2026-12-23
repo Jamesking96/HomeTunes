@@ -18,6 +18,7 @@ import 'package:media_kit_video/media_kit_video.dart' show isFullscreen;
 import '../../models/video_segments.dart';
 import '../../state/video_session.dart';
 import '../theme.dart';
+import 'video_controls_look.dart' show overVideoBottom;
 
 /// "Next episode in 10 s", "Next episode", "Up next in 10 s", "Up next (shuffled) in 10 s".
 String upNextHeading(VideoSession s) {
@@ -150,7 +151,7 @@ class SegmentOverlay extends StatelessWidget {
       child,
       Positioned(
         right: 16,
-        bottom: 88,
+        bottom: overVideoBottom(full: full, desktop: 88),
         child: ListenableBuilder(
           listenable: session,
           builder: (context, _) => full && session.upNext != null
