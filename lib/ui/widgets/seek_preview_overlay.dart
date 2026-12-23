@@ -279,7 +279,9 @@ class SeekPreviewOverlayState extends State<SeekPreviewOverlay> {
     final along = track ?? outer;
     if (!along.hasSize || along.size.width <= 0) return null;
     Rect rect(RenderBox b) => me.globalToLocal(b.localToGlobal(Offset.zero)) & b.size;
-    return (bar: rect(outer), track: rect(along));
+    // The phone's bar has a gap under it with the player's buttons in (23 Dec 2026): only the bar
+    // itself counts, or pressing one of them would show the preview.
+    return (bar: rect(bar.widget is MaterialSeekBar ? along : outer), track: rect(along));
   }
 
   void _show(Offset local, ({Rect bar, Rect track}) w) {

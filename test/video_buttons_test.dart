@@ -19,6 +19,19 @@ void main() {
     expect(phone.topButtonBar, hasLength(1));
   });
 
+  test('the phone\'s timeline has its own strip above the buttons, and nothing sits on it', () {
+    for (final full in [false, true]) {
+      final t = phoneControlsTheme(VideoPlayerLook.standard, Colors.blue,
+          bar: const [], skipBack: const Duration(seconds: 10), skipForward: const Duration(seconds: 10), full: full);
+      expect(t.seekBarMargin.bottom, greaterThanOrEqualTo(t.bottomButtonBarMargin.bottom + t.buttonBarHeight));
+      expect(t.seekBarContainerHeight, greaterThanOrEqualTo(44));
+      // Skip intro and Up next go above it.
+      expect(overVideoBottom(full: full, desktop: 88), greaterThanOrEqualTo(t.seekBarMargin.bottom + t.seekBarContainerHeight));
+      // Everything fits in a 16:9 picture across an upright phone, with room for play / pause.
+      if (!full) expect(360 * 9 / 16 - t.buttonBarHeight - t.seekBarMargin.bottom - t.seekBarContainerHeight, greaterThan(56));
+    }
+  });
+
   testWidgets('skip icons can be white over a video', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Row(children: [

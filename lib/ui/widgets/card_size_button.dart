@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/settings/settings_groups.dart' as prefs;
 import '../screens/settings/settings_widgets.dart' show ChoiceTile;
+import 'turn_full_screen.dart' show phoneSideOf;
 
 class CardSizeButton extends StatelessWidget {
   const CardSizeButton({super.key, required this.page});
@@ -53,7 +54,9 @@ class CardSizeTile extends StatelessWidget {
       title: 'Card size',
       subtitle: now == prefs.CardSize.auto
           ? 'The $what grow to fill each row (up to 8 across). Just for this device.'
-          : 'The $what keep this size, so a bigger window fits more across. Just for this device.',
+          : phoneSideOf(context) != null
+              ? 'Sized to this phone\'s screen: ${prefs.phoneCardsAcross(page, now)} across when it\'s upright. Just for this device.'
+              : 'The $what keep this size, so a bigger window fits more across. Just for this device.',
       value: now,
       options: prefs.CardSize.values,
       label: (s) => s.label,
@@ -66,9 +69,18 @@ class CardSizeTile extends StatelessWidget {
 prefs.CardSize cardSizeOf(BuildContext context, prefs.CardPage page) =>
     Provider.of<prefs.LayoutSettings?>(context)?.cardSize(page) ?? prefs.CardSize.auto;
 
-/// How many Library cards (albums, artists) go across [width] (about 190 px each at Automatic).
-int libraryColumns(BuildContext context, double width) =>
-    prefs.cardColumns(width, 190, cardSizeOf(context, prefs.CardPage.library));
+/// How many of [page]'s cards go across [width]. On a phone the cards are a share of its screen
+/// (23 Dec 2026); elsewhere about 190 px each (videos 250 px) at the usual size.
+int cardColumnsOf(BuildContext context, prefs.CardPage page, double width) {
+  final size = cardSizeOf(context, page);
+  final side = phoneSideOf(context);
+  if (side != null) return prefs.phoneCardColumns(width, side, page, size);
+  final videos = page == prefs.CardPage.videos;
+  return prefs.cardColumns(width, videos ? 250 : 190, size, autoMin: videos ? 1 : 2);
+}
+
+/// How many Library cards (albums, artists) go across [width].
+int libraryColumns(BuildContext context, double width) => cardColumnsOf(context, prefs.CardPage.library, width);
 
 /// A Library grid across [width]: its card size, each card [aspect] (width / height) as before but
 /// never too short for its picture plus [text] px of lines under it (small sizes, 14 Dec 2026).

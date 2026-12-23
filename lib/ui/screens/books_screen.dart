@@ -432,7 +432,7 @@ class _BookTabState extends State<_BookTab> with AutomaticKeepAliveClientMixin {
     return LayoutBuilder(
       builder: (context, c) {
         // Its card size (14 Dec 2026).
-        final cols = prefs.cardColumns(c.maxWidth, 190, cardSizeOf(context, prefs.CardPage.audiobooks));
+        final cols = cardColumnsOf(context, prefs.CardPage.audiobooks, c.maxWidth);
         // 16 = the 8 px padding on each side of the grid.
         final itemWidth = (c.maxWidth - 16) / cols;
         final grid = SliverGridDelegateWithFixedCrossAxisCount(

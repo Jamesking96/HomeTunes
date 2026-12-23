@@ -6,6 +6,7 @@
 // inherit anything from the page). Each button in the bar is wrapped in a
 // [ButtonBacking]: a soft halo or a disc in the opposite shade to the buttons, so
 // they can be seen over a black scene as well as a white one.
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -120,6 +121,29 @@ MaterialDesktopVideoControlsThemeData desktopControlsTheme(
   );
 }
 
+/// The phone's bottom controls (23 Dec 2026, the user: the timeline "is too small and can't be
+/// grabbed when near other overlay buttons"). media_kit draws its 2.4 px timeline in the same
+/// strip as the button row, with the buttons on top, so they took the touch. Here it has a strip
+/// of its own above the buttons: a thicker line in the middle of a [height] px tall touch area.
+abstract final class PhoneSeekBar {
+  static const height = 44.0, line = 5.0, thumb = 20.0, buttons = 48.0;
+
+  /// The gap under the buttons (more in full screen, clear of the swipe-up edge).
+  static double gap({required bool full}) => full ? 20 : 4;
+
+  /// Where the touch area ends, measured up from the bottom of the picture: anything else over
+  /// the video (Skip intro, Up next) sits above this.
+  static double top({required bool full}) => gap(full: full) + buttons + height;
+}
+
+/// Whether media_kit shows its touch controls here (AdaptiveVideoControls' own rule).
+bool get touchVideoControls =>
+    defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+/// How far up the buttons over the video (Skip intro, Up next) sit: above the timeline.
+double overVideoBottom({required bool full, required double desktop}) =>
+    touchVideoControls ? PhoneSeekBar.top(full: full) + 4 : desktop;
+
 /// media_kit's phone controls, in the chosen look. The backdrop dims the whole picture
 /// while the controls show; it follows the backing (the default 40% when there's none).
 MaterialVideoControlsThemeData phoneControlsTheme(
@@ -129,6 +153,7 @@ MaterialVideoControlsThemeData phoneControlsTheme(
   required Duration skipBack,
   required Duration skipForward,
   List<Widget> top = const [],
+  bool full = false,
 }) {
   final buttons = look.buttons(accent), seek = look.seek(accent), track = look.seekTrack(accent);
   final shade = isLightColour(buttons) ? Colors.black : Colors.white;
@@ -140,6 +165,14 @@ MaterialVideoControlsThemeData phoneControlsTheme(
     seekOnDoubleTapBackwardDuration: skipBack,
     seekOnDoubleTapForwardDuration: skipForward,
     backdropColor: shade.withValues(alpha: look.backing == VideoButtonBacking.none ? 0.4 : look.backingStrength * 0.75),
+    buttonBarHeight: PhoneSeekBar.buttons,
+    bottomButtonBarMargin: EdgeInsets.only(left: 16, right: 8, bottom: PhoneSeekBar.gap(full: full)),
+    // The timeline's own strip, above the buttons.
+    seekBarMargin: EdgeInsets.only(left: 20, right: 20, bottom: PhoneSeekBar.gap(full: full) + PhoneSeekBar.buttons),
+    seekBarContainerHeight: PhoneSeekBar.height,
+    seekBarAlignment: Alignment.center,
+    seekBarHeight: PhoneSeekBar.line,
+    seekBarThumbSize: PhoneSeekBar.thumb,
     buttonBarButtonSize: look.size.phone,
     buttonBarButtonColor: buttons,
     seekBarColor: track,

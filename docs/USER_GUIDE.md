@@ -357,6 +357,8 @@ folds it down to icons and opens it again.
 **Card size:** Albums, Artists (as a grid), Audiobooks and every Videos tab have a card-size button
 beside Sort and Filter: **Automatic** (the cards grow to fill each row, up to 8 across) or **Extra
 small** to **Extra large**, where the cards keep their size and a bigger window fits more across.
+On a phone the sizes follow its screen: from 5 across (Extra small) to 1 (Extra large) when it's
+upright, and more of the same size when it's on its side.
 Library, Audiobooks and Videos each keep their own, and each device keeps its own. The same choice
 is in **Settings › Music**, **Audiobooks** and **Videos** (on a TV, there).
 
@@ -487,7 +489,10 @@ again). Quick links only show on a computer, where there's a sidebar.
     shows a small example picture with subtitles at the size you pick. A round
     **Enlarge** button sits in the top corner of the picture (**Shrink** once it's enlarged, and
     **Leave full screen** in full screen); **Full screen** is in the bottom corner with the other
-    controls. The same buttons are below the video too, with more. On a PC, Space, the arrow keys, F and Esc work, and the mouse wheel over
+    controls. On a phone, turning it sideways while a video plays goes full screen by itself, and
+    turning it upright comes back (with the phone's auto-rotate on; music videos do it too).
+    The phone's timeline sits in its own strip above the buttons, so it's easy to grab.
+    The same buttons are below the video too, with more. On a PC, Space, the arrow keys, F and Esc work, and the mouse wheel over
     any progress bar skips 5 seconds.
   - **Ratings and details:** film and show pages show their ratings (yours, the critics' and the
     audience's), tagline, cast and other details. **Sort › Rating** and the **Rating** and **Critics**

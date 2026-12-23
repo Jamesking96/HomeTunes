@@ -142,7 +142,7 @@ class VideoCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            LayoutBuilder(builder: (context, box) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(video.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -153,6 +153,12 @@ class VideoCard extends StatelessWidget {
                 Builder(
                   builder: (context) => IconButton(
                     visualDensity: VisualDensity.compact,
+                    // A small card on a phone: a slim button, to leave room for the title.
+                    padding: box.maxWidth < 130 ? EdgeInsets.zero : null,
+                    constraints: box.maxWidth < 130 ? const BoxConstraints(minWidth: 32, minHeight: 40) : null,
+                    style: box.maxWidth < 130
+                        ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap)
+                        : null,
                     tooltip: 'More',
                     icon: const Icon(Icons.more_vert, size: 20),
                     onPressed: () {
@@ -161,7 +167,7 @@ class VideoCard extends StatelessWidget {
                     },
                   ),
                 ),
-            ]),
+            ])),
           ]),
         ),
       ),

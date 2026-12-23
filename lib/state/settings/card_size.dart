@@ -41,5 +41,24 @@ int cardColumns(double width, double base, CardSize size, {int autoMin = 2, int 
   return math.max(1, (width / (base * size.factor)).floor()).clamp(1, fixedMax);
 }
 
+/// How many cards go across an upright phone (23 Dec 2026, the user: "the image sizes … seem all a
+/// bit big for mobile, let's see if we can have the size be proportionate to the screen's
+/// resolution"). The usual widths above are for a computer; on a phone they gave one or two huge
+/// cards, and several sizes looked the same.
+int phoneCardsAcross(CardPage page, CardSize size) => switch (size) {
+      CardSize.auto => page == CardPage.videos ? 2 : 3,
+      CardSize.extraSmall => 5,
+      CardSize.small => 4,
+      CardSize.medium => 3,
+      CardSize.large => 2,
+      CardSize.extraLarge => 1,
+    };
+
+/// How many cards go across [width] on a phone whose shorter side is [side]: each card is a share
+/// of the screen, so it looks the same on a small phone and a big one, and turning the phone
+/// sideways fits more of the same size.
+int phoneCardColumns(double width, double side, CardPage page, CardSize size) =>
+    math.max(1, (width / side * phoneCardsAcross(page, size)).round());
+
 /// A TV grid's tile width for [size] (Automatic: the screen's usual [base]).
 double tvTileWidth(double base, CardSize size) => base * size.factor;
