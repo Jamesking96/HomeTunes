@@ -5,6 +5,8 @@
 //   - Search online…            TVmaze, AniList and Wikipedia (services/video_art_search.dart),
 //                               when Settings › Online lookups allows it;
 //   - Use the automatic picture (only once one has been chosen).
+// Before it's set, the picture can be moved and scaled under a frame the shape of where it will show
+// (video_pictures/picture_framer.dart, 23 Dec 2026).
 // Chosen pictures are shrunk to at most 1280 px wide and kept in art/video/custom/
 // (VideoLibraryModel.setPicture / setPoster). The player page also has "Use this frame".
 import 'dart:async';
@@ -18,15 +20,19 @@ import 'package:provider/provider.dart';
 import '../../models/video_item.dart';
 import '../../services/video_art_search.dart';
 import '../../services/video_thumbnails.dart' show shrinkToJpeg;
+import '../../state/server_videos.dart';
 import '../../state/video_library_model.dart';
 import '../theme.dart';
 import '../widgets/offline_warning.dart';
 import '../widgets/picture_choice.dart';
 
+import 'film_screen.dart' show PageBackdrop;
 import 'video_pictures/frame_picker.dart';
+import 'video_pictures/picture_framer.dart';
 import '../../state/settings/settings_groups.dart' as prefs;
 import '../tv/tv_keyboard.dart' show TvTextField;
 export 'video_pictures/frame_picker.dart' show showFramePicker;
+export 'video_pictures/picture_framer.dart' show showPictureFramer;
 
 /// Chosen pictures are kept at most this wide.
 const pictureWidth = 1280;
@@ -36,6 +42,25 @@ Future<List<int>> preparePicture(List<int> bytes) async {
   final small = await shrinkToJpeg(bytes, width: pictureWidth, quality: 88, onlyShrink: true);
   if (small == null) throw const FormatException('That isn\'t a picture HomeTunes can read');
   return small;
+}
+
+/// As it came, for the "Move and scale" step (which makes it a sensible size itself, so scaling in
+/// stays sharp). Throws if it isn't a picture.
+Future<List<int>> checkPicture(List<int> bytes) async {
+  (await decodePicture(bytes, maxWidth: 64)).dispose();
+  return bytes;
+}
+
+/// The "Move and scale" step for a poster: starts with [shape] if it has its own, else a tall frame
+/// for a tall picture and the [usual] shape for a wide one.
+Future<List<int>?> framePoster(BuildContext context, List<int> bytes,
+    {required String title, PictureShape? shape, required PictureShape usual}) async {
+  final size = await decodePicture(bytes, maxWidth: 64);
+  final wide = size.width > size.height * 1.2;
+  size.dispose();
+  if (!context.mounted) return null;
+  return showPictureFramer(context, bytes,
+      title: title, aspect: (shape ?? (wide ? usual : PictureShape.tall)).aspect, shapes: true, allowSmaller: true, maxWidth: pictureWidth);
 }
 
 /// What to add to a Wikipedia search for this category, and whether to ask AniList first.
@@ -63,14 +88,18 @@ Future<void> showVideoPictureOptions(BuildContext context, VideoItem v) async {
     messenger?.showSnackBar(const SnackBar(content: Text('Back to the automatic picture')));
     return;
   }
+  final page = Navigator.of(context).context; // (the card this came from may be redrawn meanwhile)
   final hints = pictureSearchHints(v.category);
-  final bytes = await _getPicture(context, choice,
+  final chosen = await _getPicture(context, choice,
       frameOf: v,
       query: v.collection,
       season: v.season,
       episode: v.episode,
       hints: hints,
       forPoster: false);
+  if (chosen == null || !page.mounted) return;
+  final bytes = await showPictureFramer(page, chosen,
+      title: 'Move and scale the picture', aspect: model.shapeOf(v).aspect, maxWidth: pictureWidth);
   if (bytes == null) return;
   await model.setPicture(v, bytes);
   messenger?.showSnackBar(SnackBar(content: Text('New picture for "${v.title}"')));
@@ -87,29 +116,74 @@ Future<void> _collectionPicture(BuildContext context, VideoCollection c, {bool b
   final model = context.read<VideoLibraryModel>();
   final online = context.read<prefs.OnlineSettings>().onlineVideoArt;
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final jellyfin = background ? _servers(context) : null;
+  final server = jellyfin?.backgroundServerOf(c)?.name;
   final frameOf = model.nextUp(c) ?? (c.main.isNotEmpty ? c.main.first : (c.videos.isNotEmpty ? c.videos.first : null));
   final choice = await _askHow(context,
       title: '${background ? 'Background' : 'Poster'} for "${c.name}"',
       frameLabel: frameOf == null ? null : 'Pick a frame from ${frameOf.episodeLabel ?? '"${frameOf.title}"'}…',
       online: online,
-      canReset: background ? model.hasOwnBackdrop(c) : model.hasOwnPoster(c));
+      canReset: background ? model.hasOwnBackdrop(c) : model.hasOwnPoster(c),
+      sendTo: background && model.hasOwnBackdrop(c) ? server : null);
   if (choice == null || !context.mounted) return;
   if (choice == 'auto') {
     await (background ? model.setBackdrop(c, null) : model.setPoster(c, null));
     messenger?.showSnackBar(SnackBar(content: Text('Back to the automatic $what')));
+    final problem = await jellyfin?.takeBackBackground(c);
+    if (problem != null) _say(messenger, '$server still has the background you sent it. $problem');
     return;
   }
-  final bytes = await _getPicture(context, choice,
+  if (choice == 'server') {
+    final file = model.backdropFile(c);
+    if (file == null) return;
+    await _sendBackground(messenger, jellyfin!, c, await File(file).readAsBytes(), server!);
+    return;
+  }
+  final page = Navigator.of(context).context; // (the card this came from may be redrawn meanwhile)
+  final chosen = await _getPicture(context, choice,
       frameOf: frameOf, query: c.name, hints: pictureSearchHints(c.category), forPoster: !background);
+  if (chosen == null || !page.mounted) return;
+  List<int>? bytes, forServer;
+  if (background) {
+    final framed = await showBackgroundFramer(page, chosen,
+        aspect: PageBackdrop.shapeIn(page), maxWidth: pictureWidth, server: server, send: jellyfin?.sendBackgrounds ?? false);
+    if (framed != null && server != null) jellyfin!.sendBackgrounds = framed.send;
+    bytes = framed?.bytes;
+    forServer = framed?.forServer;
+  } else {
+    bytes = await framePoster(page, chosen,
+          title: 'Move and scale the poster', shape: model.ownCollectionShapeOf(c), usual: model.collectionShapeOf(c));
+  }
   if (bytes == null) return;
   // The collection may have been renamed meanwhile: find it again by one of its videos.
   final now = frameOf != null ? (model.collectionOf(model.byId(frameOf.id) ?? frameOf) ?? c) : c;
   await (background ? model.setBackdrop(now, bytes) : model.setPoster(now, bytes));
   messenger?.showSnackBar(SnackBar(content: Text('New $what for "${now.name}"')));
+  if (forServer != null) await _sendBackground(messenger, jellyfin!, now, forServer, server!);
 }
 
+/// The Jellyfin servers' videos, or null when there are none on this device.
+ServerVideosModel? _servers(BuildContext context) {
+  try {
+    return context.read<ServerVideosModel>();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Sends a background to its Jellyfin server and says how it went.
+Future<void> _sendBackground(
+    ScaffoldMessengerState? messenger, ServerVideosModel jellyfin, VideoCollection c, List<int> bytes, String server) async {
+  final problem = await jellyfin.sendBackground(c, bytes);
+  _say(messenger, problem == null ? '$server uses the new background for "${c.name}" too' : '$server didn\'t take the background. $problem');
+}
+
+void _say(ScaffoldMessengerState? messenger, String text) => messenger
+  ?..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text), duration: Duration(seconds: text.length > 80 ? 10 : 4)));
+
 Future<String?> _askHow(BuildContext context,
-        {required String title, required String? frameLabel, required bool online, required bool canReset}) =>
+        {required String title, required String? frameLabel, required bool online, required bool canReset, String? sendTo}) =>
     showPictureChoices(context, title: title, keyPrefix: 'picture', choices: [
       const PictureChoice('file', Icons.image_outlined, 'Choose an image file…', 'A picture you already have'),
       if (frameLabel != null)
@@ -117,6 +191,9 @@ Future<String?> _askHow(BuildContext context,
       PictureChoice('online', Icons.travel_explore, 'Search online…',
           online ? 'Posters and stills from TVmaze, AniList and Wikipedia' : 'Switched off in Settings › Online lookups',
           enabled: online),
+      if (sendTo != null)
+        PictureChoice('server', Icons.cloud_upload_outlined, 'Use this background on $sendTo too',
+            'For everyone who uses the server, in Jellyfin and HomeTunes'),
       if (canReset) const PictureChoice('auto', Icons.restore, 'Use the automatic picture', 'Go back to what HomeTunes chose'),
     ]);
 
@@ -138,13 +215,13 @@ Future<List<int>?> _getPicture(
         final file = await FilePicker.pickFile(type: FileType.image, dialogTitle: 'Choose a picture');
         final path = file?.path;
         if (path == null) return null;
-        return await preparePicture(await File(path).readAsBytes());
+        return await checkPicture(await File(path).readAsBytes());
       case 'frame':
         if (frameOf == null) return null;
         return await showFramePicker(context, frameOf);
       case 'online':
         return await showPictureSearch(context,
-            query: query, season: season, episode: episode, hint: hints.hint, anime: hints.anime, forPoster: forPoster);
+            query: query, season: season, episode: episode, hint: hints.hint, anime: hints.anime, forPoster: forPoster, fullSize: true);
     }
   } catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Couldn\'t use that picture: ${e is FormatException ? e.message : e}')));
@@ -157,7 +234,8 @@ Future<List<int>?> _getPicture(
 // ---------------------------------------------------------------------------------------------
 
 /// Searches TVmaze, AniList and Wikipedia for [query] and lets the user pick a picture, which is
-/// downloaded and returned (null if cancelled). [search] can be replaced by tests.
+/// downloaded and returned (null if cancelled), made a sensible size unless [fullSize] (it's about to
+/// be moved and scaled). [search] can be replaced by tests.
 Future<List<int>?> showPictureSearch(
   BuildContext context, {
   required String query,
@@ -166,6 +244,7 @@ Future<List<int>?> showPictureSearch(
   String? hint,
   bool anime = false,
   bool forPoster = false,
+  bool fullSize = false,
   VideoArtSearch? search,
 }) async {
   // No internet: say so (0.1.50) instead of a search that can only fail.
@@ -173,7 +252,7 @@ Future<List<int>?> showPictureSearch(
   return showDialog<List<int>>(
     context: context,
     builder: (_) => _PictureSearch(
-        query: query, season: season, episode: episode, hint: hint, anime: anime, forPoster: forPoster, search: search),
+        query: query, season: season, episode: episode, hint: hint, anime: anime, forPoster: forPoster, fullSize: fullSize, search: search),
   );
 }
 
@@ -181,10 +260,10 @@ class _PictureSearch extends StatefulWidget {
   final String query;
   final int? season, episode;
   final String? hint;
-  final bool anime, forPoster;
+  final bool anime, forPoster, fullSize;
   final VideoArtSearch? search;
   const _PictureSearch(
-      {required this.query, this.season, this.episode, this.hint, required this.anime, required this.forPoster, this.search});
+      {required this.query, this.season, this.episode, this.hint, required this.anime, required this.forPoster, required this.fullSize, this.search});
 
   @override
   State<_PictureSearch> createState() => _PictureSearchState();
@@ -239,7 +318,7 @@ class _PictureSearchState extends State<_PictureSearch> {
     });
     try {
       final bytes = await _search.download(c);
-      final picture = await preparePicture(bytes);
+      final picture = widget.fullSize ? await checkPicture(bytes) : await preparePicture(bytes);
       if (mounted) Navigator.of(context).pop(picture);
     } catch (e) {
       if (mounted) {

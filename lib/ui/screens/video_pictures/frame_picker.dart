@@ -102,7 +102,7 @@ class _FramePickerState extends State<_FramePicker> {
         if (shot == null) await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       if (shot == null) throw const FormatException('No picture came from the video');
-      final picture = await preparePicture(shot);
+      final picture = await checkPicture(shot); // (moved and scaled next, which sizes it)
       if (mounted) Navigator.of(context).pop(picture);
     } catch (e) {
       if (mounted) {

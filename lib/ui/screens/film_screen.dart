@@ -334,8 +334,29 @@ class PageBackdrop extends StatelessWidget {
   final String? file;
   final bool blur;
 
+  // The size last drawn, and the window it was in.
+  static Size? _drawn, _window;
+
+  /// Its shape (width / height) in this window: what "Move and scale" frames a background with.
+  /// Not drawn in this window yet (Change background… from a card's menu): worked out.
+  static double shapeIn(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    final d = _drawn;
+    if (d != null && _window == window && d.height > 0) return d.aspectRatio;
+    return window.width / (window.width >= 700 ? 340 : 200);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final window = MediaQuery.sizeOf(context);
+    return LayoutBuilder(builder: (context, box) {
+      _drawn = box.biggest;
+      _window = window;
+      return _picture();
+    });
+  }
+
+  Widget _picture() {
     final f = file;
     final none = Container(color: AppColors.surface);
     if (f == null) return none;

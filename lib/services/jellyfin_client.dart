@@ -203,12 +203,20 @@ class JellyfinClient {
     return u;
   }
 
-  Future<http.Response> _send(String method, Uri u, {Object? body}) async {
-    final headers = {..._jsonHeaders, if (body != null) 'Content-Type': 'application/json'};
+  /// [jpeg]: a picture to upload instead of a [body] (Jellyfin takes them as base64 text).
+  Future<http.Response> _send(String method, Uri u, {Object? body, List<int>? jpeg}) async {
+    final headers = {
+      ..._jsonHeaders,
+      if (jpeg != null) 'Content-Type': 'image/jpeg' else if (body != null) 'Content-Type': 'application/json',
+    };
     http.Response res;
     try {
       final req = http.Request(method, u)..headers.addAll(headers);
-      if (body != null) req.body = jsonEncode(body);
+      if (jpeg != null) {
+        req.bodyBytes = ascii.encode(base64Encode(jpeg));
+      } else if (body != null) {
+        req.body = jsonEncode(body);
+      }
       res = await http.Response.fromStream(await _http.send(req).timeout(timeout)).timeout(timeout);
     } on TimeoutException {
       throw JellyfinException('No answer from $baseUrl.');
@@ -671,6 +679,81 @@ class JellyfinClient {
   /// A picture of an item: Primary (poster / episode still), Thumb (wide), Backdrop.
   Uri imageUri(String itemId, String type, {String? tag, int maxWidth = 600}) =>
       uri('/Items/$itemId/Images/$type', {'tag': tag, 'maxWidth': '$maxWidth', 'quality': '85'});
+
+  // ---- backgrounds (23 Dec 2026, the user: "set something up so that jellyfin can be provided a
+  // background image that is used too"). Changing pictures needs an administrator (403 otherwise).
+
+  /// Whose background shows behind video [id]'s page: its series, for an episode; else itself.
+  Future<String> backdropOwner(String id) async {
+    final j = await _json('GET', uri('/Items/$id', {'userId': _need()}));
+    final series = j is Map && j['Type'] == 'Episode' ? j['SeriesId'] : null;
+    return series is String && series.isNotEmpty ? series : id;
+  }
+
+  Future<List<({int index, String? tag, int size})>> _backdrops(String id) async {
+    final j = await _json('GET', uri('/Items/$id/Images'));
+    return [
+      if (j is List)
+        for (final x in j)
+          if (x is Map && x['ImageType'] == 'Backdrop')
+            (index: x['ImageIndex'] is int ? x['ImageIndex'] as int : 0, tag: x['ImageTag'] as String?, size: x['Size'] is int ? x['Size'] as int : 0),
+    ]..sort((a, b) => a.index.compareTo(b.index));
+  }
+
+  Uri _backdropUri(String id, int index) => uri('/Items/$id/Images/Backdrop/$index');
+
+  /// Makes [jpeg] item [id]'s first background, the one shown. The server's own ones are kept
+  /// after it; only [replacing] (the tag of one put there before) goes. Returns the new one's tag.
+  Future<String?> addBackdrop(String id, List<int> jpeg, {String? replacing}) async {
+    _need();
+    final before = await _backdrops(id);
+    await _send('POST', uri('/Items/$id/Images/Backdrop'), jpeg: jpeg); // (goes after the others)
+    var now = await _backdrops(id);
+    if (now.length <= before.length) {
+      throw const JellyfinException('The Jellyfin server didn\'t keep the background.', fromServer: true);
+    }
+    final last = now.length - 1;
+    if (last > 0) {
+      try {
+        // The two change places.
+        await _send('POST', uri('/Items/$id/Images/Backdrop/$last/Index', {'newIndex': 0}));
+        now = await _backdrops(id);
+        // (The server says yes without doing it when its own one is only a web address.)
+        if (now.first.size != jpeg.length) {
+          throw const JellyfinException('The Jellyfin server wouldn\'t put the background first.', fromServer: true);
+        }
+      } catch (_) {
+        // Nothing left behind.
+        final left = await _backdrops(id);
+        final ours = left.lastWhere((b) => b.size == jpeg.length, orElse: () => (index: -1, tag: null, size: 0));
+        if (left.length > before.length && ours.index >= 0) await _send('DELETE', _backdropUri(id, ours.index));
+        rethrow;
+      }
+      if (replacing != null && before.first.tag == replacing) {
+        // The one it changed places with was ours too.
+        await _send('DELETE', _backdropUri(id, last));
+        now = await _backdrops(id);
+      }
+    }
+    return now.first.tag;
+  }
+
+  /// Takes the background [tag] off item [id], putting the one it changed places with back first.
+  /// False when it isn't there any more.
+  Future<bool> removeBackdrop(String id, String tag) async {
+    _need();
+    final all = await _backdrops(id);
+    final at = all.indexWhere((b) => b.tag == tag);
+    if (at < 0) return false;
+    var index = all[at].index;
+    if (at == 0 && all.length > 2) {
+      final last = all.last.index;
+      await _send('POST', uri('/Items/$id/Images/Backdrop/$index/Index', {'newIndex': last}));
+      index = last;
+    }
+    await _send('DELETE', _backdropUri(id, index));
+    return true;
+  }
 
   /// Downloads a picture; null when there isn't one. Never throws.
   Future<List<int>?> imageBytes(Uri u, {int maxBytes = 10 << 20}) async {

@@ -17,7 +17,7 @@ import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../widgets/picture_choice.dart';
 import '../widgets/track_tile.dart' show askForName;
-import 'video_pictures.dart' show preparePicture, showPictureSearch;
+import 'video_pictures.dart' show checkPicture, framePoster, showPictureSearch;
 
 /// "Add to collection…" for [picked] (shows are left out: they stay their own collections).
 /// Lists the collections, ticked where all the films are already in; or a new one.
@@ -255,10 +255,12 @@ Future<void> showGroupPosterOptions(BuildContext context, VideoGroup g) async {
         final file = await FilePicker.pickFile(type: FileType.image, dialogTitle: 'Choose a picture');
         final path = file?.path;
         if (path == null) return;
-        bytes = await preparePicture(await File(path).readAsBytes());
+        bytes = await checkPicture(await File(path).readAsBytes());
       case 'online':
-        bytes = await showPictureSearch(context, query: g.name, hint: 'film', forPoster: true);
+        bytes = await showPictureSearch(context, query: g.name, hint: 'film', forPoster: true, fullSize: true);
     }
+    if (bytes == null || !context.mounted) return;
+    bytes = await framePoster(context, bytes, title: 'Move and scale the picture', usual: PictureShape.wide);
     if (bytes == null) return;
     await model.setGroupPoster(g, bytes);
     messenger?.showSnackBar(SnackBar(content: Text('New picture for "${g.name}"')));

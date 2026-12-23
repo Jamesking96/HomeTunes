@@ -87,7 +87,8 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      // Scrolls in a small window, where the lyrics share the page with a music video.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) Icon(icon, size: 40, color: AppColors.textDim) else const CircularProgressIndicator(),

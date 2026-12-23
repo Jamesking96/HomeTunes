@@ -44,6 +44,11 @@ class FakeJellyfin {
   /// Whether it answers at all.
   bool up = true;
 
+  /// Its backgrounds for whatever is asked about, and whether the user may change them.
+  List<({String name, String tag, int size})> backdrops = [(name: 'A', tag: 'a', size: 50), (name: 'B', tag: 'b', size: 60)];
+  bool admin = true, swaps = true;
+  int tagNo = 0;
+
   /// The user's places on the server, by item id.
   final Map<String, Map<String, dynamic>> userData = {
     'ep2': {'PlaybackPositionTicks': 6000000000, 'Played': false, 'LastPlayedDate': '2026-10-20T20:00:00.0000000Z'},
@@ -178,6 +183,36 @@ class FakeJellyfin {
       final start = int.parse(q['startIndex'] ?? '0'), limit = int.parse(q['limit'] ?? '100');
       final page = all.skip(start).take(limit).toList();
       return json({'Items': page, 'TotalRecordCount': all.length});
+    }
+    if (r.method == 'GET' && RegExp(r'^/Items/(ep\d|film1)$').hasMatch(path)) {
+      final id = path.split('/').last;
+      return json([...episodes, ...films].firstWhere((x) => x['Id'] == id));
+    }
+    // Backgrounds: [name, size] in order; a swap gives both new tags, as Jellyfin's do.
+    if (RegExp(r'^/Items/\w+/Images$').hasMatch(path)) {
+      return json([
+        {'ImageType': 'Primary', 'ImageTag': 'x', 'Size': 9},
+        for (final (i, b) in backdrops.indexed) {'ImageType': 'Backdrop', 'ImageIndex': i, 'ImageTag': b.tag, 'Size': b.size},
+      ]);
+    }
+    if (r.method != 'GET' && path.contains('/Images/Backdrop')) {
+      if (!admin) return http.Response('', 403);
+      final parts = path.split('/');
+      if (r.method == 'DELETE') {
+        backdrops.removeAt(int.parse(parts.last));
+      } else if (parts.last == 'Index') {
+        if (swaps) {
+          final i = int.parse(parts[5]), j = int.parse(r.url.queryParameters['newIndex']!);
+          final a = backdrops[i], b = backdrops[j];
+          backdrops[i] = (name: b.name, tag: 't${++tagNo}', size: b.size);
+          backdrops[j] = (name: a.name, tag: 't${++tagNo}', size: a.size);
+        }
+      } else {
+        expect(r.headers['Content-Type'], startsWith('image/jpeg'));
+        final bytes = base64Decode(r.body);
+        backdrops.add((name: 'sent${bytes.length}', tag: 't${++tagNo}', size: bytes.length));
+      }
+      return http.Response('', 204);
     }
     if (path.startsWith('/Items/') && path.contains('/Images/')) {
       return http.Response.bytes([0xFF, 0xD8, 0xFF, 1, 2, 3], 200, headers: {'content-type': 'image/jpeg'});
@@ -321,6 +356,60 @@ void main() {
       expect(u.queryParameters['videoBitRate'], '4000000');
       expect(u.queryParameters['static'], 'false');
       c.close();
+    });
+  });
+
+  group('a background for the server too', () {
+    List<String> names() => [for (final b in server.backdrops) b.name];
+    VideoCollection of(String name) => videos.collections.firstWhere((c) => c.name == name);
+
+    test('goes first, on the series for a show; the server\'s own stay; sent again replaces only ours', () async {
+      await model.sync(entry);
+      expect(model.backgroundServerOf(of('Silo'))?.name, 'Den');
+      expect(await model.sendBackground(of('Silo'), List.filled(10, 1)), isNull);
+      expect(names(), ['sent10', 'B', 'A']);
+      expect(server.requests, contains('POST /Items/silo/Images/Backdrop'));
+      expect(await model.sendBackground(of('Silo'), List.filled(11, 1)), isNull);
+      expect(names(), ['sent11', 'B', 'A']);
+      // Remembered after a restart, then taken off again: as it was.
+      await model.sync(entry);
+      model.dispose();
+      model = await makeModel();
+      expect(await model.takeBackBackground(of('Silo')), isNull);
+      expect(names(), ['A', 'B']);
+      expect(await model.takeBackBackground(of('Silo')), isNull);
+      expect(names(), ['A', 'B']);
+    });
+
+    test('a film with none, or one, of its own', () async {
+      await model.sync(entry);
+      for (final own in [<({String name, String tag, int size})>[], [(name: 'A', tag: 'a', size: 50)]]) {
+        server.backdrops = [...own];
+        expect(await model.sendBackground(of('Dune'), List.filled(10, 1)), isNull);
+        expect(names(), ['sent10', for (final o in own) o.name]);
+        expect(server.requests, contains('POST /Items/film1/Images/Backdrop'));
+        expect(await model.takeBackBackground(of('Dune')), isNull);
+        expect(names(), [for (final o in own) o.name]);
+      }
+    });
+
+    test('refused or not possible: says why and leaves the server as it was', () async {
+      await model.sync(entry);
+      server.admin = false;
+      expect(await model.sendBackground(of('Dune'), List.filled(10, 1)), contains('administrator'));
+      server
+        ..admin = true
+        ..swaps = false;
+      expect(await model.sendBackground(of('Dune'), List.filled(10, 1)), contains('first'));
+      expect(names(), ['A', 'B']);
+      // Changed in Jellyfin since: someone else's picture is never taken off.
+      server.swaps = true;
+      expect(await model.sendBackground(of('Dune'), List.filled(10, 1)), isNull);
+      server.backdrops = [(name: 'C', tag: 'c', size: 70)];
+      expect(await model.takeBackBackground(of('Dune')), isNull);
+      expect(names(), ['C']);
+      server.up = false;
+      expect(await model.sendBackground(of('Dune'), List.filled(10, 1)), isNotNull);
     });
   });
 

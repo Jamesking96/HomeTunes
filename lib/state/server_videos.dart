@@ -37,6 +37,7 @@ import '../services/storage.dart';
 import '../services/subsonic_client.dart' show isPlainHttpToInternet;
 import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
+import 'video_groups.dart' show opensAsFilm, opensAsShow;
 import 'remote_videos.dart';
 import 'server_music.dart';
 import 'jellyfin_read_cache.dart';
@@ -77,6 +78,9 @@ class _ServerState {
   /// The videos as last read (also given to VideoLibraryModel).
   List<VideoItem> videos = [];
 
+  /// Backgrounds HomeTunes put on the server (23 Dec 2026): item → the picture's tag there.
+  Map<String, String> sentBackdrops = {};
+
   /// Places and watched marks not sent yet, by item id: {positionMs, watched, updatedMs}.
   Map<String, Map<String, Object>> pending = {};
 
@@ -87,6 +91,7 @@ class _ServerState {
         if (hidden.isNotEmpty) 'hidden': hidden.toList()..sort(),
         if (seen != null) 'seen': seen!.toList()..sort(),
         if (syncedMs != null) 'syncedMs': syncedMs,
+        if (sentBackdrops.isNotEmpty) 'sentBackdrops': sentBackdrops,
         'videos': [for (final v in videos) v.toJson()],
         // [pending] has its own small file since 0.2.12 (ServerVideosModel.pendingFileName).
       };
@@ -100,6 +105,12 @@ class _ServerState {
     s.hidden = {for (final h in (j['hidden'] is List ? j['hidden'] as List : const [])) if (h is String) h};
     s.seen = j['seen'] is List ? {for (final h in j['seen'] as List) if (h is String) h} : null;
     s.syncedMs = j['syncedMs'] as int?;
+    if (j['sentBackdrops'] is Map) {
+      s.sentBackdrops = {
+        for (final e in (j['sentBackdrops'] as Map).entries)
+          if (e.key is String && e.value is String) e.key as String: e.value as String,
+      };
+    }
     for (final v in (j['videos'] is List ? j['videos'] as List : const [])) {
       try {
         final item = VideoItem.fromJson(Map<String, dynamic>.from(v as Map));
@@ -528,6 +539,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final j = await storage.read(fileName);
     if (j is Map) {
       deviceId = j['deviceId'] is String ? j['deviceId'] as String : '';
+      _sendBackgrounds = j['sendBackgrounds'] != false;
       final list = j['servers'];
       if (list is Map) {
         for (final e in list.entries) {
@@ -568,6 +580,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
 
   Future<void> _save() => storage.write(fileName, {
         'deviceId': deviceId,
+        if (!_sendBackgrounds) 'sendBackgrounds': false,
         'servers': {for (final e in _state.entries) e.key: e.value.toJson()},
       });
 
@@ -1066,6 +1079,79 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final key = remoteServerOf(v.id);
     final s = key == null ? null : servers.byId(key);
     if (s != null) await sync(s);
+  }
+
+  // ---- backgrounds (23 Dec 2026): one chosen in HomeTunes goes to the server too, so Jellyfin's own
+  // apps and every other device show it ----
+
+  /// Whether "Use it on … too" was ticked last time.
+  bool get sendBackgrounds => _sendBackgrounds;
+  bool _sendBackgrounds = true;
+  set sendBackgrounds(bool on) {
+    if (on == _sendBackgrounds) return;
+    _sendBackgrounds = on;
+    unawaited(_save());
+  }
+
+  VideoItem? _onServer(VideoCollection c) =>
+      opensAsFilm(c) || opensAsShow(c) ? c.main.where((v) => isRemoteVideoId(v.id)).firstOrNull : null;
+
+  /// The Jellyfin server that film or show [c] comes from, or null (files on this device, or a
+  /// folder of clips).
+  ServerEntry? backgroundServerOf(VideoCollection c) {
+    final v = _onServer(c);
+    final key = v == null ? null : remoteServerOf(v.id);
+    return key == null ? null : servers.byId(key);
+  }
+
+  /// Makes [jpeg] the background of [c] on its server. Null when done, else why not.
+  Future<String?> sendBackground(VideoCollection c, List<int> jpeg) => _changeBackground(c, (client, item, sent) async {
+        final tag = await client.addBackdrop(item, jpeg, replacing: sent[item]);
+        tag == null ? sent.remove(item) : sent[item] = tag;
+      });
+
+  /// Takes the background HomeTunes put on [c]'s server off again (the server's own shows once
+  /// more); nothing to do when there isn't one. Null when done, else why not.
+  Future<String?> takeBackBackground(VideoCollection c) async {
+    final s = backgroundServerOf(c);
+    if (s == null || _of(s.id).sentBackdrops.isEmpty) return null;
+    return _changeBackground(c, (client, item, sent) async {
+      final tag = sent[item];
+      if (tag == null) return;
+      await client.removeBackdrop(item, tag);
+      sent.remove(item);
+    });
+  }
+
+  Future<String?> _changeBackground(
+      VideoCollection c, Future<void> Function(JellyfinClient client, String item, Map<String, String> sent) change) async {
+    final v = _onServer(c), s = backgroundServerOf(c);
+    final id = v == null ? null : remoteItemOf(v.id);
+    if (s == null || id == null) return 'It doesn\'t come from a Jellyfin server.';
+    try {
+      var client = await _signedIn(s);
+      String item;
+      try {
+        item = await client.backdropOwner(id);
+      } on JellyfinException catch (e) {
+        if (!e.signedOut) rethrow;
+        await secrets?.delete(tokenKey(s));
+        client = await _signedIn(s, fresh: true);
+        item = await client.backdropOwner(id);
+      }
+      await change(client, item, _of(s.id).sentBackdrops);
+      await _save();
+      unawaited(sync(s)); // (its other pages here use the server's)
+      return null;
+    } on JellyfinException catch (e) {
+      if (e.status == 403) {
+        return '${s.name} only lets administrators change pictures. Make this user an administrator in Jellyfin\'s '
+            'dashboard, or sign in to ${s.name} as one in Settings › Servers.';
+      }
+      return e.message;
+    } catch (e) {
+      return 'Couldn\'t reach ${s.name} just now.';
+    }
   }
 
   /// Each video server's own collections of films (box sets, 9 Nov 2026), with HomeTunes' ids
