@@ -23,7 +23,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:media_kit_video/hometunes_draw_notes.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+import 'playback_log.dart';
 
 /// Android: tells MainActivity whether videos opened from now on use the route that trims the
 /// unused edge of the chip's picture (see the note above). Does nothing elsewhere.
@@ -35,6 +38,20 @@ Future<void> setVideoEdgeTrim(bool on, {bool? android}) async {
     debugPrint('HomeTunes: trimVideoEdge failed: $e');
   }
 }
+
+/// Windows (0.2.29): what the drawing noticed goes in the Playback log. Looking for why the picture
+/// sometimes went black for a moment (packages/media_kit_video/HOMETUNES_CHANGES.md).
+void logVideoDrawing() => VideoDrawNote.onNote = (n) => videoDrawLines(n).forEach(PlaybackLog.add);
+
+/// The Playback log's lines for [n].
+List<String> videoDrawLines(VideoDrawNote n) => [
+      if (n.blackPictures > 0)
+        'Video drawing: ${n.blackPictures == 1 ? 'a black picture was' : '${n.blackPictures} black pictures were'} '
+            'shown between ordinary ones (${n.blackMs} ms)',
+      if (n.waits > 0)
+        'Video drawing: waited for the last picture to be copied ${n.waits == 1 ? 'once' : '${n.waits} times'} '
+            '(longest ${n.longestWaitMs} ms); before 0.2.29 the picture could have gone black there',
+    ];
 
 /// How a page shows the picture (0.2.8).
 enum VideoDrawing {

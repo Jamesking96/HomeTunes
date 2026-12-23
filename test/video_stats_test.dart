@@ -4,10 +4,21 @@ import 'package:hometunes/services/playback_log.dart';
 import 'package:hometunes/services/video_drawing.dart';
 import 'package:hometunes/services/video_stats.dart';
 import 'package:hometunes/state/settings/settings_groups.dart' show VideoSettings;
+import 'package:media_kit_video/hometunes_draw_notes.dart';
 import 'package:media_kit_video/media_kit_video.dart' show SubtitleViewConfiguration;
 
 void main() {
   setUp(PlaybackLog.reset);
+
+  test('what the Windows drawing noticed (0.2.29)', () {
+    expect(videoDrawLines(const VideoDrawNote()), isEmpty);
+    expect(videoDrawLines(VideoDrawNote.fromMap(const {'blackPictures': 2, 'blackMs': 84})),
+        ['Video drawing: 2 black pictures were shown between ordinary ones (84 ms)']);
+    logVideoDrawing();
+    addTearDown(() => VideoDrawNote.onNote = null);
+    VideoDrawNote.onNote!(const VideoDrawNote(waits: 1, longestWaitMs: 3));
+    expect(PlaybackLog.lines.single, contains('waited for the last picture to be copied once (longest 3 ms)'));
+  });
 
   group('plain words', () {
     test('decoder', () {
