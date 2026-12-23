@@ -25,7 +25,7 @@ void main() {
     for (final k in ['folders', 'videoFolders', 'server', 'onlineCovers']) {
       expect(w[k], SettingScope.shared, reason: k);
     }
-    for (final k in ['alwaysOnTop', 'videoDirectDrawing', 'videoTrimEdge', 'tvMode', 'tvSounds', 'scaleWithWindow', 'sidebarWidth', 'sidebarFolded']) {
+    for (final k in ['alwaysOnTop', 'videoDirectDrawing', 'videoTrimEdge', 'videoTurnFullScreen', 'videoTurnOnlyPlaying', 'tvMode', 'tvSounds', 'scaleWithWindow', 'sidebarWidth', 'sidebarFolded']) {
       expect(w[k], SettingScope.device, reason: k);
     }
     for (final k in ['theme', 'gaplessPlayback', 'skipBackSeconds', 'subtitleSize', 'quickLinks', 'artistPictures', 'seriesInfo']) {

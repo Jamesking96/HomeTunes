@@ -34,7 +34,7 @@ const tvHiddenPages = {SettingsPage.edits};
 
 /// Single settings left out on a TV (the pages hide them too, with [tvModeOf]): swiping is for
 /// touch screens.
-const tvHiddenSettings = {'swipe-to-skip', 'write-tags', 'write-backup'};
+const tvHiddenSettings = {'swipe-to-skip', 'video-turn', 'video-turn-when', 'write-tags', 'write-backup'};
 
 class TvSettingsScreen extends StatefulWidget {
   const TvSettingsScreen({super.key});

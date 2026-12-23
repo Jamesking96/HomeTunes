@@ -47,6 +47,8 @@
   "videoRewindOnResume": false,
   "videoDirectDrawing": false,
   "videoTrimEdge": false,
+  "videoTurnFullScreen": false,
+  "videoTurnOnlyPlaying": false,
   "syncEveryMinutes": 60,
   "syncOnOpen": false,
   "syncPauseWatching": false,

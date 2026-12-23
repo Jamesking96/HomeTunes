@@ -53,6 +53,24 @@ void main() {
     expect(ask(TurnFullScreen(), phone: false, sideways: true), TurnAction.none);
   });
 
+  testWidgets('switched off: turning does nothing, and the button locks it as it always did', (tester) async {
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('com.alexmercerind/media_kit_video'), (c) async {
+      calls.add(c.method);
+      return null;
+    });
+    final t = TurnFullScreen();
+    TurnAction off({required bool sideways, bool full = false}) =>
+        t.next(on: false, phone: true, sideways: sideways, playing: true, full: full, inFront: true);
+    expect(off(sideways: true), TurnAction.none);
+    await t.onEnter(); // the Full screen button, with the phone already sideways
+    expect(off(sideways: false, full: true), TurnAction.none); // not brought back by turning
+    await t.onExit();
+    expect(off(sideways: false), TurnAction.none);
+    expect(ask(t, sideways: false), TurnAction.none);
+    expect(ask(t, sideways: true), TurnAction.enter); // on again
+  });
+
   testWidgets('the Full screen button on an upright phone still locks it sideways', (tester) async {
     final t = TurnFullScreen();
     ask(t, sideways: false);
@@ -75,10 +93,12 @@ void main() {
     });
     tearDown(() => changes.close());
 
+    var on = true;
     Widget app({int tab = 0}) => MaterialApp(
           home: IndexedStack(index: tab, children: [
             TurnFullScreenWatcher(
               turn: turn,
+              on: () => on,
               playing: () => playing,
               changes: [changes.stream],
               full: false,
@@ -104,6 +124,17 @@ void main() {
       expect(entered, 0);
       await hold(tester, onItsSide);
       expect(entered, 1);
+    });
+
+    testWidgets('switched off in Settings', (tester) async {
+      addTearDown(tester.view.reset);
+      addTearDown(() => on = true);
+      turn = TurnFullScreen();
+      on = false;
+      await hold(tester, upright);
+      await tester.pumpWidget(app());
+      await hold(tester, onItsSide);
+      expect(entered, 0);
     });
 
     testWidgets('paused, then played on its side', (tester) async {
