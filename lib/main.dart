@@ -27,7 +27,7 @@ import 'services/media_session.dart';
 import 'services/network_kind.dart';
 import 'services/playback_log.dart';
 import 'services/storage.dart';
-import 'services/video_drawing.dart' show setVideoEdgeTrim;
+import 'services/video_drawing.dart' show logVideoDrawing, setVideoEdgeTrim;
 import 'services/video_genre_lookup.dart';
 import 'services/video_rating_lookup.dart';
 import 'services/video_thumbnails.dart';
@@ -121,6 +121,7 @@ Future<void> main() async {
   }());
   await PlaybackLog.attach(storage.root.path);
   PlaybackLog.add('HomeTunes started');
+  logVideoDrawing();
   // Android TV / Google TV (0.2.0): asked once, before any screen is built.
   if (await DeviceKind.detect()) PlaybackLog.add('Running on a TV');
   await TvNavMap.load(); // the remote's connections (tv_nav.dart)

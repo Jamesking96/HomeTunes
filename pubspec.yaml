@@ -6,7 +6,7 @@ publish_to: 'none'
 # Format is <version>+<build number>: "0.1.9" is the human version (major.minor.patch);
 # "+9" is the build number, which Android uses to tell newer installs from older ones, so it
 # must go up with every release. tool/build_release.ps1 reads this line.
-version: 0.2.28+181
+version: 0.2.29+182
 
 # Minimum Dart and Flutter versions needed to build HomeTunes.
 environment:
@@ -27,7 +27,9 @@ dependencies:
   # still decodes audio only (vid=no in PlayerModel); only the muted video display draws pictures.
   media_kit_libs_video: ^1.0.7
   # Draws the music video (the Video widget and its controller) - see ui/widgets/music_video_view.dart.
-  media_kit_video: ^2.0.1
+  # Local patched copy (see packages/media_kit_video/HOMETUNES_CHANGES.md)
+  media_kit_video:
+    path: packages/media_kit_video
 
   # Reading tags + embedded album art (pure Dart, all platforms).
   # Local patched copy: keeps lyrics, ReplayGain etc. when tags are written

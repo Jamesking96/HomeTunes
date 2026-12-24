@@ -80,6 +80,7 @@ and `HOMETUNES_CHANGES.md` in each folder describes what HomeTunes changed.
 |---|---|---|
 | `packages/audio_metadata_reader` | [audio_metadata_reader](https://pub.dev/packages/audio_metadata_reader) 1.8.0, copyright (c) 2023 Clément Béal | MIT |
 | `packages/audio_service_win` | [audio_service_win](https://github.com/HemantKArya/audio_service_win) 0.0.3, copyright (c) 2025 Hemant KArya | MIT |
+| `packages/media_kit_video` | [media_kit_video](https://github.com/media-kit/media-kit) 2.0.1, copyright (c) 2021 & onwards Hitesh Kumar Saini | MIT |
 
 ## Packages from pub.dev
 
