@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/comic.dart';
+import '../services/comic_file.dart';
 import '../services/jellyfin_client.dart';
 import '../services/playback_log.dart';
 import '../services/storage.dart';
@@ -266,6 +267,77 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         await for (final e in dir.list()) {
           if (e is File && !wanted.contains(p.normalize(e.path))) await e.delete();
         }
+      }
+    } catch (_) {}
+  }
+
+  // ---- opening one to read (step 2) ----
+
+  /// Comics opened lately are kept, so going back to one is quick and works with the server off:
+  /// up to this much, the oldest going first. (Save to read offline, step 4, is the way to keep one.)
+  static const keepBytes = 500 << 20;
+
+  String get _keptDir => p.join(p.dirname(artDir), 'comic-cache');
+
+  /// Opens [b] for the reader. Throws [ComicException] with a sentence for the user.
+  Future<ComicPages> open(ComicBook b) async {
+    final parts = remoteComicParts(b.id);
+    final s = parts == null ? null : servers.byId(parts.server);
+    if (parts == null || s == null) throw const ComicException('Its server was removed from Settings › Servers.');
+    final path = p.join(_keptDir, '${parts.server}-${parts.item}'.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '_'));
+    if (await File(path).exists()) {
+      try {
+        final file = await ComicFile.open(path: path);
+        // Used just now, so it's the last to go.
+        await File(path).setLastModified(DateTime.now()).catchError((Object _) {});
+        return file;
+      } on ComicException {
+        // Damaged on this device: fetched again below.
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+    }
+    await _tidyKept(path);
+    Future<ComicPages> fetch() async {
+      final JellyfinClient c;
+      try {
+        c = await host.signedIn(s);
+      } on JellyfinException catch (e) {
+        throw ComicException(e.message);
+      }
+      return ComicFile.open(path: path, url: c.downloadUri(parts.item), headers: c.mediaHeaders);
+    }
+
+    try {
+      return await fetch();
+    } on ComicException catch (e) {
+      if (!e.signedOut) rethrow;
+      // The sign-in ran out: a read of the server signs in again, once.
+      await host.sync(s);
+      return fetch();
+    }
+  }
+
+  /// Makes room in the kept comics, and clears what a crash left half-fetched.
+  Future<void> _tidyKept(String keep) async {
+    try {
+      final dir = Directory(_keptDir);
+      if (!await dir.exists()) return;
+      final files = <(File, FileStat)>[];
+      await for (final e in dir.list()) {
+        if (e is! File) continue;
+        if (e.path.endsWith('.part')) {
+          await e.delete().catchError((Object _) => e);
+        } else {
+          files.add((e, await e.stat()));
+        }
+      }
+      files.sort((a, b) => b.$2.modified.compareTo(a.$2.modified));
+      var total = 0;
+      for (final (f, st) in files) {
+        total += st.size;
+        if (total > keepBytes && f.path != keep) await f.delete().catchError((Object _) => f);
       }
     } catch (_) {}
   }

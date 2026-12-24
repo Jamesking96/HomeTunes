@@ -155,6 +155,13 @@ Future<void> _menu(BuildContext context, Offset at, List<(String, IconData, Stri
   run?.call();
 }
 
+/// "Read Volume 1", "Continue Chapter 12", "Read again": what the next book in [s] is.
+String readLabel(ComicsModel m, ComicSeries s) {
+  if (m.stateOf(s) == ComicState.finished && s.all.every((b) => m.placeOf(b) == null)) return 'Read again';
+  final b = m.nextIn(s), verb = m.placeOf(b) != null ? 'Continue' : 'Read';
+  return s.all.length == 1 ? verb : '$verb ${b.numberLabel ?? b.title}';
+}
+
 /// A series, in the Manga tab. Tap to open its page.
 class ComicSeriesCard extends StatelessWidget {
   const ComicSeriesCard({super.key, required this.series});
@@ -172,13 +179,18 @@ class ComicSeriesCard extends StatelessWidget {
       key: ValueKey('comic-series:${series.key}'),
       cover: series.cover,
       title: series.name,
-      line: done == 0 ? series.counts : '${series.counts} · ${allDone ? 'finished' : '$done read'}',
+      line: done == 0 && state == ComicState.inProgress
+          ? '${series.counts} · started'
+          : done == 0
+          ? series.counts
+          : '${series.counts} · ${allDone ? 'finished' : '$done read'}',
       progress: state == ComicState.inProgress ? done / series.all.length : null,
       finished: allDone,
       favourite: fav,
       onTap: () => nav.openComicSeries(series.key),
       onMenu: (at) => _menu(context, at, [
         ('open', Icons.open_in_new, 'Open', () => nav.openComicSeries(series.key)),
+        ('read', Icons.menu_book, readLabel(comics, series), () => nav.readComic(series, comics.nextIn(series))),
         (
           'favourite',
           fav ? Icons.favorite : Icons.favorite_border,
@@ -207,19 +219,24 @@ class ComicBookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final comics = context.watch<ComicsModel>();
     final done = comics.isFinished(book);
+    final place = comics.placeOf(book);
+    final nav = context.read<AppNav>();
     final at = series.books.indexOf(book);
     final year = book.year == null ? '' : '${book.year}';
     return _Card(
       key: ValueKey('comic-book:${book.id}'),
       cover: book.cover,
       title: book.numberLabel ?? book.title,
-      line: book.number == null || book.title.isEmpty ? year : book.title,
+      line: place != null
+          ? 'Page ${place.page + 1} of ${place.pages}'
+          : book.number == null || book.title.isEmpty
+              ? year
+              : book.title,
+      progress: place == null ? null : (place.page + place.down + 1) / (place.pages + 1),
       finished: done,
-      // Step 2 of the plan opens the reader here.
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reading comes in the next step. For now you can mark what you\'ve read.')),
-      ),
+      onTap: () => nav.readComic(series, book),
       onMenu: (pos) => _menu(context, pos, [
+        ('read', Icons.menu_book, place == null ? 'Read' : 'Carry on reading', () => nav.readComic(series, book)),
         (
           'finished',
           done ? Icons.remove_done : Icons.check,

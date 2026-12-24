@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/comic.dart';
-import '../../state/comic_names.dart' show compareNatural;
 import '../../state/comics_model.dart';
 import '../../state/server_comics.dart';
 import '../../state/servers_model.dart';

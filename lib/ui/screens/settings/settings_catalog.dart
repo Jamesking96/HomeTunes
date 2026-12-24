@@ -19,7 +19,7 @@ enum SettingsPage {
       Icons.download_for_offline_outlined),
   library('Folders & scanning', 'Music and audiobook folders, and rescanning', Icons.folder_outlined),
   // 24 Dec 2026, with the Manga tab.
-  comics('Manga & comics', 'Card size, and where they come from', Icons.collections_bookmark_outlined),
+  comics('Manga & comics', 'Reading, card size, and where they come from', Icons.collections_bookmark_outlined),
   music('Music', 'Listening to music: card size, music videos', Icons.music_note_outlined),
   // 0.2.18 (the user, 15 Nov: "a new tab with standard notification settings").
   notifications('Notifications', 'Which messages show, how and for how long', Icons.notifications_outlined),
@@ -90,6 +90,7 @@ const settingsCatalog = <SettingInfo>[
   SettingInfo('books-card-size', SettingsPage.audiobooks, 'Card size (Audiobooks)', 'card size grid books series bigger smaller how many per row columns tiles'),
   SettingInfo('videos-card-size', SettingsPage.videos, 'Card size (Videos)', 'card size grid videos films shows bigger smaller how many per row columns tiles'),
   SettingInfo('comics-card-size', SettingsPage.comics, 'Card size (Manga)', 'card size grid manga comics covers bigger smaller how many per row columns tiles'),
+  SettingInfo('comics-two-pages', SettingsPage.comics, 'Two pages side by side', 'manga comics reader double spread book facing'),
   SettingInfo('comics-server', SettingsPage.server, 'Manga & comics server', 'jellyfin manga comics books library cbz cbr read'),
   SettingInfo('music-videos', SettingsPage.music, 'Show music videos', 'music video mp4 film clip picture now playing cover youtube'),
   SettingInfo('music-video-autoplay', SettingsPage.music, 'Play music videos automatically',

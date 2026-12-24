@@ -272,18 +272,24 @@ void main() {
       expect((again.finishedIn(again.series.single), again.isFavourite(again.series.single)), (2, true));
     });
 
-    test('a merged backup has both devices\' marks', () {
+    test('a merged backup has both devices\' marks, and the later place', () {
       expect(
         SystemBackup.mergeFile('comics.json', {
           'finished': {'a': 1},
           'favourites': ['x'],
+          'places': {'c': {'page': 1, 'atMs': 5}, 'd': {'page': 1, 'atMs': 5}},
+          'styles': {'x': 'scroll'},
         }, {
           'finished': {'b': 2},
           'favourites': ['x', 'y'],
+          'places': {'c': {'page': 9, 'atMs': 4}, 'd': {'page': 9, 'atMs': 6}},
+          'styles': {'x': 'leftToRight', 'y': 'rightToLeft'},
         }),
         {
           'finished': {'a': 1, 'b': 2},
           'favourites': ['x', 'y'],
+          'places': {'c': {'page': 1, 'atMs': 5}, 'd': {'page': 9, 'atMs': 6}},
+          'styles': {'x': 'scroll', 'y': 'rightToLeft'},
         },
       );
     });

@@ -103,6 +103,20 @@ class ComicBook {
       };
 }
 
+final _pieces = RegExp(r'\d+|\D+');
+
+/// "Page 2" before "Page 10", whatever the capitals.
+int compareNatural(String a, String b) {
+  final x = _pieces.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
+  final y = _pieces.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
+  for (var i = 0; i < x.length && i < y.length; i++) {
+    final n = BigInt.tryParse(x[i]), m = BigInt.tryParse(y[i]);
+    final c = n != null && m != null ? n.compareTo(m) : x[i].compareTo(y[i]);
+    if (c != 0) return c;
+  }
+  return x.length != y.length ? x.length.compareTo(y.length) : a.compareTo(b);
+}
+
 /// 3 → "3", 10.5 → "10.5".
 String comicNumber(double n) => n == n.roundToDouble() ? '${n.round()}' : '$n';
 
@@ -121,6 +135,14 @@ class ComicSeries {
   final List<ComicBook> extras;
 
   List<ComicBook> get all => [...books, ...extras];
+
+  /// The book after [b] in reading order (none after the last one, or after an extra).
+  ComicBook? after(ComicBook b) => _beside(b, 1);
+  ComicBook? before(ComicBook b) => _beside(b, -1);
+  ComicBook? _beside(ComicBook b, int by) {
+    final i = books.indexWhere((x) => x.id == b.id);
+    return i < 0 || i + by < 0 || i + by >= books.length ? null : books[i + by];
+  }
 
   /// The cover shown for the series: the first one there is, in reading order.
   String? get cover {

@@ -12,9 +12,24 @@ class ComicsSettings extends StatelessWidget {
   const ComicsSettings({super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsPageList(children: [
+  Widget build(BuildContext context) {
+    final layout = context.watch<prefs.LayoutSettings>();
+    return SettingsPageList(children: [
         const SettingsGroupTitle('Manga tab'),
         SettingTarget('comics-card-size', child: CardSizeTile(page: prefs.CardPage.comics, what: 'covers')),
+        const SettingsGroupTitle('Reading'),
+        SettingTarget(
+          'comics-two-pages',
+          child: SwitchListTile(
+            key: const ValueKey('comics-two-pages'),
+            title: const Text('Two pages side by side'),
+            subtitle: const Text('Like an open book, when the window is wide enough. The cover and pictures that already '
+                'cover two pages stay on their own. Just for this device.'),
+            value: layout.comicsTwoPages,
+            onChanged: layout.setComicsTwoPages,
+          ),
+        ),
+        const SettingsGroupTitle('Server'),
         ListTile(
           key: const ValueKey('comics-servers'),
           leading: const Icon(Icons.dns_outlined),
@@ -24,4 +39,5 @@ class ComicsSettings extends StatelessWidget {
           onTap: () => context.read<AppNav>().openSettings('server', setting: 'comics-server'),
         ),
       ]);
+  }
 }

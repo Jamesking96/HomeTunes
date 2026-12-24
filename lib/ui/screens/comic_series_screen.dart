@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../models/comic.dart';
 import '../../state/comics_model.dart';
 import '../../state/settings/settings_groups.dart' as prefs;
+import '../nav.dart';
 import '../theme.dart';
 import '../widgets/book_card.dart' show bookCardHeight;
 import '../widgets/card_size_button.dart';
@@ -69,6 +70,12 @@ class ComicSeriesScreen extends StatelessWidget {
           alignment: wide ? WrapAlignment.start : WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            FilledButton.icon(
+              key: const ValueKey('comic-read'),
+              icon: const Icon(Icons.menu_book),
+              label: Text(readLabel(comics, series), overflow: TextOverflow.ellipsis),
+              onPressed: () => context.read<AppNav>().readComic(series, comics.nextIn(series)),
+            ),
             IconButton(
               key: const ValueKey('comic-favourite'),
               tooltip: fav ? 'Remove from favourites' : 'Add to favourites',

@@ -12,6 +12,8 @@
 // a shorter one stays with the folder's extras. No Flutter; tested in test/comics_test.dart.
 import '../models/comic.dart';
 
+export '../models/comic.dart' show compareNatural;
+
 /// What a file's name says.
 typedef ComicName = ({String prefix, double? number, ComicUnit? unit, double? volume, String title, int? year});
 
@@ -126,20 +128,6 @@ ComicBook? comicBookFromJson(Object? j) {
 String _squash(String s) {
   final t = s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '').trim();
   return t.replaceFirst(RegExp(r'^the\s+'), '').replaceAll(RegExp(r'\s+'), '');
-}
-
-final _pieces = RegExp(r'\d+|\D+');
-
-/// "Page 2" before "Page 10", whatever the capitals.
-int compareNatural(String a, String b) {
-  final x = _pieces.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
-  final y = _pieces.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
-  for (var i = 0; i < x.length && i < y.length; i++) {
-    final n = BigInt.tryParse(x[i]), m = BigInt.tryParse(y[i]);
-    final c = n != null && m != null ? n.compareTo(m) : x[i].compareTo(y[i]);
-    if (c != 0) return c;
-  }
-  return x.length != y.length ? x.length.compareTo(y.length) : a.compareTo(b);
 }
 
 /// Volumes, then the chapters after them; each by number.

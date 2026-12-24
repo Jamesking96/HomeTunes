@@ -238,6 +238,12 @@ class SystemBackup {
     Map<String, dynamic> part(Map<String, dynamic> m, String key) =>
         m[key] is Map ? Map<String, dynamic>.from(m[key] as Map) : <String, dynamic>{};
     List<Object?> both(String key) => {...(here[key] as List? ?? const []), ...(theirs[key] as List? ?? const [])}.toList();
+    // The later of the two for each thing.
+    Map<String, dynamic> latest(Map<String, dynamic> mine, Map<String, dynamic> other, String when) {
+      int at(Object? v) => v is Map && v[when] is int ? v[when] as int : -1;
+      return {...mine, for (final e in other.entries) if (at(e.value) > at(mine[e.key])) e.key: e.value};
+    }
+
     switch (name) {
       case 'edits.json':
         return {...here, ...theirs};
@@ -277,6 +283,8 @@ class SystemBackup {
         return {
           'finished': {...part(theirs, 'finished'), ...part(here, 'finished')},
           'favourites': both('favourites'),
+          'places': latest(part(here, 'places'), part(theirs, 'places'), 'atMs'),
+          'styles': {...part(theirs, 'styles'), ...part(here, 'styles')},
         };
       case 'history.json':
         return {'played': AppBackup.mergeHistory(here['played'], theirs['played'])};

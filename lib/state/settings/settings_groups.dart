@@ -1023,6 +1023,7 @@ class LayoutSettings extends SettingsGroup {
         'booksCardSize': SettingScope.device,
         'videosCardSize': SettingScope.device,
         'comicsCardSize': SettingScope.device,
+        'comicsTwoPages': SettingScope.device,
       };
 
   /// Your Library › Artists shows round pictures in a grid instead of a list (0.1.52).
@@ -1040,6 +1041,9 @@ class LayoutSettings extends SettingsGroup {
         CardPage.videos => 'videosCardSize',
         CardPage.comics => 'comicsCardSize',
       };
+
+  /// The manga reader shows two pages side by side when there's room (24 Dec 2026).
+  bool comicsTwoPages = false;
 
   /// The computer's left-hand sidebar (1 Oct): how wide it's been dragged, and whether it's folded.
   static const sidebarMinWidth = 180.0, sidebarMaxWidth = 420.0;
@@ -1059,6 +1063,7 @@ class LayoutSettings extends SettingsGroup {
   @override
   late final List<Setting> settings = [
     Setting.flag('artistsGrid', false, () => artistsGrid, (v) => artistsGrid = v),
+    Setting.flag('comicsTwoPages', false, () => comicsTwoPages, (v) => comicsTwoPages = v),
     for (final page in CardPage.values)
       Setting<CardSize>(
         _cardKey(page),
@@ -1124,6 +1129,12 @@ class LayoutSettings extends SettingsGroup {
     if (width != null) sidebarWidth = width.clamp(sidebarMinWidth, sidebarMaxWidth).toDouble();
     if (folded != null) sidebarFolded = folded;
     return commit();
+  }
+
+  Future<void> setComicsTwoPages(bool on) async {
+    if (comicsTwoPages == on) return;
+    comicsTwoPages = on;
+    await commit();
   }
 
   /// Changes the card size of [page]'s grids (14 Dec 2026).

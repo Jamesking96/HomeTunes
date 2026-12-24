@@ -4,12 +4,24 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
+## 0.2.32 (not released yet)
+
+### Reading manga and comics
+- Tap a volume or chapter to read it, from your server, without waiting for the whole file. **Continue** on
+  a series goes back to where you were.
+- Read **left to right**, **right to left** or **scrolling down**; each series remembers its own. Long-strip
+  chapters scroll by themselves.
+- **Zoom** with the − and + buttons, a pinch, a double-tap, or Ctrl and the mouse wheel.
+- On the PC: the arrow keys, wheel or a click turn the page, F fills the screen, and **two pages** can sit
+  side by side.
+- Reaching the last page marks it finished and offers the next one.
+
 ## 0.2.31 (not released yet)
 
 ### Manga and comics
 - A new **Manga** tab on the PC and phone shows the CBZ and CBR files in your Jellyfin server's Books
   library, grouped into series in reading order. Switch it on under **Settings › Servers › Manga & comics**.
-- Mark what you've read and pick favourite series. (Reading them comes next.)
+- Mark what you've read and pick favourite series.
 - On the phone, **Settings** moved from the bar at the bottom to the cog at the top of Home.
 
 ## 0.2.30 (not released yet)

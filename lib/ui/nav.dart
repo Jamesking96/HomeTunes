@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/book.dart';
+import '../models/comic.dart';
 import '../models/playlist.dart';
 import '../models/track.dart';
 import '../models/video_item.dart';
@@ -15,6 +16,7 @@ import '../state/video_shuffle.dart';
 import 'screens/album_screen.dart';
 import 'screens/artist_screen.dart';
 import 'screens/book_screen.dart';
+import 'screens/comic_reader_screen.dart';
 import 'screens/comic_series_screen.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/playlist_screen.dart';
@@ -186,6 +188,10 @@ class AppNav extends ChangeNotifier {
     }
     _afterFrame(() => push(ComicSeriesScreen(seriesKey: key)));
   }
+
+  /// Opens [book] in the reader, over the whole window (step 2 of the manga plan).
+  void readComic(ComicSeries series, ComicBook book) => (appNavigatorKey.currentState ?? current)
+      ?.push(MaterialPageRoute(builder: (_) => ComicReaderScreen(series: series, book: book)));
 
   /// Opens a video collection's page on the Videos tab (0.1.40). [videoId] (0.2.8, the TV): opened
   /// at that video, on its season.
