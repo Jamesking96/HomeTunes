@@ -1,5 +1,5 @@
-// Settings › Manga & comics (24 Dec 2026): how the Manga tab shows its covers, and the way to the
-// server they come from. Not on a TV, which has no Manga tab (tvHiddenPages).
+// Settings › Digital Books (24 Dec 2026): how the Digital Books tab shows its covers, and the way to the
+// server they come from. Not on a TV, which has no Digital Books tab (tvHiddenPages).
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,7 +15,7 @@ class ComicsSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final layout = context.watch<prefs.LayoutSettings>();
     return SettingsPageList(children: [
-        const SettingsGroupTitle('Manga tab'),
+        const SettingsGroupTitle('Digital Books tab'),
         SettingTarget('comics-card-size', child: CardSizeTile(page: prefs.CardPage.comics, what: 'covers')),
         const SettingsGroupTitle('Reading'),
         SettingTarget(

@@ -1,7 +1,7 @@
-// Manga and comics from Jellyfin servers (the Manga tab, step 1, 24 Dec 2026; plan:
+// Manga and comics from Jellyfin servers (the Digital Books tab, step 1, 24 Dec 2026; plan:
 // claude/26_MANGA_AND_COMICS_PLAN.md). The user keeps them in Jellyfin's Books library.
 //
-// A Jellyfin server switched on for Manga & comics in Settings › Servers is read by
+// A Jellyfin server switched on for Digital Books in Settings › Servers is read by
 // ServerVideosModel's sync (one sign-in, one schedule, as for its music: server_music.dart). Every
 // cbz / cbr file in its Books libraries becomes a ComicBook `jfc:<server>:<item>`; which series
 // it's in and its number come from its folder and file name (comic_names.dart). Covers are
@@ -138,7 +138,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         'servers': {for (final e in _state.entries) e.key: e.value.toJson()},
       });
 
-  /// [serverId] was removed or switched off for comics: they leave the Manga tab.
+  /// [serverId] was removed or switched off for comics: they leave the Digital Books tab.
   Future<void> forget(String serverId, {bool removed = false}) async {
     comics.removeServerComics(serverId);
     if (removed) {
@@ -353,7 +353,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   @override
   String statusFor(ServerEntry s) {
     final st = _state[s.id];
-    if (!s.uses.contains(MediaKind.comics)) return 'Switch it on to show its Books library in the Manga tab.';
+    if (!s.uses.contains(MediaKind.comics)) return 'Switch it on to show its Books library in the Digital Books tab.';
     if (st == null) return 'Not read yet.';
     if (st.status != null) return st.status!;
     if (st.error != null) return st.error!;

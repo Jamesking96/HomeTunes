@@ -701,7 +701,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         }
         // Switched off for music: its songs leave the library (Part 5).
         if (!musicOn && musicWas) unawaited(music?.forget(cur.id));
-        // Switched off for manga and comics: they leave the Manga tab.
+        // Switched off for manga and comics: they leave the Digital Books tab.
         if (!comicsOn && comicsWas) unawaited(comics?.forget(cur.id));
       }
     }

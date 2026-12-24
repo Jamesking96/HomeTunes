@@ -37,7 +37,7 @@ class SystemBackup {
     'server_books_pending.json',
     // Part 8: which Jellyfin playlists were ticked (the playlists themselves are read again).
     'server_playlists.json',
-    // The Manga tab: what's finished and the favourite series.
+    // The Digital Books tab: what's finished and the favourite series.
     'comics.json',
   ];
 

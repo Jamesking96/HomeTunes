@@ -1,4 +1,4 @@
-// The cards in the Manga tab (step 1, 24 Dec 2026): a series ([ComicSeriesCard]) and one volume,
+// The cards in the Digital Books tab (step 1, 24 Dec 2026): a series ([ComicSeriesCard]) and one volume,
 // chapter or issue on a series' page ([ComicBookCard]), with their menus (right-click, or press and
 // hold). Covers are tall, 2 by 3; one the server has no picture for shows its name instead.
 // Laid out like the audiobook cards, so [bookCardHeight] gives their height too.
@@ -162,7 +162,7 @@ String readLabel(ComicsModel m, ComicSeries s) {
   return s.all.length == 1 ? verb : '$verb ${b.numberLabel ?? b.title}';
 }
 
-/// A series, in the Manga tab. Tap to open its page.
+/// A series, in the Digital Books tab. Tap to open its page.
 class ComicSeriesCard extends StatelessWidget {
   const ComicSeriesCard({super.key, required this.series});
   final ComicSeries series;

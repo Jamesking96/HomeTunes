@@ -1,4 +1,4 @@
-// Manga and comics (the Manga tab, step 1, 24 Dec 2026; plan: claude/26_MANGA_AND_COMICS_PLAN.md).
+// Manga and comics (the Digital Books tab, step 1, 24 Dec 2026; plan: claude/26_MANGA_AND_COMICS_PLAN.md).
 // The user: "For PC and Mobile, I'd like to look at adding mangas, there are some on the Jellyfin
 // server we use now". Plain data: one file to read ([ComicBook]) and the series it's in
 // ([ComicSeries]). state/comic_names.dart works both out from the files' names and folders.

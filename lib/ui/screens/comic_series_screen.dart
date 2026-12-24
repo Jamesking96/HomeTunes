@@ -1,4 +1,4 @@
-// One manga or comic series' page (the Manga tab, step 1, 24 Dec 2026): its cover, name, how many
+// One manga or comic series' page (the Digital Books tab, step 1, 24 Dec 2026): its cover, name, how many
 // volumes / chapters / issues and how many are finished, a favourite heart and Mark all as
 // finished; then its books in reading order as cards, and its extras (specials, one-offs) under
 // their own heading. Opened through AppNav.openComicSeries and looked up on each build, so a new

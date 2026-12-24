@@ -264,7 +264,7 @@ void main() {
         child: const MaterialApp(home: Scaffold(body: ServerSettings())),
       ),
     );
-    for (final k in ['MUSIC', 'AUDIOBOOKS', 'VIDEOS', 'MANGA & COMICS']) {
+    for (final k in ['MUSIC', 'AUDIOBOOKS', 'VIDEOS', 'DIGITAL BOOKS']) {
       // headings are shown in capitals
       expect(find.text(k), findsOneWidget);
     }
@@ -288,7 +288,7 @@ void main() {
     final added = servers.all.single;
     expect(added.type, ServerType.jellyfin); // the first kind that holds videos
     expect(added.uses, {MediaKind.videos});
-    expect(find.text('Den'), findsNWidgets(4)); // in Music, Audiobooks, Videos and Manga & comics
+    expect(find.text('Den'), findsNWidgets(4)); // in Music, Audiobooks, Videos and Digital Books
     // Jellyfin's videos play since 0.2.1 and its music since Part 5 (12 Dec 2026); its
     // audiobooks are still to come.
     for (final k in MediaKind.values) {

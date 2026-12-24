@@ -156,7 +156,7 @@ class ProfilesModel extends ChangeNotifier {
     'server_books_pending.json',
     // Part 8: which Jellyfin playlists this person ticked.
     'server_playlists.json',
-    // The Manga tab: what's finished and the favourites, and what their sign-in reads.
+    // The Digital Books tab: what's finished and the favourites, and what their sign-in reads.
     'comics.json',
     'server_comics.json',
   ];

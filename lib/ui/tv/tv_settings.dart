@@ -29,8 +29,8 @@ import 'tv_widgets.dart';
 const tvSettingsHints = <TvHint>[('OK', 'Choose or switch'), ('→', 'Into the page'), ('←', 'Back / Menu')];
 
 /// Settings pages that mean nothing on a TV, left out of its list and search (0.2.5, the user's
-/// choice on 28 Oct): Your edits writes tags into music files, a job for the PC. Manga & comics:
-/// the TV has no Manga tab.
+/// choice on 28 Oct): Your edits writes tags into music files, a job for the PC. Digital Books:
+/// the TV has no Digital Books tab.
 const tvHiddenPages = {SettingsPage.edits, SettingsPage.comics};
 
 /// Single settings left out on a TV (the pages hide them too, with [tvModeOf]): swiping is for

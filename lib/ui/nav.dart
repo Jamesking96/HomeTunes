@@ -1,6 +1,6 @@
 // App navigation: which tab is showing, and how pages open inside it.
 //
-// Each of the seven tabs (Home, Search, Library, Books, Videos, Manga, Settings) has its own Navigator, so
+// Each of the seven tabs (Home, Search, Library, Books, Digital Books, Videos, Settings) has its own Navigator, so
 // opening an album on the Library tab and then switching to Books and back keeps your place.
 // Pages open inside the content area only, so the player bar / mini player never moves.
 // Created once in main.dart and provided to the whole app; Shell builds the Navigators using
@@ -35,11 +35,11 @@ import 'tv/tv_video_player.dart';
 /// Keeps one Navigator per tab so album/artist pages open inside the content
 /// area while the player bar stays put.
 class AppNav extends ChangeNotifier {
-  static const tabCount = 7; // Home, Search, Library, Books, Videos, Manga, Settings
+  static const tabCount = 7; // Home, Search, Library, Books, Digital Books, Videos, Settings
   static const libraryTab = 2;
   static const booksTab = 3;
-  static const videosTab = 4; // 0.1.40
-  static const comicsTab = 5; // Manga (24 Dec 2026); the TV has no place for it
+  static const comicsTab = 4; // Digital Books (24 Dec 2026), under Audiobooks; the TV has no place for it
+  static const videosTab = 5; // 0.1.40
   static const settingsTab = 6;
   /// One key per tab, so we can reach each tab's Navigator from outside the widget tree.
   final List<GlobalKey<NavigatorState>> keys = List.generate(tabCount, (_) => GlobalKey<NavigatorState>());
@@ -180,7 +180,7 @@ class AppNav extends ChangeNotifier {
     _afterFrame(() => push(tv ? TvSeriesPage(name: name) : SeriesScreen(name: name)));
   }
 
-  /// Opens a manga or comic series' page on the Manga tab (24 Dec 2026).
+  /// Opens a manga or comic series' page on the Digital Books tab (24 Dec 2026).
   void openComicSeries(String key) {
     if (tab != comicsTab) {
       tab = comicsTab;

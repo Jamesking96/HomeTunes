@@ -20,7 +20,7 @@ class FilterBar<S> extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final bool filtersActive;
 
-  /// Null leaves out the Filter button (the Manga tab has nothing to filter by but the name).
+  /// Null leaves out the Filter button (the Digital Books tab has nothing to filter by but the name).
   final VoidCallback? onFilter;
   final S sort;
   final List<S> sorts;

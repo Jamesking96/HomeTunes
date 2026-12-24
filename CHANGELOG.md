@@ -4,6 +4,12 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
+## 0.2.33 (not released yet)
+
+### Digital Books
+- The Manga tab is now called **Digital Books**, and comes straight after Audiobooks. Its page in Settings and its
+  part of Settings › Servers have the new name too.
+
 ## 0.2.32 (not released yet)
 
 ### Reading manga and comics

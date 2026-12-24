@@ -1,4 +1,4 @@
-// Draws the Manga tab off-screen (nothing is shown on the PC) into C:\Temp\ht\preview: the tab and a
+// Draws the Digital Books tab off-screen (nothing is shown on the PC) into C:\Temp\ht\preview: the tab and a
 // series' page on the PC and on a phone, the empty tab, and the phone's Home with the Settings cog.
 // Invented titles and plain coloured covers.
 //   flutter test tool/comics_preview_test.dart
@@ -35,7 +35,7 @@ import '../test/fake_audio_engine.dart';
 void main() {
   const out = String.fromEnvironment('OUT', defaultValue: r'C:\Temp\ht\preview');
 
-  testWidgets('Manga tab previews', (tester) async {
+  testWidgets('Digital Books tab previews', (tester) async {
     final dir = Directory(r'C:\Temp\ht\preview-data\hometunes_comics_preview');
     await tester.runAsync(() async {
       for (final f in [r'C:\Windows\Fonts\segoeui.ttf', r'C:\Windows\Fonts\segoeuib.ttf']) {
@@ -131,7 +131,7 @@ void main() {
     }
 
     addTearDown(tester.view.reset);
-    const pc = Size(1280, 860), phone = Size(412, 860);
+    const pc = Size(1280, 860), phone = Size(360, 780);
     var nav = await show(pc, comics);
     nav.selectTab(AppNav.comicsTab);
     await shoot('comics-pc');

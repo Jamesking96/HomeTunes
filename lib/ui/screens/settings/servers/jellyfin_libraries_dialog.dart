@@ -6,7 +6,7 @@ part of '../server_settings.dart';
 // with search, a chip per kind (Films, TV shows, Music, Music videos, Home videos, Mixed), New and
 // Ticked, and Tick / Untick all shown (one read of the server for the lot). A library made after
 // the first read is left out and marked New until it's ticked; closing this clears the New marks.
-// Books libraries are the Manga tab's (24 Dec 2026). Collections libraries aren't listed:
+// Books libraries are the Digital Books tab's (24 Dec 2026). Collections libraries aren't listed:
 // collections are offered as suggestions in Videos.
 
 typedef _Lib = ({JellyfinView view, MediaKind kind});
@@ -180,7 +180,7 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
                                       l.view.kindLabel,
                                       switch (l.kind) {
                                         MediaKind.music => 'your music library',
-                                        MediaKind.comics => 'the Manga tab',
+                                        MediaKind.comics => 'the Digital Books tab',
                                         _ => 'the Videos tab',
                                       },
                                       if (!_s.uses.contains(l.kind)) '${l.kind.label} is switched off for this server',

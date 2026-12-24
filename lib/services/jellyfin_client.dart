@@ -77,7 +77,7 @@ class JellyfinView {
   /// Libraries that hold videos HomeTunes shows (Music videos since Part 8, 14 Dec 2026).
   bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'musicvideos', 'mixed', 'folders'}.contains(collectionType);
 
-  /// Libraries of books: manga and comics (24 Dec 2026, the Manga tab).
+  /// Libraries of books: manga and comics (24 Dec 2026, the Digital Books tab).
   bool get holdsComics => collectionType == 'books';
 
   /// What kind of library it is, as Libraries… shows it (Part 8).

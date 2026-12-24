@@ -120,7 +120,7 @@ class ServerSettingsState extends State<ServerSettings> {
             'video-server',
             child: _ServerSection(kind: MediaKind.videos, servers: servers),
           ),
-          // The Manga tab (24 Dec 2026), which the TV hasn't got.
+          // The Digital Books tab (24 Dec 2026), which the TV hasn't got.
           if (!tvModeOf(context))
             SettingTarget(
               'comics-server',
@@ -204,7 +204,7 @@ class _SyncSection extends StatelessWidget {
       );
 }
 
-/// One section: "Music", "Audiobooks", "Videos" or "Manga & comics", its servers and an "Add a … server" button.
+/// One section: "Music", "Audiobooks", "Videos" or "Digital Books", its servers and an "Add a … server" button.
 class _ServerSection extends StatelessWidget {
   final MediaKind kind;
   final ServersModel servers;
@@ -227,7 +227,7 @@ class _ServerSection extends StatelessWidget {
       MediaKind.music => 'Servers your music can stream from.',
       MediaKind.audiobooks => 'Servers your audiobooks can stream from. Their books show in the Books tab.',
       MediaKind.videos => 'Servers your videos can stream from.',
-      MediaKind.comics => 'Servers with a library of books. Their CBZ and CBR files show in the Manga tab.',
+      MediaKind.comics => 'Servers with a library of books. Their CBZ and CBR files show in the Digital Books tab.',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -628,7 +628,7 @@ Future<void> showServerLibraries(BuildContext context, ServerReader model, Serve
             MediaKind.videos => ('video', 'videos out of the Videos tab'),
             MediaKind.music => ('music', 'songs out of your library'),
             MediaKind.audiobooks => ('book', 'books out of the Books tab'),
-            MediaKind.comics => ('book', 'comics out of the Manga tab'),
+            MediaKind.comics => ('book', 'comics out of the Digital Books tab'),
           };
           return AlertDialog(
             title: Text('${server.name}: libraries'),

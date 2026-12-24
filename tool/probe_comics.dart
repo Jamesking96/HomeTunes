@@ -1,4 +1,4 @@
-// Shows the series, order and extras the Manga tab will make from a folder of comics, as it would
+// Shows the series, order and extras the Digital Books tab will make from a folder of comics, as it would
 // from a Jellyfin Books library over that folder (24 Dec 2026). Reads names only; changes nothing.
 //   dart run tool/probe_comics.dart <folder>
 import 'dart:io';

@@ -65,8 +65,8 @@ class Shell extends StatelessWidget {
         TabPages(navKey: nav.keys[1], root: const SearchScreen()),
         TabPages(navKey: nav.keys[2], root: const LibraryScreen()),
         TabPages(navKey: nav.keys[AppNav.booksTab], root: const BooksScreen()),
-        TabPages(navKey: nav.keys[AppNav.videosTab], root: const VideosScreen()),
         TabPages(navKey: nav.keys[AppNav.comicsTab], root: const ComicsScreen()),
+        TabPages(navKey: nav.keys[AppNav.videosTab], root: const VideosScreen()),
         TabPages(navKey: nav.keys[AppNav.settingsTab], root: const SettingsScreen()),
       ],
     );
@@ -143,8 +143,8 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The phone's tab bar (also a narrow PC window's): Home to Manga. Settings has no button here
-/// since Manga came (24 Dec 2026, the user: "Yes, assuming everything else works the same"): seven
+/// The phone's tab bar (also a narrow PC window's): Home to Videos. Settings has no button here
+/// since Digital Books came (24 Dec 2026, the user: "Yes, assuming everything else works the same"): seven
 /// were too tight, so it opens from the cog at the top of Home. It's still a tab like the others,
 /// and while it shows no button is lit.
 class PhoneTabBar extends StatelessWidget {
@@ -156,8 +156,8 @@ class PhoneTabBar extends StatelessWidget {
     (Icons.search, Icons.search, 'Search'),
     (Icons.library_music_outlined, Icons.library_music, 'Library'),
     (Icons.menu_book_outlined, Icons.menu_book, 'Books'),
+    (Icons.collections_bookmark_outlined, Icons.collections_bookmark, 'Digital'), // Digital Books: the whole name wraps
     (Icons.video_library_outlined, Icons.video_library, 'Videos'),
-    (Icons.collections_bookmark_outlined, Icons.collections_bookmark, 'Manga'),
   ];
 
   @override
@@ -171,7 +171,12 @@ class PhoneTabBar extends StatelessWidget {
       onDestinationSelected: nav.selectTab,
       destinations: [
         for (final (icon, selected, label) in places)
-          NavigationDestination(icon: Icon(icon), selectedIcon: Icon(lit ? selected : icon), label: label),
+          NavigationDestination(
+            icon: Icon(icon),
+            selectedIcon: Icon(lit ? selected : icon),
+            label: label,
+            tooltip: label == 'Digital' ? 'Digital Books' : null,
+          ),
       ],
     );
     if (lit) return bar;

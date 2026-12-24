@@ -1,4 +1,4 @@
-// Works out series, numbers and reading order from comic files' names and folders (the Manga tab,
+// Works out series, numbers and reading order from comic files' names and folders (the Digital Books tab,
 // step 1). Jellyfin gives a flat list of files, so this decides everything the tab shows. Made
 // from what's really in the user's library (24 Dec 2026):
 //   High_School_Of_The_Deep_Chp-001.cbr                      chapter 1

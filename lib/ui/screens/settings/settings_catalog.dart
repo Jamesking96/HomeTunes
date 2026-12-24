@@ -14,12 +14,13 @@ enum SettingsPage {
   appearance('Appearance', 'Colour themes, text size, corners and the video player', Icons.palette_outlined),
   audiobooks('Audiobooks', 'Book folders, skipping, speed and covers', Icons.menu_book_outlined),
   backup('Backup & restore', 'Move everything to another device', Icons.settings_backup_restore),
+  // 24 Dec 2026, with the Digital Books tab.
+  comics('Digital Books', 'Manga and comics: reading, card size, and where they come from',
+      Icons.collections_bookmark_outlined),
   // 0.2.8 (the user, 2 Nov: "Downloads as it's own tab in the settings"); it was part of Servers.
   downloads('Downloads', 'Where downloads go, their space, next episodes and temporary copies',
       Icons.download_for_offline_outlined),
   library('Folders & scanning', 'Music and audiobook folders, and rescanning', Icons.folder_outlined),
-  // 24 Dec 2026, with the Manga tab.
-  comics('Manga & comics', 'Reading, card size, and where they come from', Icons.collections_bookmark_outlined),
   music('Music', 'Listening to music: card size, music videos', Icons.music_note_outlined),
   // 0.2.18 (the user, 15 Nov: "a new tab with standard notification settings").
   notifications('Notifications', 'Which messages show, how and for how long', Icons.notifications_outlined),
@@ -89,9 +90,9 @@ const settingsCatalog = <SettingInfo>[
   SettingInfo('library-card-size', SettingsPage.music, 'Card size (Your Library)', 'card size grid albums artists bigger smaller how many per row columns tiles'),
   SettingInfo('books-card-size', SettingsPage.audiobooks, 'Card size (Audiobooks)', 'card size grid books series bigger smaller how many per row columns tiles'),
   SettingInfo('videos-card-size', SettingsPage.videos, 'Card size (Videos)', 'card size grid videos films shows bigger smaller how many per row columns tiles'),
-  SettingInfo('comics-card-size', SettingsPage.comics, 'Card size (Manga)', 'card size grid manga comics covers bigger smaller how many per row columns tiles'),
+  SettingInfo('comics-card-size', SettingsPage.comics, 'Card size (Digital Books)', 'card size grid manga comics covers bigger smaller how many per row columns tiles'),
   SettingInfo('comics-two-pages', SettingsPage.comics, 'Two pages side by side', 'manga comics reader double spread book facing'),
-  SettingInfo('comics-server', SettingsPage.server, 'Manga & comics server', 'jellyfin manga comics books library cbz cbr read'),
+  SettingInfo('comics-server', SettingsPage.server, 'Digital Books server', 'jellyfin manga comics books library cbz cbr read'),
   SettingInfo('music-videos', SettingsPage.music, 'Show music videos', 'music video mp4 film clip picture now playing cover youtube'),
   SettingInfo('music-video-autoplay', SettingsPage.music, 'Play music videos automatically',
       'music video auto play autoplay start automatically cover button'),

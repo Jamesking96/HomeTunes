@@ -1,4 +1,4 @@
-// The Manga tab (step 1, 24 Dec 2026): series, numbers and order from the kinds of file names the
+// The Digital Books tab (step 1, 24 Dec 2026): series, numbers and order from the kinds of file names the
 // user's library has; reading a pretend Jellyfin's Books library (folders, covers, an EPUB left
 // out, switching off); what's finished and favourites being kept; the tab and a series' page; and
 // the phone's bar, where Settings moved to a cog on Home.
@@ -377,8 +377,8 @@ void main() {
         ('Search', 1),
         ('Library', AppNav.libraryTab),
         ('Books', AppNav.booksTab),
+        ('Digital', AppNav.comicsTab),
         ('Videos', AppNav.videosTab),
-        ('Manga', AppNav.comicsTab),
         ('Home', 0),
       ]) {
         await tester.tap(find.text(label));

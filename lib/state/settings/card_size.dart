@@ -1,4 +1,4 @@
-// Card size for the Library, Audiobooks, Videos and (24 Dec) Manga grids (14 Dec 2026). The user: "I want to have
+// Card size for the Library, Audiobooks, Videos and (24 Dec) Digital Books grids (14 Dec 2026). The user: "I want to have
 // controls on how many listings of videos, audiobooks and in my library (for music), each having
 // its own option separately", as a card size: Automatic (as before: the cards grow to fill the
 // row, at most 8 across) or one of five fixed sizes, where the cards keep their size and a big
@@ -11,7 +11,7 @@ enum CardPage {
   library('Library'),
   audiobooks('Audiobooks'),
   videos('Videos'),
-  comics('Manga');
+  comics('Digital Books');
 
   const CardPage(this.label);
   final String label;

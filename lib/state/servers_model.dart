@@ -25,8 +25,8 @@ enum MediaKind {
   audiobooks('Audiobooks', 'audiobooks'),
   videos('Videos', 'videos'),
 
-  /// The Manga tab (24 Dec 2026): Jellyfin's Books libraries.
-  comics('Manga & comics', 'manga and comics');
+  /// The Digital Books tab (24 Dec 2026): Jellyfin's Books libraries.
+  comics('Digital Books', 'manga and comics');
 
   final String label;
 

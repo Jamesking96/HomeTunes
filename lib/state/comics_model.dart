@@ -1,4 +1,4 @@
-// The Manga tab's live data (step 1, 24 Dec 2026): every comic the servers gave, grouped into
+// The Digital Books tab's live data (step 1, 24 Dec 2026): every comic the servers gave, grouped into
 // series (comic_names.dart), and what's this person's own about them: how far into each one they are,
 // which are finished, which way each series reads (step 2) and which series are favourites
 // (comics.json, in their profile's folder and in backups).

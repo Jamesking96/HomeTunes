@@ -1,7 +1,7 @@
-// The Manga tab (step 1, 24 Dec 2026; the user: "Its own tab", showing everything in Jellyfin's
+// The Digital Books tab (step 1, 24 Dec 2026; the user: "Its own tab", showing everything in Jellyfin's
 // Books library, western comics too): every series as a grid of covers, laid out like the
 // Audiobooks tab. Sub-tabs All · In progress · Not started · Finished · Favourites, each with its
-// own box to filter by name, sort and card size. PC and phone; the TV has no Manga tab.
+// own box to filter by name, sort and card size. PC and phone; the TV has no Digital Books tab.
 //
 // ComicsModel has the series; JellyfinComics reads them from the server.
 import 'package:flutter/material.dart';
@@ -49,7 +49,7 @@ class ComicsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final comics = Provider.of<ComicsModel?>(context);
-    const title = Text('Manga', style: TextStyle(fontWeight: FontWeight.w800));
+    const title = Text('Digital Books', style: TextStyle(fontWeight: FontWeight.w800));
     if (comics == null || comics.series.isEmpty) {
       return Scaffold(appBar: AppBar(title: title, actions: const [_ReadAgain()]), body: const _Empty());
     }
@@ -127,7 +127,7 @@ class _Empty extends StatelessWidget {
         icon: Icons.collections_bookmark_outlined,
         title: 'No manga or comics yet',
         message: 'HomeTunes shows the CBZ and CBR files in your Jellyfin server\'s Books library. '
-            'Switch the server on for Manga & comics to see them here.',
+            'Switch the server on for Digital Books to see them here.',
         action: settings,
       );
     }

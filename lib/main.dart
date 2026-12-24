@@ -604,7 +604,7 @@ class HomeTunesApp extends StatelessWidget {
         if (serverVideos != null) ChangeNotifierProvider<ServerVideosModel>.value(value: serverVideos!),
         // Music from Jellyfin servers (Part 5): Settings › Servers and the reading notice.
         if (serverVideos?.music != null) ChangeNotifierProvider<JellyfinMusic>.value(value: serverVideos!.music!),
-        // The Manga tab, and what reads it from Jellyfin (24 Dec 2026).
+        // The Digital Books tab, and what reads it from Jellyfin (24 Dec 2026).
         if (serverVideos?.comics != null) ...[
           ChangeNotifierProvider<ComicsModel>.value(value: serverVideos!.comics!.comics),
           ChangeNotifierProvider<JellyfinComics>.value(value: serverVideos!.comics!),
