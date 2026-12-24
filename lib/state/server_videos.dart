@@ -81,6 +81,13 @@ class _ServerState {
   /// Backgrounds HomeTunes put on the server (23 Dec 2026): item → the picture's tag there.
   Map<String, String> sentBackdrops = {};
 
+  /// Signed out by the user on this device (0.2.30): not read or signed in to again until they ask.
+  bool signedOut = false;
+
+  /// The items the server had as watched at the last read (0.2.30), to notice one that no longer is;
+  /// null before the first read that kept them.
+  Set<String>? watchedThere;
+
   /// Places and watched marks not sent yet, by item id: {positionMs, watched, updatedMs}.
   Map<String, Map<String, Object>> pending = {};
 
@@ -92,6 +99,8 @@ class _ServerState {
         if (seen != null) 'seen': seen!.toList()..sort(),
         if (syncedMs != null) 'syncedMs': syncedMs,
         if (sentBackdrops.isNotEmpty) 'sentBackdrops': sentBackdrops,
+        if (signedOut) 'signedOut': true,
+        if (watchedThere != null) 'watchedThere': watchedThere!.toList()..sort(),
         'videos': [for (final v in videos) v.toJson()],
         // [pending] has its own small file since 0.2.12 (ServerVideosModel.pendingFileName).
       };
@@ -105,6 +114,8 @@ class _ServerState {
     s.hidden = {for (final h in (j['hidden'] is List ? j['hidden'] as List : const [])) if (h is String) h};
     s.seen = j['seen'] is List ? {for (final h in j['seen'] as List) if (h is String) h} : null;
     s.syncedMs = j['syncedMs'] as int?;
+    s.signedOut = j['signedOut'] == true;
+    s.watchedThere = j['watchedThere'] is List ? {for (final w in j['watchedThere'] as List) if (w is String) w} : null;
     if (j['sentBackdrops'] is Map) {
       s.sentBackdrops = {
         for (final e in (j['sentBackdrops'] as Map).entries)
@@ -643,7 +654,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   }
 
   /// Reads every Jellyfin server that's switched on for videos.
-  Future<void> syncAll() => Future.wait([for (final s in readServers) sync(s)]);
+  /// (Not one the user signed out of, 0.2.30: it was signed in to again within the half hour.)
+  Future<void> syncAll() => Future.wait([for (final s in readServers) if (!_of(s.id).signedOut) sync(s)]);
 
   // ---- following Settings › Servers ----
 
@@ -688,8 +700,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _known = now;
   }
 
-  /// Signs out of [s] on this device: its token is forgotten (the next read signs in again with
-  /// the saved password). Its videos stay.
+  /// Signs out of [s] on this device: its token is forgotten, and it's left alone until Sync now
+  /// signs in again with the saved password. Its videos stay.
   @override
   Future<void> signOut(ServerEntry s) async {
     final c = _clients.remove(s.id);
@@ -698,10 +710,13 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     await secrets?.delete(tokenKey(s));
     final st = _of(s.id);
     st.userId = null;
-    st.error = 'Signed out. Use Sync now to sign in again.';
+    st.signedOut = true;
+    st.error = _signedOutText;
     notifyListeners();
     await _save();
   }
+
+  static const _signedOutText = 'Signed out. Use Sync now to sign in again.';
 
   Future<void> _forget(ServerEntry s, {bool removed = false}) async {
     final c = _clients.remove(s.id);
@@ -741,6 +756,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// saved password. Throws [JellyfinException] with a sentence for the user.
   Future<JellyfinClient> _signedIn(ServerEntry s, {bool fresh = false}) async {
     final st = _of(s.id);
+    if (st.signedOut) throw const JellyfinException(_signedOutText);
     if (!fresh) {
       final c = _clients[s.id];
       if (c != null && c.token != null) return c;
@@ -807,6 +823,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   Future<void> _sync(ServerEntry s) async {
     final generation = _generation;
     final st = _of(s.id);
+    st.signedOut = false; // asked for
     st.error = null;
     st.status = 'Signing in…';
     notifyListeners();
@@ -841,6 +858,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       final existing = await _picturesHere(s.id);
       final found = <VideoItem>[];
       final places = <String, VideoPlace>{};
+      final watched = <String>{}, notWatched = <String>{};
       final pictures = <ServerPicture>[];
       for (final view in shown) {
         st.status = 'Reading ${view.name}…';
@@ -889,6 +907,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
           pictures.addAll(made.pictures);
           final place = placeFromJellyfin(j['UserData']);
           if (place != null) places[made.video.id] = place;
+          final item = remoteItemOf(made.video.id);
+          if (item != null && j['UserData'] is Map) (place?.watched ?? false ? watched : notWatched).add(item);
         }
       }
       // The same item can be in two libraries (a "mixed" one and a films one): once each.
@@ -903,6 +923,17 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       // (The Videos tab must still have them: switched off for videos and on again, it doesn't.)
       final same = videos.serverVideosOf(s.id).length == _withDownloaded(s.id, st.videos).length &&
           await sameVideos(st.videos, unique);
+      // Watched there at the last read and not now (0.2.30): marked not watched on another device.
+      // Unless it was watched here since that read, or the server hasn't been told yet.
+      final before = st.watchedThere, readBefore = st.syncedMs ?? 0;
+      final unmarked = <String, VideoPlace?>{
+        if (before != null)
+          for (final item in notWatched)
+            if (before.contains(item) && !st.pending.containsKey(item))
+              if ('jf:${s.id}:$item' case final id when (videos.placeOf(id)?.updatedMs ?? 0) <= readBefore) id: places[id],
+      };
+      final marksChanged = before == null || before.length != watched.length || !before.containsAll(watched);
+      st.watchedThere = watched;
       st.videos = unique;
       st.count = unique.length;
       st.syncedMs = now();
@@ -910,11 +941,12 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       st.status = null;
       st.error = null;
       if (_isVideoServer(servers.byId(s.id) ?? s)) {
+        videos.serverSaysNotWatched(unmarked);
         same ? videos.applyServerPlaces(places) : videos.setServerVideos(s.id, _withDownloaded(s.id, unique), places: places);
       }
       // Downloaded videos it found are remembered for everyone (8 Nov).
       if (!same) downloadsChanged();
-      if (!same || viewsChanged) await _save();
+      if (!same || viewsChanged || marksChanged) await _save();
       notifyListeners();
       // Film collections shared through this server (9 Nov 2026), now its videos are here.
       if (videos.shareGroups) {
@@ -1358,6 +1390,12 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     for (final e in Map.of(st.pending).entries) {
       final ms = e.value['updatedMs'];
       try {
+        // Watched further on another device since (0.2.30): that place stays, as for audiobooks.
+        final theirs = ms is int ? await c.lastPlayed(e.key) : null;
+        if (theirs != null && theirs.millisecondsSinceEpoch > (ms as int)) {
+          st.pending.remove(e.key);
+          continue;
+        }
         await c.setPlace(
           e.key,
           position: Duration(milliseconds: (e.value['positionMs'] as int?) ?? 0),

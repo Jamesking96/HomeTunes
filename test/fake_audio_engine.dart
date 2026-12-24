@@ -82,6 +82,9 @@ class FakeAudioEngine implements AudioEngine {
     }
   }
 
+  /// Time moves on to [to].
+  void moveTo(Duration to) => _position.add(position = to);
+
   /// The engine learns the open file's real length.
   void reportDuration(Duration d) {
     duration = d;

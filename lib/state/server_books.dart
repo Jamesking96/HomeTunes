@@ -96,6 +96,9 @@ class _ServerState {
   String? error;
   String? status;
 
+  /// Signed out by the user on this device (0.2.30): left alone until they ask.
+  bool signedOut = false;
+
   /// The books as last read, by item id.
   Map<String, _Item> items = {};
 
@@ -110,6 +113,7 @@ class _ServerState {
         'libraries': [for (final l in libraries) l.toJson()],
         if (hidden.isNotEmpty) 'hidden': hidden.toList()..sort(),
         if (syncedMs != null) 'syncedMs': syncedMs,
+        if (signedOut) 'signedOut': true,
         'items': {for (final e in items.entries) e.key: e.value.toJson()},
         // [pending] has its own small file since 0.2.12 (ServerBooksModel.pendingFileName).
       };
@@ -122,6 +126,7 @@ class _ServerState {
     s.libraries = [for (final l in (j['libraries'] is List ? j['libraries'] as List : const [])) ?AbsLibrary.fromJson(l)];
     s.hidden = {for (final h in (j['hidden'] is List ? j['hidden'] as List : const [])) if (h is String) h};
     s.syncedMs = j['syncedMs'] as int?;
+    s.signedOut = j['signedOut'] == true;
     final items = j['items'];
     if (items is Map) {
       for (final e in items.entries) {
@@ -491,7 +496,10 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
     unawaited(syncAll());
   }
 
-  Future<void> syncAll() => Future.wait([for (final s in bookServers) sync(s)]);
+  /// (Not one the user signed out of, 0.2.30.)
+  Future<void> syncAll() => Future.wait([for (final s in bookServers) if (!_of(s.id).signedOut) sync(s)]);
+
+  static const _signedOutText = 'Signed out. Use Sync now to sign in again.';
 
   /// Hands [s]'s books to the library (leaving out libraries the user left out).
   void _giveTracks(ServerEntry s) {
@@ -543,7 +551,8 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
     await secrets?.delete(refreshKey(s));
     final st = _of(s.id);
     st.userId = null;
-    st.error = 'Signed out. Use Sync now to sign in again.';
+    st.signedOut = true;
+    st.error = _signedOutText;
     notifyListeners();
     await _save();
   }
@@ -586,6 +595,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
 
   Future<AbsClient> _signIn(ServerEntry s, {required bool fresh}) async {
     final st = _of(s.id);
+    if (st.signedOut) throw const AbsException(_signedOutText);
     if (!fresh) {
       final c = _clients[s.id], si = _signIns[s.id];
       if (c != null && si != null && (si.expiresMs == null || si.expiresMs! - now() > renewBefore.inMilliseconds)) return c;
@@ -666,6 +676,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
   Future<void> _sync(ServerEntry s) async {
     final generation = _generation;
     final st = _of(s.id);
+    st.signedOut = false; // asked for
     st.error = null;
     st.status = 'Signing in…';
     notifyListeners();

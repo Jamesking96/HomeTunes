@@ -256,6 +256,11 @@ class LibraryModel extends ChangeNotifier {
   /// so playlists can follow them. Map is old id → new id.
   void Function(Map<String, String> moved)? onIdsRemapped;
 
+  /// What the profiles not in use refer to, and moving their things to songs' new ids (0.2.30;
+  /// ProfilesModel, set in main). Null with no profiles.
+  Future<Set<String>> Function()? idsUsedByOthers;
+  Future<void> Function(Map<String, String> moved)? followForOthers;
+
   /// Told when the user forgets songs that aren't on this device.
   void Function(Set<String> ids)? onIdsForgotten;
 

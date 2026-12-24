@@ -168,6 +168,9 @@ Future<void> main() async {
   // During a scan the library asks which song ids these still point at; when a file moves
   // they follow it, and when missing songs are forgotten they drop them too.
   connectSongIdFollowers(library, [playlists, listening, bookmarks, lyrics]);
+  library
+    ..idsUsedByOthers = profiles.idsUsedByOthers
+    ..followForOthers = profiles.followMoves;
   // The green line under videos on some TVs (0.2.18): this device's choice, before any video opens.
   unawaited(setVideoEdgeTrim(library.settings.video.videoTrimEdge));
 
@@ -179,6 +182,9 @@ Future<void> main() async {
     ..genreLookup = VideoGenreLookup();
   // Ratings for films and shows with none (Part 7 step 4; Settings › Online lookups).
   videos.ratingLookup = VideoRatingLookup(omdbKey: videos.omdbKey);
+  videos
+    ..idsUsedByOthers = profiles.idsUsedByOthers
+    ..followForOthers = profiles.followMoves;
   await safely('videos', videos.load);
 
   // Books whose folder moved get a new id: their listening place follows (after each rebuild,

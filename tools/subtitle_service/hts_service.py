@@ -173,6 +173,11 @@ class Handler(BaseHTTPRequestHandler):
         if not _private(self.client_address[0]):
             self._send(403, {"error": "home network only"})
             return False
+        # A web page open in a browser at home isn't HomeTunes (23 Dec 2026): browsers say where a
+        # request comes from, HomeTunes and the PC tool don't.
+        if self.headers.get("Origin") or self.headers.get("Sec-Fetch-Site", "none") != "none":
+            self._send(403, {"error": "not from a web page"})
+            return False
         return True
 
     def do_GET(self):  # noqa: N802

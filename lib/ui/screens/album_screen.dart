@@ -186,13 +186,15 @@ class _MissingInfoPromptsState extends State<_MissingInfoPrompts> {
         final matched = MusicInfoSearch.matchTracks([for (final t in album.tracks) t.title], list);
         final changes = <String, TrackEdit>{
           for (var i = 0; i < album.tracks.length; i++)
-            if (matched[i] != null)
+            // Only the ones without a number: right ones aren't changed (0.2.30).
+            if (matched[i] != null && album.tracks[i].trackNumber == null)
               album.tracks[i].id: TrackEdit(trackNumber: matched[i]!.number, discNumber: matched[i]!.disc),
         };
         await lib.editTracks(changes);
+        final wanted = album.tracks.where((t) => t.trackNumber == null).length;
         messenger?.showSnackBar(SnackBar(
-          content: Text('Track numbers set for ${changes.length} of ${album.tracks.length} songs'
-              '${changes.length < album.tracks.length ? ' (the rest didn\'t match by title)' : ''}'),
+          content: Text('Track numbers set for ${changes.length} of $wanted songs'
+              '${changes.length < wanted ? ' (the rest didn\'t match by title)' : ''}'),
         ));
       } catch (e) {
         messenger?.showSnackBar(SnackBar(content: Text('Couldn\'t get the track list: $e')));

@@ -205,7 +205,8 @@ their seasons, episodes and pictures. They play straight from the server; if a d
 a file as it is, HomeTunes asks the server for a copy it can play. Where you stop, and what you've
 watched, is kept the same in HomeTunes and Jellyfin's own apps, both ways. The server's card says
 how many videos it has, when it was last read and how long that took; its **⋮** menu has **Sync now**,
-**Libraries…**, **Playlists…** and **Sign out on this device**. When the server is off, its videos still
+**Libraries…**, **Playlists…** and **Sign out on this device** (it stays signed out until you press
+**Sync now**). When the server is off, its videos still
 show but won't play until it's back. Audiobooks from Jellyfin are coming later.
 
 **Music from Jellyfin.** Switch the same Jellyfin server on under **Music** too, and its songs join
@@ -670,7 +671,7 @@ bookmarks, equaliser and settings) into one `.htbackup`
 file. Restore it on another phone or PC to carry it all across, then point HomeTunes at the music
 folders on that device. Use **Export backup…** to make the file and **Import backup…** to restore
 it. When restoring you choose **Replace** (this device's HomeTunes data becomes the backup's) or
-**Merge** (the backup's playlists, likes and edits are added to what's already there).
+**Merge** (the backup's playlists, likes, edits and video places are added to what's already there).
 
 Your music server password is **never** put in the backup file, so it can't be read by anyone who
 gets hold of the file. After restoring on a new device, type it in once under **Settings ›

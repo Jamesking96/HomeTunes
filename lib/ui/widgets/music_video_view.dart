@@ -185,7 +185,9 @@ class _MusicVideoViewState extends State<MusicVideoView> with WidgetsBindingObse
       // The song plays in the main player; this one never makes a sound.
       await prepareEngine(_video, EngineUse.musicVideo);
     } catch (_) {}
+    if (!mounted) return; // closed meanwhile (0.2.30: the listeners below were left behind)
     await _video.setVolume(0);
+    if (!mounted) return;
     _subs.addAll([
       _video.stream.width.listen((w) {
         final ready = (w ?? 0) > 0;

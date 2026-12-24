@@ -12,8 +12,10 @@
 # source code (HomeTunes-audio-engine-source.zip, from tool\engine_source.ps1) and the user guide
 # (docs\USER_GUIDE.md with its pictures from docs\images, attached as HomeTunes-README.md). The release page shows "What's new"
 # (the text in -NotesFile, if given) followed by the whole user guide. Running it again updates
-# the page text and the guide, and skips builds already uploaded. Use -UpdateOnly to refresh just
-# the text and guide of an existing release.
+# the page text and the guide, and skips builds already uploaded (it stops if one was built again
+# since: installed copies check their update against the checksums, so the two must match). Use
+# -UpdateOnly to refresh just the text and guide of an existing release; its checksums stay as they are.
+# A new release stays a draft until every file is up, so nobody is offered an update that isn't there.
 #
 # It signs in with the GitHub login git already uses on this PC (Windows Credential Manager),
 # so no extra tools are needed. The login is never printed. The builds themselves are not
@@ -100,8 +102,33 @@ $guideFile = Join-Path $env:TEMP 'HomeTunes-README.md'
 function Utf8Json($o) { ,[Text.Encoding]::UTF8.GetBytes(($o | ConvertTo-Json)) }
 $json = 'application/json; charset=utf-8'
 
-try {
-  $rel = Invoke-RestMethod -Headers $h "https://api.github.com/repos/$repo/releases/tags/$tag"
+# (A draft left by a run that stopped isn't found by its tag, so the list is looked through.)
+$found = Invoke-RestMethod -Headers $h "https://api.github.com/repos/$repo/releases?per_page=30" |
+  ForEach-Object { $_ } | Where-Object { $_.tag_name -eq $tag } | Select-Object -First 1
+if ($UpdateOnly -and -not $found) { throw "There is no release $tag to update." }
+
+# The builds already uploaded must be the ones here.
+if ($found) {
+  if ($UpdateOnly) {
+    # Its checksums stay: the builds here may be newer than the ones people download.
+    $sumsFile = $null
+    $at = $found.body.IndexOf('## Checksums (SHA-256)')
+    $kept = if ($at -ge 0) { "`n`n---`n`n" + $found.body.Substring($at) } else { '' }
+    $notes = $notes.Substring(0, $notes.Length - $checksums.Length) + $kept
+    $checksums = $kept
+  } else {
+    foreach ($f in $files) {
+      $name = Split-Path $f -Leaf
+      $there = $found.assets | Where-Object { $_.name -eq $name }
+      if (-not $there) { continue }
+      $same = if ($there.digest) { $there.digest -eq "sha256:$((Get-FileHash -Algorithm SHA256 $f).Hash.ToLower())" } else { $there.size -eq (Get-Item $f).Length }
+      if (-not $same) { throw "$name on GitHub isn't the one in build\dist. Raise the version for a new build, or delete it from the release first." }
+    }
+  }
+}
+
+if ($found) {
+  $rel = $found
   if (-not $NotesFile) {
     # Keep the existing "What's new" part when no new notes are given.
     $i = $rel.body.IndexOf("`n---`n")
@@ -110,11 +137,10 @@ try {
   $rel = Invoke-RestMethod -Method Patch -Headers $h -ContentType $json -Body (Utf8Json @{ body = $notes }) "https://api.github.com/repos/$repo/releases/$($rel.id)"
   if ($rel.body.Trim() -ne $notes.Trim()) { throw 'GitHub did not take the new page text.' }
   "Release $tag already existed: page text updated"
-} catch {
-  if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+} else {
   $rel = Invoke-RestMethod -Method Post -Headers $h -ContentType $json `
-    -Body (Utf8Json @{ tag_name = $tag; name = "HomeTunes $Version"; body = $notes; make_latest = 'true' }) "https://api.github.com/repos/$repo/releases"
-  "Release $tag created"
+    -Body (Utf8Json @{ tag_name = $tag; name = "HomeTunes $Version"; body = $notes; draft = $true }) "https://api.github.com/repos/$repo/releases"
+  "Release $tag created (a draft until everything is uploaded)"
 }
 
 # The guide is replaced each time, so it always matches the page.
@@ -124,7 +150,7 @@ $url = "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=H
 Invoke-RestMethod -Method Post -Headers $h -ContentType 'text/markdown; charset=utf-8' -InFile $guideFile $url | Out-Null
 'Uploaded: HomeTunes-README.md (user guide)'
 # The checksum file is replaced each time too, so it always matches the uploaded builds.
-if (Test-Path $sumsFile) {
+if ($sumsFile -and (Test-Path $sumsFile)) {
   $sumsName = Split-Path $sumsFile -Leaf
   $old = $rel.assets | Where-Object { $_.name -eq $sumsName }
   if ($old) { Invoke-RestMethod -Method Delete -Headers $h "https://api.github.com/repos/$repo/releases/assets/$($old.id)" | Out-Null }
@@ -140,5 +166,9 @@ foreach ($f in $files) {
   $url = "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=$name"
   $a = Invoke-RestMethod -Method Post -Headers $h -ContentType 'application/octet-stream' -InFile $f -TimeoutSec 900 $url
   "Uploaded: $name ($([math]::Round($a.size / 1MB, 1)) MB)"
+}
+if ($rel.draft) {
+  $rel = Invoke-RestMethod -Method Patch -Headers $h -ContentType $json -Body (Utf8Json @{ draft = $false; make_latest = 'true' }) "https://api.github.com/repos/$repo/releases/$($rel.id)"
+  "Release $tag is out"
 }
 "Page: $($rel.html_url)"

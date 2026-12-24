@@ -192,13 +192,24 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
         // also briefly report the old one as finished; ignore that too.
         // An empty engine (stopped because nothing could be played) never moves the queue on:
         // otherwise a queue of unplayable songs with repeat on could keep skipping for ever.
-        if (done && _opening == 0 && _engineEdits == 0 && _engineIds.length == 1) _advance(auto: true);
+        if (done && _opening == 0 && _engineEdits == 0 && _engineIds.length == 1) {
+          _cutShort() ? unawaited(_carryOn()) : _advance(auto: true);
+        }
       }),
       _player.indexStream.listen((index) {
         // The engine moved on to the song loaded ahead, by itself.
         if (_opening == 0 && _engineEdits == 0 && index == 1 && _engineIds.length > 1) {
-          _onEngineAdvanced();
+          _cutShort() ? unawaited(_carryOn()) : _onEngineAdvanced();
         }
+      }),
+      _player.positionStream.listen((at) {
+        final id = queue.current?.id;
+        if (id == null || _opening > 0 || _engineEdits > 0) return;
+        if (id != _furthestId) {
+          _furthestId = id;
+          _furthest = Duration.zero;
+        }
+        if (at > _furthest) _furthest = at;
       }),
       // Equaliser bands above half the file's sample rate are left out.
       _player.sampleRateStream.listen(_eq.sampleRateChanged),
@@ -337,6 +348,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
     try {
       // A start of zero is left out, so the engine opens the file normally.
       final start = startAt != null && startAt > Duration.zero ? startAt : null;
+      _placeIs(start ?? Duration.zero);
       // Load the song after this one too, so it follows without a gap.
       await _syncLoopOne();
       final ahead = _songToLoadAhead();
@@ -353,6 +365,57 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
       _opening--;
     }
   }
+
+  // ---- a stream that stopped before its end (0.2.30) ----
+
+  // How far the song or book file playing now has got.
+  String? _furthestId;
+  Duration _furthest = Duration.zero;
+  ({String id, Duration at})? _carriedOn;
+
+  void _placeIs(Duration at) {
+    _furthestId = queue.current?.id;
+    _furthest = at;
+  }
+
+  /// The engine calls it the end when the server or the Wi-Fi goes, too: a book was marked finished,
+  /// or moved on to its next file. Well before the end of something streamed, it isn't.
+  bool _cutShort() {
+    final t = queue.current;
+    if (t == null || t.isLocal || t.id != _furthestId || !t.hasDuration) return false;
+    if (!(library.playableUri(t)?.startsWith('http') ?? false)) return false; // its downloaded copy
+    if (_furthest >= t.duration * 0.95 || t.duration - _furthest <= const Duration(seconds: 30)) return false;
+    // A song that stops at the same place again after being opened again there: on to the next one.
+    return book != null || (_furthest > Duration.zero && !_justCarriedOn(t));
+  }
+
+  bool _justCarriedOn(Track t) {
+    final last = _carriedOn;
+    return last != null && last.id == t.id && (last.at - _furthest).abs() <= const Duration(seconds: 5);
+  }
+
+  /// Opens the song or book file again where it stopped. A book that stops there again (the server
+  /// is off, say) stays at its place, and Play tries again.
+  Future<void> _carryOn() async {
+    final t = queue.current;
+    if (t == null) return;
+    final at = _furthest;
+    PlaybackLog.add('"${t.title}" stopped at ${at.inSeconds} s of ${t.duration.inSeconds} s, before its end');
+    if (!_justCarriedOn(t)) {
+      _carriedOn = (id: t.id, at: at);
+      await _openCurrent(startAt: at);
+      return;
+    }
+    pausedOnPurpose = true;
+    _engineIds = [];
+    await _player.stop();
+    lastError = 'The connection to the server was lost. Your place is kept: press play to carry on.';
+    saveBookPlace();
+    notifyListeners();
+  }
+
+  /// Play, when a book had to stop because its server went: opens it again at its place.
+  bool get _waitsForServer => _engineIds.isEmpty && book != null && _carriedOn?.id == queue.current?.id;
 
   /// What [lastError] says about songs that couldn't be played and were passed over: the first
   /// one's name, and how many more.
@@ -554,6 +617,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
   /// The play/pause button.
   Future<void> togglePlay() async {
     if (queue.current == null) return;
+    if (_waitsForServer) return _openCurrent(startAt: _furthest);
     pausedOnPurpose = _player.isPlaying;
     await _player.playOrPause();
   }
@@ -561,6 +625,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
   /// Resume (used by lock-screen / headset / media-key controls).
   Future<void> play() async {
     if (queue.current == null) return;
+    if (_waitsForServer) return _openCurrent(startAt: _furthest);
     pausedOnPurpose = false;
     await _player.play();
   }
@@ -606,6 +671,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
   /// With [restartFirst] false (swiping), always goes to the previous song.
   Future<void> previous({bool restartFirst = true}) async {
     if (restartFirst && position > const Duration(seconds: 3)) {
+      _placeIs(Duration.zero);
       await _player.seek(Duration.zero);
       return;
     }
@@ -615,6 +681,7 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
 
   /// Moves to [d] in the current song or file.
   Future<void> seek(Duration d) async {
+    _placeIs(d);
     await _player.seek(d);
     notifyListeners(); // lets the system media controls pick up the new position
   }
@@ -691,7 +758,9 @@ class PlayerModel extends ChangeNotifier implements SleepTarget {
     final t = queue.current;
     // Not while a file is opening: the engine's position would still belong to the old file.
     if (b == null || t == null || _opening > 0) return;
-    listening?.record(b, t.id, _player.position);
+    // An engine that lost its stream says 0:00 (0.2.30).
+    final at = _player.position;
+    listening?.record(b, t.id, at == Duration.zero && t.id == _furthestId ? _furthest : at);
   }
 
   /// Time from the start of the playing book to where we are.

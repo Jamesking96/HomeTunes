@@ -53,11 +53,9 @@ class SystemSecretStore implements SecretStore {
       return await _storage.read(key: key);
     } catch (e) {
       // E.g. Android restored the app's data from a cloud backup without the Keystore key that
-      // encrypted it: the value can never be read, so drop it (the user signs in again).
+      // encrypted it. It isn't deleted (0.2.30: a passing error lost the password for good); a value
+      // that can never be read is replaced when the user signs in again ([write]).
       debugPrint('HomeTunes: could not read a saved secret: $e');
-      try {
-        await _storage.delete(key: key);
-      } catch (_) {}
       return null;
     }
   }
@@ -65,7 +63,13 @@ class SystemSecretStore implements SecretStore {
   @override
   Future<bool> write(String key, String value) async {
     try {
-      await _storage.write(key: key, value: value);
+      try {
+        await _storage.write(key: key, value: value);
+      } catch (_) {
+        // One left that can't be read can be in the way: without it, once more.
+        await _storage.delete(key: key);
+        await _storage.write(key: key, value: value);
+      }
       return true;
     } catch (e) {
       debugPrint('HomeTunes: could not save a secret: $e');

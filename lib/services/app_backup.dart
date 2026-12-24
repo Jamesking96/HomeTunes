@@ -58,15 +58,19 @@ class AppBackup {
     'history.json',
   };
 
+  /// The keys of videos.json's one-file form that are the person's own (as VideoLibraryModel's
+  /// editKeys and placeKeys).
+  static const personalVideoKeys = {
+    'edits', 'pictures', 'posters', 'backdrops', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', 'showInfoEdits', // video_edits.json
+    'places', 'favourites', 'speeds', 'shuffle', 'trackChoices', // video_places.json
+  };
+
   /// The videos' data as one map, as videos.json held it before 0.2.13 (since then the person's
   /// edits and places are in video_edits.json and video_places.json, VideoLibraryModel). Backups
   /// keep the one-file form, so old and new backups restore the same way, and HomeTunes moves the
   /// parts to their own files when it next opens them. Null when there's nothing.
   static Future<Map<String, dynamic>?> videosAll(Storage storage, {Storage? personal}) async {
-    const personalKeys = {
-      'edits', 'pictures', 'posters', 'backdrops', 'shapes', 'collectionShapes', 'seasonTitles', 'specialSeasons', 'descriptions', // video_edits.json
-      'places', 'favourites', 'speeds', 'shuffle', 'trackChoices', // video_places.json
-    };
+    const personalKeys = personalVideoKeys;
     final shared = await storage.read('videos.json');
     final edits = await (personal ?? storage).read('video_edits.json');
     final places = await (personal ?? storage).read('video_places.json');
@@ -473,7 +477,16 @@ class AppBackup {
     final bv = backupFile('videos.json');
     if (merge) {
       // (This device's in one map, 0.2.13: its edits and places are in their own files now.)
-      final cv = await videosAll(storage, personal: personal) ?? <String, dynamic>{};
+      //
+      // 0.2.30: with [onlyShared] only the shared keys are merged and written. Before, every merge
+      // wrote "edits" and "places" too, empty or not; VideoLibraryModel takes a videos.json that has
+      // them as the whole of the person's part, so an everything backup's merge wiped it.
+      final cv = (onlyShared ? await currentFile('videos.json') : await videosAll(storage, personal: personal)) ??
+          <String, dynamic>{};
+      if (onlyShared) {
+        cv.removeWhere((k, _) => personalVideoKeys.contains(k));
+        bv.removeWhere((k, _) => personalVideoKeys.contains(k));
+      }
       Map<String, dynamic> part(Map<String, dynamic> m, String key) =>
           m[key] is Map ? Map<String, dynamic>.from(m[key] as Map) : <String, dynamic>{};
       final places = part(cv, 'places');
@@ -482,8 +495,7 @@ class AppBackup {
         if (updated(e.value) > updated(places[e.key])) places[e.key] = e.value;
       }
       if (cv.isNotEmpty || bv.isNotEmpty) {
-        await put('videos.json', {
-          'videos': cv['videos'] ?? bv['videos'] ?? const [],
+        final person = <String, dynamic>{
           'edits': {...part(cv, 'edits'), ...part(bv, 'edits')},
           'places': places,
           // Favourite collections from both; the backup's descriptions and track choices win.
@@ -504,7 +516,25 @@ class AppBackup {
           'specialSeasons': {...part(cv, 'specialSeasons'), ...part(bv, 'specialSeasons')},
           // Seasons put in or taken out of a collection's shuffle (0.2.6): the backup's win.
           'shuffle': {...part(cv, 'shuffle'), ...part(bv, 'shuffle')},
-          if (cv['saveNfo'] == false) 'saveNfo': false,
+          // Show details the user changed (0.2.30: they were dropped): the backup's win.
+          'showInfoEdits': {...part(cv, 'showInfoEdits'), ...part(bv, 'showInfoEdits')},
+        };
+        final groups = mergeVideoGroups(cv, bv);
+        await put('videos.json', {
+          // Starting from everything here, so nothing the merge doesn't know about is lost (0.2.30:
+          // film collections, dismissed suggestions, and found genres and ratings were).
+          ...cv,
+          'videos': cv['videos'] ?? bv['videos'] ?? const [],
+          if (!onlyShared) ...person,
+          for (final k in const ['foundGenres', 'foundRatings'])
+            if (cv[k] is Map || bv[k] is Map) k: {...part(bv, k), ...part(cv, k)},
+          if (groups.groups.isNotEmpty) 'groups': groups.groups,
+          if (groups.removed.isNotEmpty) 'groupsRemoved': groups.removed,
+          if (cv['groupsDismissed'] is List || bv['groupsDismissed'] is List)
+            'groupsDismissed': {
+              ...(cv['groupsDismissed'] as List? ?? const []),
+              ...(bv['groupsDismissed'] as List? ?? const []),
+            }.toList(),
         });
       }
     } else if (bv.isNotEmpty) {
@@ -575,6 +605,36 @@ class AppBackup {
     }
 
     return RestoreResult(missingFolders: missingFolders, needsPassword: needsPassword);
+  }
+
+  /// The film collections of two videos.json contents: each once, the one changed last, without
+  /// those removed since they were changed.
+  static ({List<Map<String, dynamic>> groups, Map<String, dynamic> removed}) mergeVideoGroups(
+      Map<String, dynamic> current, Map<String, dynamic> incoming) {
+    int changed(Map g) => g['changedMs'] is int ? g['changedMs'] as int : (g['createdMs'] is int ? g['createdMs'] as int : 0);
+    final removed = <String, dynamic>{};
+    final byId = <Object?, Map<String, dynamic>>{};
+    for (final m in [current, incoming]) {
+      if (m['groupsRemoved'] is Map) {
+        for (final e in (m['groupsRemoved'] as Map).entries) {
+          if (e.value is! int) continue;
+          final had = removed['${e.key}'];
+          if (had is! int || had < (e.value as int)) removed['${e.key}'] = e.value;
+        }
+      }
+      if (m['groups'] is List) {
+        for (final g in m['groups'] as List) {
+          if (g is! Map) continue;
+          final had = byId[g['id']];
+          if (had == null || changed(g) > changed(had)) byId[g['id']] = Map<String, dynamic>.from(g);
+        }
+      }
+    }
+    // (Removals are kept by the server's own collection: "<server>:<its id there>".)
+    byId.removeWhere((_, g) =>
+        g['links'] is Map &&
+        (g['links'] as Map).entries.any((l) => removed['${l.key}:${l.value}'] is int && (removed['${l.key}:${l.value}'] as int) >= changed(g)));
+    return (groups: byId.values.toList(), removed: removed);
   }
 
   /// Combines two playlists.json contents: playlists with the same id get the

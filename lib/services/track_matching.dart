@@ -4,6 +4,7 @@
 // playlists, listening places, bookmarks) through its onIdsRemapped callback, so nothing the
 // user built up is lost when a folder is moved or renamed.
 import '../models/track.dart';
+import '../models/video_item.dart';
 
 /// Finds where songs that went missing have turned up again, e.g. after a
 /// music folder was moved, a drive got a new letter, or a backup was restored
@@ -77,6 +78,51 @@ Map<String, String> matchMovedTracks(Iterable<Track> gone, Iterable<Track> added
     if (same.length == 1) {
       result[old.id] = same.single;
       taken.add(same.single);
+    }
+  }
+  return result;
+}
+
+/// Videos that moved or were renamed (0.2.30), as for songs. [gone] are the ids of videos that aren't
+/// where they were, with what was known about each (null when only its id is left); [added] are the
+/// ones just found. Returns old id → new id. Only sure matches count:
+///  * the same file name in a folder of the same name, and the same size (when only the id is left:
+///    the same last three parts of the path);
+///  * the same file name and size anywhere;
+///  * the same size (1 MB or more), whatever it's called now.
+/// Each only when a single new video fits a single old one.
+Map<String, String> matchMovedVideos(Map<String, VideoItem?> gone, Iterable<VideoItem> added) {
+  final result = <String, String>{};
+  final free = {for (final v in added) v.id: v};
+  final left = {...gone};
+  final parts = <String, List<String>>{};
+  List<String> partsOf(String id) => parts[id] ??= pathParts(id.startsWith('video:') ? id.substring(6) : id);
+  bool sameSize(VideoItem? a, VideoItem b) => a != null && (a.sizeBytes ?? 0) > 0 && a.sizeBytes == b.sizeBytes;
+  final rules = <bool Function(String id, VideoItem? old, VideoItem now)>[
+    (id, old, now) {
+      final n = _sharedTail(partsOf(id), partsOf(now.id));
+      return old == null ? n >= 3 : n >= 2 && sameSize(old, now);
+    },
+    (id, old, now) => sameSize(old, now) && partsOf(id).last == partsOf(now.id).last,
+    (id, old, now) => sameSize(old, now) && (now.sizeBytes ?? 0) >= 1 << 20,
+  ];
+  for (final fits in rules) {
+    if (free.isEmpty) break;
+    final pick = <String, String>{};
+    final claimed = <String, int>{};
+    for (final g in left.entries) {
+      if (partsOf(g.key).isEmpty) continue;
+      final found = [for (final v in free.values) if (fits(g.key, g.value, v)) v.id];
+      for (final id in found) {
+        claimed[id] = (claimed[id] ?? 0) + 1;
+      }
+      if (found.length == 1) pick[g.key] = found.single;
+    }
+    for (final e in pick.entries) {
+      if (claimed[e.value] != 1) continue;
+      result[e.key] = e.value;
+      left.remove(e.key);
+      free.remove(e.value);
     }
   }
   return result;

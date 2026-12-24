@@ -821,6 +821,13 @@ class JellyfinClient {
     await _send(played ? 'POST' : 'DELETE', uri('/UserPlayedItems/$itemId', {'userId': u}));
   }
 
+  /// When the user last played [itemId] on any device, or null (never, or the server doesn't say).
+  Future<DateTime?> lastPlayed(String itemId) async {
+    final j = await _json('GET', uri('/Items/$itemId', {'userId': _need()}));
+    final d = j is Map && j['UserData'] is Map ? (j['UserData'] as Map)['LastPlayedDate'] : null;
+    return d is String ? DateTime.tryParse(d) : null;
+  }
+
   /// Sets the place and watched mark straight away (catching up after watching offline).
   Future<void> setPlace(String itemId, {required Duration position, required bool played, DateTime? when}) async {
     final u = _need();

@@ -491,6 +491,66 @@ void main() {
       expect(AbsClient.expiryOf(token)! > clock + const Duration(minutes: 30).inMilliseconds, isTrue);
     });
 
+    test('a stream that stops half-way isn\'t the end of the file, or the book (0.2.30)', () async {
+      await model.sync(entry);
+      final engine = FakeAudioEngine();
+      final player = PlayerModel(lib, listening: listening, engine: engine);
+      addTearDown(player.dispose);
+      final d = lib.bookById(remoteBookId(entry.id, 'dcc1'))!;
+      await player.playBook(d, fromStart: true);
+      final file = player.current!.id;
+      engine.moveTo(const Duration(minutes: 5));
+      await pumpEventQueue();
+      engine.calls.clear();
+      engine.finishCurrent();
+      await until(() => engine.calls.any((c) => c.startsWith('open')));
+      await pumpEventQueue();
+      expect(player.current!.id, file);
+      expect(engine.calls.firstWhere((c) => c.startsWith('open')), endsWith('at 0:05:00.000000'));
+      // Still gone: it stops there and keeps the place.
+      engine.finishCurrent();
+      await until(() => player.lastError != null);
+      expect(player.lastError, contains('connection to the server'));
+      expect(player.current!.id, file);
+      expect(player.playing, isFalse);
+      final place = listening.progressFor(d)!;
+      expect((place.partId, place.position, place.finished), (file, const Duration(minutes: 5), false));
+      // Play opens it again there. After skipping back, that's the place that counts.
+      engine.calls.clear();
+      await player.togglePlay();
+      expect(engine.calls.firstWhere((c) => c.startsWith('open')), endsWith('at 0:05:00.000000'));
+      await player.seek(const Duration(minutes: 1));
+      await pumpEventQueue();
+      engine.calls.clear();
+      engine.finishCurrent();
+      await until(() => engine.calls.any((c) => c.startsWith('open')));
+      expect(engine.calls.firstWhere((c) => c.startsWith('open')), endsWith('at 0:01:00.000000'));
+      // The real end of the file: on to the next one.
+      await pumpEventQueue();
+      engine.moveTo(player.current!.duration);
+      await pumpEventQueue();
+      engine.finishCurrent();
+      await until(() => player.current!.id != file);
+      await until(() => engine.names.length == 1); // it has finished moving on
+      await Future<void>.delayed(const Duration(milliseconds: 100)); // and saving
+    });
+
+    test('signed out here: left alone until Sync now (0.2.30)', () async {
+      await model.sync(entry);
+      final signIns = server.signIns;
+      await model.signOut(entry);
+      await model.syncAll();
+      expect(server.signIns, signIns);
+      expect(model.statusFor(entry), contains('Signed out'));
+      final again = await makeModel();
+      addTearDown(again.dispose);
+      await again.syncAll();
+      expect(server.signIns, signIns);
+      await again.sync(entry);
+      expect(server.signIns, signIns + 1);
+      expect(again.okFor(entry), isTrue);
+    });
+
     test('listening here goes to the server; a place that couldn\'t be sent goes at the next sync', () async {
       await model.sync(entry);
       final h = lib.bookById(remoteBookId(entry.id, 'hhgttg'))!;
