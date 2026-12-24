@@ -60,11 +60,20 @@ class HomeScreen extends StatelessWidget {
     return me == null ? greeting() : '${greeting()}, ${me.name}';
   }
 
-  /// The profile button on narrow screens (phones); wide windows have it in the sidebar.
-  static List<Widget>? _profileActions(BuildContext context) =>
-      profilesOf(context)?.on == true && MediaQuery.sizeOf(context).width < Shell.wideBreakpoint
-          ? const [ProfileButton(), SizedBox(width: 8)]
-          : null;
+  /// On narrow screens (phones): the profile button, and Settings (24 Dec 2026: its place in the
+  /// bar at the bottom went to Manga). Wide windows have both in the sidebar.
+  static List<Widget>? _phoneActions(BuildContext context) => MediaQuery.sizeOf(context).width < Shell.wideBreakpoint
+      ? [
+          if (profilesOf(context)?.on == true) const ProfileButton(),
+          IconButton(
+            key: const ValueKey('home-settings'),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.read<AppNav>().selectTab(AppNav.settingsTab),
+          ),
+          const SizedBox(width: 4),
+        ]
+      : null;
 
   static const _videoCardWidth = 220.0;
 
@@ -84,7 +93,7 @@ class HomeScreen extends StatelessWidget {
     if (!hasMusic && !hasBooks && !hasVideos) {
       final busy = lib.busy || (videos?.busy ?? false);
       return Scaffold(
-        appBar: AppBar(title: Text(_greetingFor(context)), actions: _profileActions(context)),
+        appBar: AppBar(title: Text(_greetingFor(context)), actions: _phoneActions(context)),
         body: EmptyState(
           icon: Icons.library_music_outlined,
           title: busy ? 'Looking through your folders…' : 'Nothing here yet',
@@ -170,7 +179,7 @@ class HomeScreen extends StatelessWidget {
         title: Text(_greetingFor(context), style: const TextStyle(fontWeight: FontWeight.w800)),
         // With profiles on: who's listening, and switching (Profiles, phase 1; wide windows have
         // it at the top of the sidebar).
-        actions: _profileActions(context),
+        actions: _phoneActions(context),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),

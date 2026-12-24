@@ -106,8 +106,12 @@ abstract class DownloadEngine {
 /// The real engine. Files go through background_downloader; converted video copies (segmented,
 /// [DownloadJob.hls]) are fetched here, one at a time, while HomeTunes is running.
 class BackgroundDownloaderEngine implements DownloadEngine {
-  BackgroundDownloaderEngine({http.Client Function()? httpClient}) : _http = httpClient ?? http.Client.new;
+  /// [cancelTask] stands in for background_downloader's own cancel in tests, where it never answers.
+  BackgroundDownloaderEngine({http.Client Function()? httpClient, Future<void> Function(String id)? cancelTask})
+      : _http = httpClient ?? http.Client.new,
+        _cancelTask = cancelTask;
   final http.Client Function() _http;
+  final Future<void> Function(String id)? _cancelTask;
 
   // Segmented downloads: waiting in order, and the one under way.
   final List<DownloadJob> _hlsQueue = [];
@@ -156,11 +160,14 @@ class BackgroundDownloaderEngine implements DownloadEngine {
   @override
   Future<bool> enqueue(DownloadJob job) async {
     if (job.hls) {
+      // Known before anything is waited for (0.2.30), so an earlier one that's still stopping doesn't
+      // report this one as removed.
+      _hlsJobs[job.taskId] = job;
       // One left from before 0.2.7 (a converted copy as a single file) is replaced.
       try {
-        await _fd.cancelTaskWithId(job.taskId);
+        await (_cancelTask ?? _fd.cancelTaskWithId)(job.taskId);
       } catch (_) {}
-      _hlsJobs[job.taskId] = job;
+      if (!identical(_hlsJobs[job.taskId], job)) return true; // removed again meanwhile
       _hlsQueue
         ..removeWhere((j) => j.taskId == job.taskId)
         ..add(job);
@@ -210,7 +217,7 @@ class BackgroundDownloaderEngine implements DownloadEngine {
           if (!_hlsJobs.containsKey(job.taskId)) break;
           await Future<void>.delayed(const Duration(seconds: 20));
         }
-        if (!_hlsJobs.containsKey(job.taskId)) continue;
+        if (!identical(_hlsJobs[job.taskId], job)) continue;
         final control = _hlsRunning[job.taskId] = HlsControl();
         _updates.add(EngineUpdate(job.taskId, status: EngineStatus.running));
         final client = _http();
@@ -233,10 +240,17 @@ class BackgroundDownloaderEngine implements DownloadEngine {
           client.close();
           _hlsRunning.remove(job.taskId);
         }
+        // Removed and asked for again while this one was stopping (0.2.30): the new one is waiting its
+        // turn, and what became of this one isn't about it.
+        final current = _hlsJobs[job.taskId];
+        if (current != null && !identical(current, job)) continue;
         switch (r.outcome) {
           case HlsOutcome.done:
             _hlsJobs.remove(job.taskId);
             _updates.add(EngineUpdate(job.taskId, status: EngineStatus.done, mimeType: 'video/mp2t'));
+          case HlsOutcome.paused when control.again:
+            _hlsQueue.insert(0, job);
+            _updates.add(EngineUpdate(job.taskId, status: EngineStatus.waiting));
           case HlsOutcome.paused:
             _updates.add(EngineUpdate(job.taskId, status: EngineStatus.paused));
           case HlsOutcome.canceled:
@@ -260,7 +274,9 @@ class BackgroundDownloaderEngine implements DownloadEngine {
     if (_hlsJobs.containsKey(taskId)) {
       final running = _hlsRunning[taskId];
       if (running != null) {
-        running.paused = true;
+        running
+          ..paused = true
+          ..again = false;
       } else {
         _hlsQueue.removeWhere((j) => j.taskId == taskId);
         _updates.add(EngineUpdate(taskId, status: EngineStatus.paused));
@@ -275,7 +291,16 @@ class BackgroundDownloaderEngine implements DownloadEngine {
   Future<bool> resume(String taskId) async {
     final hls = _hlsJobs[taskId];
     if (hls != null) {
-      if (_hlsRunning.containsKey(taskId) || _hlsQueue.any((j) => j.taskId == taskId)) return true;
+      final running = _hlsRunning[taskId];
+      if (running != null && running.paused) {
+        // Still stopping: it carries on instead (0.2.30: it ended up paused).
+        running
+          ..again = true
+          ..paused = false;
+        _updates.add(EngineUpdate(taskId, status: EngineStatus.running));
+        return true;
+      }
+      if (running != null || _hlsQueue.any((j) => j.taskId == taskId)) return true;
       _hlsQueue.add(hls);
       _updates.add(EngineUpdate(taskId, status: EngineStatus.waiting));
       unawaited(_runHls());
@@ -299,7 +324,8 @@ class BackgroundDownloaderEngine implements DownloadEngine {
             if (await f.exists()) await f.delete();
           } catch (_) {}
         }
-        _updates.add(EngineUpdate(taskId, status: EngineStatus.canceled));
+        // Not if it was asked for again meanwhile (0.2.30).
+        if (!_hlsJobs.containsKey(taskId)) _updates.add(EngineUpdate(taskId, status: EngineStatus.canceled));
       }
       return;
     }

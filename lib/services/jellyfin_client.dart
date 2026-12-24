@@ -77,6 +77,9 @@ class JellyfinView {
   /// Libraries that hold videos HomeTunes shows (Music videos since Part 8, 14 Dec 2026).
   bool get holdsVideos => const {null, 'movies', 'tvshows', 'homevideos', 'musicvideos', 'mixed', 'folders'}.contains(collectionType);
 
+  /// Libraries of books: manga and comics (24 Dec 2026, the Digital Books tab).
+  bool get holdsComics => collectionType == 'books';
+
   /// What kind of library it is, as Libraries… shows it (Part 8).
   String get kindLabel => switch (collectionType) {
         'movies' => 'Films',
@@ -84,6 +87,7 @@ class JellyfinView {
         'music' => 'Music',
         'musicvideos' => 'Music videos',
         'homevideos' => 'Home videos',
+        'books' => 'Books',
         _ => 'Mixed',
       };
 
@@ -819,6 +823,13 @@ class JellyfinClient {
   Future<void> setPlayed(String itemId, bool played) async {
     final u = _need();
     await _send(played ? 'POST' : 'DELETE', uri('/UserPlayedItems/$itemId', {'userId': u}));
+  }
+
+  /// When the user last played [itemId] on any device, or null (never, or the server doesn't say).
+  Future<DateTime?> lastPlayed(String itemId) async {
+    final j = await _json('GET', uri('/Items/$itemId', {'userId': _need()}));
+    final d = j is Map && j['UserData'] is Map ? (j['UserData'] as Map)['LastPlayedDate'] : null;
+    return d is String ? DateTime.tryParse(d) : null;
   }
 
   /// Sets the place and watched mark straight away (catching up after watching offline).

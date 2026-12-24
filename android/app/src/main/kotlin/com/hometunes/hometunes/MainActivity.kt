@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -16,10 +20,13 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
+import java.nio.ByteBuffer
 
 class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        comicPieces(flutterEngine)
         // The green line (0.2.18): video pictures go through Android's SurfaceTexture, which
         // trims the unused lines some video chips leave at the bottom of a picture. Flutter's
         // newer ImageReader route ignores that trim, so they showed as a green line. Dart's
@@ -85,6 +92,36 @@ class MainActivity : AudioServiceActivity() {
                         result.success(null)
                     }
                     else -> result.notImplemented()
+                }
+            }
+    }
+
+    /**
+     * The manga reader (24 Dec 2026): some rows of a very tall page, as its dots (services/comic_cut.dart).
+     * On a background thread, as reading one takes a moment.
+     */
+    private fun comicPieces(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "hometunes/comics", StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
+            .setMethodCallHandler { call, result ->
+                if (call.method != "piece") return@setMethodCallHandler result.notImplemented()
+                try {
+                    val bytes = call.argument<ByteArray>("bytes")!!
+                    val top = call.argument<Int>("top")!!
+                    val rows = call.argument<Int>("rows")!!
+                    @Suppress("DEPRECATION")
+                    val decoder = if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+                    else BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)!!
+                    val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    val piece = decoder.decodeRegion(Rect(0, top, decoder.width, top + rows), options)
+                    val dots = ByteBuffer.allocate(piece.byteCount)
+                    piece.copyPixelsToBuffer(dots)
+                    val answer = mapOf("width" to piece.width, "height" to piece.height, "rgba" to dots.array())
+                    piece.recycle()
+                    decoder.recycle()
+                    result.success(answer)
+                } catch (e: Throwable) {
+                    result.error("no_piece", "This picture can't be read in parts", null)
                 }
             }
     }

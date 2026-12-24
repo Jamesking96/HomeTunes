@@ -641,6 +641,61 @@ void main() {
       expect(identical(videos.videos, shown), isTrue);
     });
 
+    test('signed out here: left alone until Sync now, also after HomeTunes starts again (0.2.30)', () async {
+      await model.sync(entry);
+      final signIns = server.signIns;
+      await model.signOut(entry);
+      await model.syncAll(); // the half-hourly read
+      model.stopped(videos.byId('jf:${entry.id}:ep2')!, const Duration(minutes: 12), const Duration(minutes: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(server.signIns, signIns);
+      expect(model.statusFor(entry), contains('Signed out'));
+      final again = ServerVideosModel(storage: storage, servers: servers, videos: videos, secrets: secrets,
+          httpClient: () => server.client);
+      addTearDown(again.dispose);
+      await again.load();
+      await again.syncAll();
+      expect(server.signIns, signIns);
+      await again.sync(entry); // Sync now
+      expect(server.signIns, signIns + 1);
+      expect(again.okFor(entry), isTrue);
+    });
+
+    test('marked not watched on another device: not watched here either (0.2.30)', () async {
+      await model.sync(entry);
+      final id = 'jf:${entry.id}:film1';
+      expect(videos.placeOf(id)?.watched, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      server.userData['film1'] = {'PlaybackPositionTicks': 0, 'Played': false, 'LastPlayedDate': '2026-10-01T20:00:00Z'};
+      await model.sync(entry);
+      expect(videos.placeOf(id)?.watched ?? false, isFalse);
+      // Watched here since the last read, and the server still says not: it stays watched.
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await videos.setWatched([id], true);
+      await model.sync(entry);
+      expect(videos.placeOf(id)?.watched, isTrue);
+    });
+
+    test('an older place that couldn\'t be sent doesn\'t replace a newer one on the server (0.2.30)', () async {
+      await model.sync(entry);
+      final id = 'jf:${entry.id}:ep2';
+      server.up = false;
+      model.stopped(videos.byId(id)!, const Duration(minutes: 12), const Duration(minutes: 50));
+      await untilRead(() async => jsonEncode(await storage.read(ServerVideosModel.pendingFileName)).contains('ep2'));
+      // Meanwhile it was watched further on another device.
+      server.userData['ep2'] = {
+        'PlaybackPositionTicks': const Duration(minutes: 40).inMicroseconds * 10,
+        'Played': false,
+        'LastPlayedDate': DateTime.now().add(const Duration(minutes: 5)).toUtc().toIso8601String(),
+      };
+      server
+        ..up = true
+        ..requests.clear();
+      await model.sync(entry);
+      expect(server.requests.any((r) => r.startsWith('POST /UserItems/ep2/UserData')), isFalse);
+      expect(videos.placeOf(id)?.position, const Duration(minutes: 40));
+    });
+
     test('the half-hourly re-read waits while a video plays', () async {
       var clock = DateTime.now().millisecondsSinceEpoch;
       model.now = () => clock;
@@ -802,6 +857,35 @@ void main() {
       engine.fail('Error decoding audio.');
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(s.address!.converted, isFalse);
+    });
+
+    test('a stream that stops half-way isn\'t the end: it carries on from there (0.2.30)', () async {
+      final s = start('ep1');
+      await until(() => engine.openPath != null);
+      engine.loaded(length: const Duration(minutes: 50));
+      engine.moveTo(const Duration(minutes: 20));
+      void stops() {
+        engine.position = const Duration(minutes: 20);
+        engine.setPlaying(false);
+        engine.endHere();
+      }
+
+      engine.calls.clear();
+      stops();
+      await until(() => engine.calls.any((c) => c.startsWith('open')));
+      expect(engine.calls.firstWhere((c) => c.startsWith('open')), endsWith('at 0:20:00.000000'));
+      expect(videos.placeOf('jf:${entry.id}:ep1')?.watched, isFalse);
+      expect(s.upNext, isNull);
+      // The server is still gone: it says so, and doesn't count it as watched or go on to the next.
+      await pumpEventQueue();
+      engine.loaded(length: const Duration(minutes: 50));
+      stops();
+      await pumpEventQueue();
+      expect(s.problem, contains('connection to the server'));
+      expect(s.upNext, isNull);
+      final place = videos.placeOf('jf:${entry.id}:ep1');
+      expect(place?.watched, isFalse);
+      expect(place?.position, const Duration(minutes: 20));
     });
 
     test('a server that can\'t be signed in to says why', () async {

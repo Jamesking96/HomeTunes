@@ -98,7 +98,7 @@ class VideoSession extends ChangeNotifier {
     _applySubtitleSize();
     _subs.addAll([
       engine.completedStream.listen((done) {
-        if (done) _finished();
+        if (done && _fileOpen) _finished();
       }),
       engine.errorStream.listen((e) {
         // What the player said, in the Playback log (0.2.7: The Lion King's .avi wouldn't play on
@@ -122,6 +122,7 @@ class VideoSession extends ChangeNotifier {
       }),
       // Playing and moving on: it's showing (some files never report a first picture).
       engine.positionStream.listen((at) {
+        if (!_fileOpen) return; // still the last video's (0.2.30)
         stats?.moved(at); // 0.1.58: skips are noted in the Playback log
         // Moving: more than a second of playing on, counted in small steps forward (0.2.7). A jump
         // (the resume place, then 0:00 when the file couldn't go there) isn't playing: The Lion
@@ -229,6 +230,11 @@ class VideoSession extends ChangeNotifier {
     level: EqLevel.replayGainFallback,
     name: 'video player',
   );
+
+  /// The engine has the video called [id] (0.2.30). While the next one is being opened the last one
+  /// may still be playing: its place, its credits and its end were taken for the new one's, which
+  /// then showed as watched or began in the wrong place.
+  bool _fileOpen = false;
 
   final List<StreamSubscription> _subs = [];
   Timer? _saveTimer, _upNextTimer, _openingTimer;
@@ -480,7 +486,7 @@ class VideoSession extends ChangeNotifier {
     _triedConverted = true;
     _stallTimer?.cancel();
     // From where it got to (or [at]): the converted copy carries on.
-    final from = at ?? engine.position;
+    final from = at ?? (_fileOpen ? engine.position : _openedAt ?? Duration.zero);
     open(_id, converted: true, at: from > Duration.zero ? from : null);
   }
 
@@ -520,6 +526,7 @@ class VideoSession extends ChangeNotifier {
   /// [keepBurn]: the same video opened again with the picture subtitles chosen ([_burn]).
   Future<void> open(String id, {bool converted = false, Duration? at, bool keepBurn = false}) async {
     if (!converted) _reportStopped();
+    _fileOpen = false;
     final v = videos.byId(id);
     _file = null;
     _previewSheets = null;
@@ -634,6 +641,8 @@ class VideoSession extends ChangeNotifier {
       start: startsThere || start <= Duration.zero ? null : start,
       headers: address.headers,
     );
+    if (_disposed || _id != id) return;
+    _fileOpen = true;
     speed = videos.speedFor(videos.keyOf(v));
     await engine.setRate(speed);
     if (_disposed) return;
@@ -879,6 +888,7 @@ class VideoSession extends ChangeNotifier {
   }
 
   void savePlace({bool end = false, bool quiet = false}) {
+    if (!_fileOpen) return;
     final length = _length();
     if (length <= Duration.zero) return;
     final at = end ? length : engine.position;
@@ -888,6 +898,10 @@ class VideoSession extends ChangeNotifier {
 
   /// The end: counts as watched, then the next video in the collection starts after a countdown.
   void _finished() {
+    if (_cutShort()) {
+      _connectionLost();
+      return;
+    }
     savePlace(end: true);
     // Already counting down since the credits started (Part 9): let it carry on.
     if (upNext != null && (_upNextTimer?.isActive ?? false)) return;
@@ -896,6 +910,32 @@ class VideoSession extends ChangeNotifier {
     upNext = next;
     upNextAtCredits = false;
     _countDown(next, 10);
+  }
+
+  /// A stream that stopped well before its end (0.2.30): the server or the Wi-Fi went, which the
+  /// engine calls the end too. (Opened again and it doesn't even know how long it is: still gone.)
+  bool _cutShort() {
+    if (!(_address?.remote ?? false)) return false;
+    final length = _length();
+    return length > Duration.zero ? !isNearEnd(engine.position, length) : _reopened?.id == _id;
+  }
+
+  ({String id, Duration at, DateTime when})? _reopened;
+
+  /// Keeps the place and opens the video again there; when that was just tried, says so instead.
+  void _connectionLost() {
+    final at = engine.position, last = _reopened, now = DateTime.now();
+    final again = last != null && last.id == _id;
+    // (An engine that couldn't open it again says 0:00.)
+    if (!again || at > Duration.zero) savePlace();
+    PlaybackLog.add('Video: the stream stopped at ${at.inSeconds} s of ${_length().inSeconds} s, before its end');
+    if (again && (at <= last.at + const Duration(seconds: 5) || now.difference(last.when) < const Duration(minutes: 1))) {
+      problem = 'The connection to the server was lost. Your place is kept.';
+      notifyListeners();
+      return;
+    }
+    _reopened = (id: _id, at: at, when: now);
+    open(_id, converted: _address?.converted ?? false, at: at, keepBurn: true);
   }
 
   /// Up next: [next] opens after [seconds], counting down on the card.
@@ -1080,7 +1120,7 @@ class VideoSession extends ChangeNotifier {
     // it while the widget tree is locked).
     final length = _length(), at = engine.position;
     final id = _id, library = videos;
-    if (length > Duration.zero && at > Duration.zero) {
+    if (_fileOpen && length > Duration.zero && at > Duration.zero) {
       Future.microtask(() => library.savePlace(id, at, length, paused: true));
     }
     // A server video: the server hears that it stopped, and where (0.2.1).

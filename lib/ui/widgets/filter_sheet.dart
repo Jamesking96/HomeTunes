@@ -19,7 +19,9 @@ class FilterBar<S> extends StatelessWidget {
   final String hint;
   final ValueChanged<String> onChanged;
   final bool filtersActive;
-  final VoidCallback onFilter;
+
+  /// Null leaves out the Filter button (the Digital Books tab has nothing to filter by but the name).
+  final VoidCallback? onFilter;
   final S sort;
   final List<S> sorts;
   final String Function(S) sortLabel;
@@ -43,7 +45,7 @@ class FilterBar<S> extends StatelessWidget {
     required this.hint,
     required this.onChanged,
     required this.filtersActive,
-    required this.onFilter,
+    this.onFilter,
     required this.sort,
     required this.sorts,
     required this.sortLabel,
@@ -85,7 +87,7 @@ class FilterBar<S> extends StatelessWidget {
           )),
         ),
         ...actions,
-        IconButton(
+        if (onFilter != null) IconButton(
           tooltip: 'Filter',
           icon: Badge(isLabelVisible: filtersActive, smallSize: 8, child: const Icon(Icons.filter_list)),
           onPressed: onFilter,

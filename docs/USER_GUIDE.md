@@ -189,9 +189,9 @@ username and password, then **Connect**. It becomes your **main music server**: 
 small cloud icon and mix in with your own files. Audiobooks on it show in the Books tab too (turn
 its switch off in the **Audiobooks** section to keep them out).
 
-The Servers page has a section each for **Music**, **Audiobooks** and **Videos**, and you can add
+The Servers page has a section each for **Music**, **Audiobooks**, **Videos** and **Digital Books**, and you can add
 as many servers as you like: Subsonic, Jellyfin, Plex, Emby, Audiobookshelf, or a HomeTunes
-server. A server that has all three kinds shows in all three sections, with a switch in each to
+server. A server that has several kinds shows in each of their sections, with a switch in each to
 use it for that kind. **Test connection** checks the server is there and what it is (and, for
 Jellyfin and Audiobookshelf, that your user name and password work). Music and audiobooks play from **one Subsonic
 server at a time**; to switch to another Subsonic server you've added, use its **⋮** menu ›
@@ -205,13 +205,19 @@ their seasons, episodes and pictures. They play straight from the server; if a d
 a file as it is, HomeTunes asks the server for a copy it can play. Where you stop, and what you've
 watched, is kept the same in HomeTunes and Jellyfin's own apps, both ways. The server's card says
 how many videos it has, when it was last read and how long that took; its **⋮** menu has **Sync now**,
-**Libraries…**, **Playlists…** and **Sign out on this device**. When the server is off, its videos still
+**Libraries…**, **Playlists…** and **Sign out on this device** (it stays signed out until you press
+**Sync now**). When the server is off, its videos still
 show but won't play until it's back. Audiobooks from Jellyfin are coming later.
 
 **Music from Jellyfin.** Switch the same Jellyfin server on under **Music** too, and its songs join
 your library with their albums, artists and covers, and play straight from the server. If your
 Subsonic music server has the same song, it's shown once (the Jellyfin copy), and the other copy
 is used when Jellyfin can't be reached.
+
+**Manga and comics from Jellyfin.** Switch the same Jellyfin server on under **Digital Books**, and the
+CBZ and CBR files in its Books libraries show in the **Digital Books** tab on a PC or phone (not on a TV).
+Other kinds of book, such as EPUB and PDF, don't show yet. How to read them is under
+[Everyday use](#5-everyday-use).
 
 **Choosing libraries.** A Jellyfin server's **Libraries…** lists every library your account may
 open, music and video together, with a search box and a chip for each kind (Films, TV shows,
@@ -347,8 +353,9 @@ network (and Tailscale addresses) connect without asking.
 
 ## 5. Everyday use
 
-The main sections are **Home**, **Search**, **Library**, **Books**, **Videos** and **Settings**. On
-a phone they're tabs along the bottom. On a PC they're down the left-hand side, where Library is
+The main sections are **Home**, **Search**, **Library**, **Books**, **Digital Books**, **Videos** and
+**Settings**. On a phone they're tabs along the bottom (Digital Books is just **Digital** there), and
+Settings is the cog at the top of **Home**. On a PC they're down the left-hand side, where Library is
 called **Your Library** and Books is called **Audiobooks**, with **Liked Songs**, **Favourite
 audiobooks**, **Favourite videos** and your playlists underneath. Drag the sidebar's right-hand
 edge to make it wider or narrower; the **☰** button at its top (or a double-click on the edge)
@@ -459,6 +466,17 @@ again). Quick links only show on a computer, where there's a sidebar.
   end of the player bar along the bottom (beside the tabs in a narrow window), at the top of Now
   Playing and the Details pages, and in the top corner of a full-screen video or music video. A
   filled pin means it's on, and HomeTunes remembers it next time.
+- **Digital Books (manga and comics):** each cover in the **Digital Books** tab is a series; tap it for its
+  volumes, chapters or issues, and tap one to read it, or **Continue** to go back to your page.
+  - **Turning pages:** swipe or tap the sides on a phone; on a PC use the arrow keys, the mouse wheel or
+    click the sides. Tap or click the middle to show or hide the buttons.
+  - **Direction:** the **⇄** button chooses left to right, right to left (most manga) or scrolling down.
+    Each series remembers its own. Long-strip chapters scroll by themselves.
+  - **Zoom:** the **−** and **+** buttons at the bottom (press the percentage to go back to normal), a
+    pinch or a double-tap, or Ctrl and the mouse wheel on a PC.
+  - **On a PC**, **F** fills the screen, and the open-book button shows two pages side by side.
+  - The last page marks it finished and offers the next one. Your page and finished marks are kept on
+    this device (and in backups); they aren't shared with Jellyfin yet.
 - **Videos:** the **Videos** tab has **Collections**, **All videos** and **Favourites**. When your
   videos are of more than one type, a row of tabs underneath (**All**, **Anime**, **TV Shows**,
   **Films** and any other type) shows just that type in all three; HomeTunes remembers the one you
@@ -670,7 +688,7 @@ bookmarks, equaliser and settings) into one `.htbackup`
 file. Restore it on another phone or PC to carry it all across, then point HomeTunes at the music
 folders on that device. Use **Export backup…** to make the file and **Import backup…** to restore
 it. When restoring you choose **Replace** (this device's HomeTunes data becomes the backup's) or
-**Merge** (the backup's playlists, likes and edits are added to what's already there).
+**Merge** (the backup's playlists, likes, edits and video places are added to what's already there).
 
 Your music server password is **never** put in the backup file, so it can't be read by anyone who
 gets hold of the file. After restoring on a new device, type it in once under **Settings ›

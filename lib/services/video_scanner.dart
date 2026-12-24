@@ -47,9 +47,14 @@ class VideoScanner {
   Future<List<VideoItem>> scan(List<String> folders, {Map<String, VideoItem> previous = const {}, int? now}) async {
     final prev = {for (final e in previous.entries) e.key: e.value.toJson()};
     final stamp = now ?? DateTime.now().millisecondsSinceEpoch;
-    final json = await Isolate.run(_VideoJob(List.of(folders), prev, stamp).run);
-    return [for (final j in json) VideoItem.fromJson(j)];
+    final job = _VideoJob(List.of(folders), prev, stamp);
+    final (:found, :unreadable) = await Isolate.run(() => (found: job.run(), unreadable: job.unreadable));
+    this.unreadable = unreadable;
+    return [for (final j in found) VideoItem.fromJson(j)];
   }
+
+  /// Folders inside the ones last scanned that couldn't be read (0.2.30): what was in them isn't gone.
+  List<String> unreadable = const [];
 }
 
 class _VideoJob {
@@ -57,6 +62,7 @@ class _VideoJob {
   final Map<String, Map<String, dynamic>> previous;
   final int now;
   _VideoJob(this.folders, this.previous, this.now);
+  final List<String> unreadable = [];
 
   // Each folder's files, listed once.
   final Map<String, List<File>> _listed = {};
@@ -79,6 +85,7 @@ class _VideoJob {
         try {
           entries = dir.listSync(followLinks: false);
         } on FileSystemException {
+          unreadable.add(dir.path);
           continue; // one unreadable subfolder doesn't stop the scan
         }
         _listed[dir.path] = entries.whereType<File>().toList();
@@ -295,15 +302,30 @@ List<String> findSubtitles(String videoPath, List<File> Function(String dir) fil
   final dir = p.dirname(videoPath);
   final base = p.basenameWithoutExtension(videoPath).toLowerCase();
   bool isSub(String f) => subtitleExtensions.contains(p.extension(f).toLowerCase());
+  // Other videos here whose names start the same ("Toy Story 2" beside "Toy Story"): what fits one of
+  // those better is its own (0.2.30).
+  final longer = [
+    for (final f in files(dir))
+      if (videoFileExtensions.contains(p.extension(f.path).toLowerCase()))
+        if (p.basenameWithoutExtension(f.path).toLowerCase() case final name when name.length > base.length && name.startsWith(base)) name,
+  ];
+  // "Episode 1" isn't the start of "Episode 10".
+  bool fits(String name, String of) =>
+      name.startsWith(of) && (name.length == of.length || !RegExp(r'^[\p{L}\p{N}]', unicode: true).hasMatch(name.substring(of.length)));
+  bool mine(String path) {
+    final name = p.basenameWithoutExtension(path).toLowerCase();
+    return fits(name, base) && !longer.any((o) => fits(name, o));
+  }
+
   final out = <String>[
     for (final f in files(dir))
-      if (isSub(f.path) && p.basenameWithoutExtension(f.path).toLowerCase().startsWith(base)) f.path
+      if (isSub(f.path) && mine(f.path)) f.path
   ];
   for (final name in const ['Subs', 'subs', 'Subtitles', 'subtitles', 'Sub', 'subs_folder']) {
     final subs = p.join(dir, name);
     if (!Directory(subs).existsSync()) continue;
     for (final f in files(subs)) {
-      if (isSub(f.path) && p.basenameWithoutExtension(f.path).toLowerCase().startsWith(base)) out.add(f.path);
+      if (isSub(f.path) && mine(f.path)) out.add(f.path);
     }
     for (final f in files(p.join(subs, p.basenameWithoutExtension(videoPath)))) {
       if (isSub(f.path)) out.add(f.path);

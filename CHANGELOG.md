@@ -4,6 +4,56 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
+## 0.2.34 (24 December 2026)
+
+Everything from 0.2.29 to 0.2.34, which weren't released on their own.
+
+### Digital Books: manga and comics
+- A new **Digital Books** tab on the PC and phone, straight after Audiobooks, shows the CBZ and CBR files in
+  your Jellyfin server's Books library, grouped into series in reading order. Switch it on under
+  **Settings › Servers › Digital Books**.
+- Tap a volume or chapter to read it, from your server, without waiting for the whole file. **Continue** on
+  a series goes back to where you were.
+- Read **left to right**, **right to left** or **scrolling down**; each series remembers its own. Long-strip
+  chapters scroll by themselves.
+- **Zoom** with the − and + buttons, a pinch, a double-tap, or Ctrl and the mouse wheel.
+- On the PC: the arrow keys, wheel or a click turn the page, F fills the screen, and **two pages** can sit
+  side by side.
+- Reaching the last page marks it finished and offers the next one. Mark what you've read yourself too, and
+  pick favourite series.
+- On the phone, **Settings** moved from the bar at the bottom to the cog at the top of Home.
+
+### Videos on the PC
+- Fixed a fault that could make the picture flash black for a moment while a video plays.
+
+### Your data is safer
+- **Merging an "Everything" backup** keeps your watched marks, places, favourites and edits for videos,
+  and your film collections.
+- **Videos you move or rename** keep their place, watched mark and edits. So do ones HomeTunes can't
+  see for a while, and ones in a Jellyfin library you untick and tick again.
+- **Moving on to the next episode** no longer marks it as watched, or starts it in the wrong place.
+- **Everyone's** playlists, likes, places and edits follow files you move, not just the profile in use.
+- **Opening HomeTunes twice** brings the open window forward. Two copies could undo each other's changes.
+- A data file that's busy when HomeTunes opens is left alone, not replaced.
+
+### Downloads and servers
+- Opening HomeTunes without the drive your downloads are on no longer downloads them all again.
+- Pausing and resuming, or removing and downloading again, no longer leaves a smaller copy stuck.
+- An episode isn't deleted while you're still watching its credits.
+- **Sign out on this device** lasts until you press Sync now.
+- **Not watched** set on another device shows here too, and an older place no longer replaces a newer one.
+- If the server or Wi-Fi drops, HomeTunes tries again from the same place. If the server is still gone it
+  says so and keeps your place, instead of counting the video or book as finished.
+
+### Also fixed
+- **Find track numbers** works with titles in any alphabet, and leaves numbers that are already there.
+- "Toy Story" no longer lists "Toy Story 2"'s subtitles.
+- .nfo files that hold two episodes are left alone, and actors' photos are kept when you change the cast.
+
+## 0.2.21 to 0.2.28 (December 2026)
+
+See the [releases page](https://github.com/Jamesking96/HomeTunes/releases).
+
 ## 0.2.20 (14 December 2026)
 
 ### Music from Jellyfin

@@ -225,17 +225,37 @@ class MusicInfoSearch {
       .toLowerCase()
       .replaceAll(RegExp(r'[\(\[].*?[\)\]]'), ' ')
       .replaceAll('&', 'and')
-      .replaceAll(RegExp(r"[^a-z0-9]+"), ' ')
+      .replaceAll(_notLetters, ' ')
       .trim();
+
+  // Letters of every alphabet count (0.2.30): with only a–z, every Japanese or Cyrillic title came
+  // out empty, so they all matched the first one.
+  static final _notLetters = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+
+  static String _wholeTitle(String s) => s.toLowerCase().replaceAll('&', 'and').replaceAll(_notLetters, ' ').trim();
 
   /// For each of [ourTitles], the matching track (or null if none).
   static List<TrackInfo?> matchTracks(List<String> ourTitles, List<TrackInfo> tracks) {
-    final byTitle = <String, TrackInfo>{};
-    // Keyed by tidied title; if two tracks share a title, the first one wins.
-    for (final t in tracks) {
-      byTitle.putIfAbsent(normalizeTitle(t.title), () => t);
+    // 0.2.30: the whole title first, then without what's in brackets; each track goes to one song at
+    // most, and only when it's the only one that fits ("Song" and "Song (Live)" shared a number).
+    final result = List<TrackInfo?>.filled(ourTitles.length, null);
+    final free = [...tracks];
+    for (final key in [_wholeTitle, normalizeTitle]) {
+      final songs = <String, List<int>>{}, found = <String, List<TrackInfo>>{};
+      for (var i = 0; i < ourTitles.length; i++) {
+        if (result[i] == null) (songs[key(ourTitles[i])] ??= []).add(i);
+      }
+      for (final t in free) {
+        (found[key(t.title)] ??= []).add(t);
+      }
+      for (final e in songs.entries) {
+        final match = found[e.key];
+        if (e.key.isEmpty || e.value.length != 1 || match == null || match.length != 1) continue;
+        result[e.value.single] = match.single;
+        free.remove(match.single);
+      }
     }
-    return [for (final title in ourTitles) byTitle[normalizeTitle(title)]];
+    return result;
   }
 
   // ---- network calls ----

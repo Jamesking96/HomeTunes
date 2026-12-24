@@ -38,6 +38,26 @@ class Storage with ChangeNotifier {
   /// How many damaged copies of each file are kept (older ones are deleted).
   static const keepCorruptCopies = 3;
 
+  /// Files that are there but couldn't be opened (0.2.30: held by antivirus or a backup program,
+  /// say). They aren't damaged, so they're left alone and never saved over until HomeTunes starts
+  /// again; before, such a file counted as empty, and the next save replaced it.
+  final Set<String> _unreadable = {};
+
+  /// How often, and how far apart, a file that can't be opened is tried again.
+  static const readTries = 5;
+  static Duration readRetry = const Duration(milliseconds: 300);
+
+  /// Tests: called before each read of a file; throwing stands in for one that can't be opened.
+  @visibleForTesting
+  static void Function(String path)? debugBeforeRead;
+
+  /// The text of [path]. Throws [FileSystemException] when it can't be opened and
+  /// [FormatException] when what's in it isn't text.
+  static String _readText(String path) {
+    debugBeforeRead?.call(path);
+    return utf8.decode(File(path).readAsBytesSync());
+  }
+
   Storage._(this.root, [this._parent]);
 
   /// The storage this is a profile's view of (null: this is the data folder itself).
@@ -130,12 +150,29 @@ class Storage with ChangeNotifier {
         String? keptAs;
         if (await f.exists()) {
           try {
-            final size = await f.length();
-            if (size >= bigFileBytes) {
-              _big.add(name);
-              return await _decodeFileInBackground(f.path);
+            for (var tries = 1;; tries++) {
+              try {
+                final size = await f.length();
+                final dynamic json;
+                if (size >= bigFileBytes) {
+                  _big.add(name);
+                  json = await _decodeFileInBackground(f.path);
+                } else {
+                  json = _decode(_readText(f.path));
+                }
+                _unreadable.remove(name);
+                return json;
+              } on FileSystemException {
+                if (tries >= readTries) rethrow;
+                await Future<void>.delayed(readRetry);
+              }
             }
-            return _decode(await f.readAsString());
+          } on FileSystemException catch (e) {
+            debugPrint('HomeTunes: could not open $name: $e');
+            _unreadable.add(name);
+            report('Your ${describe(name)} file couldn\'t be opened (${e.osError?.message ?? e.message}). It hasn\'t been '
+                'changed. Close HomeTunes and open it again; changes made to it until then aren\'t saved.');
+            return null;
           } catch (_) {
             keptAs = await _setAside(f, name);
           }
@@ -194,7 +231,7 @@ class Storage with ChangeNotifier {
 
   /// Reads and decodes [path] in an isolate; the result comes back without being copied.
   static Future<dynamic> _decodeFileInBackground(String path) =>
-      Isolate.run(() => _decode(File(path).readAsStringSync()));
+      Isolate.run(() => _decode(utf8.decode(File(path).readAsBytesSync())));
 
   /// Encodes [json] and writes it to [path] (flushed) in an isolate; returns the text's length.
   /// Static, so the isolate is handed only [path] and [json], never this Storage.
@@ -253,6 +290,8 @@ class Storage with ChangeNotifier {
   Future<bool> write(String name, Object json) => _serial(name, () async {
         final f = File(p.join(root.path, name));
         final tmp = File('${f.path}.tmp');
+        // It couldn't be read, so what's in it isn't known: saving would lose it (0.2.30).
+        if (_unreadable.contains(name) && await f.exists()) return false;
         try {
           final int length;
           if (_big.contains(name)) {
@@ -341,6 +380,7 @@ class Storage with ChangeNotifier {
         'videos.json' => 'list of videos',
         'video_edits.json' => 'video edits',
         'video_places.json' => 'watched videos and places',
+        'comics.json' => 'finished manga and comics',
         'profiles.json' => 'list of profiles',
         _ => name,
       };

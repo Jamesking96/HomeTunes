@@ -156,6 +156,9 @@ class ProfilesModel extends ChangeNotifier {
     'server_books_pending.json',
     // Part 8: which Jellyfin playlists this person ticked.
     'server_playlists.json',
+    // The Digital Books tab: what's finished and the favourites, and what their sign-in reads.
+    'comics.json',
+    'server_comics.json',
   ];
 
   /// The person's server sign-ins and own servers (ServersModel.mineFile; phase 3). Not in
@@ -597,6 +600,87 @@ class ProfilesModel extends ChangeNotifier {
     final n = name.trim();
     if (n.isEmpty) return 'Profile';
     return n.length > 30 ? n.substring(0, 30) : n;
+  }
+
+  // ---- the other profiles' things follow moved files (0.2.30) ----
+
+  // Everything of a person's that can hold a song's or video's id.
+  static const _idFiles = [
+    'edits.json', 'playlists.json', 'listening.json', 'bookmarks.json', 'history.json',
+    'video_edits.json', 'video_places.json', 'settings.json', //
+  ];
+
+  Iterable<Storage> get _others sync* {
+    for (final id in data.profileFolders()) {
+      if ((on && id == currentId) || !goodId.hasMatch(id)) continue;
+      yield data.forProfile(id);
+    }
+  }
+
+  /// The ids of songs and videos on this device that the profiles not in use refer to.
+  Future<Set<String>> idsUsedByOthers() async {
+    final out = <String>{};
+    void look(Object? j) {
+      if (j is String) {
+        if (j.startsWith('local:') || j.startsWith('video:')) out.add(j);
+      } else if (j is Map) {
+        j.keys.forEach(look);
+        j.values.forEach(look);
+      } else if (j is List) {
+        j.forEach(look);
+      }
+    }
+
+    for (final s in _others) {
+      for (final f in _idFiles) {
+        look(await s.read(f));
+      }
+    }
+    return out;
+  }
+
+  /// Files moved ([moved]: old id → new id): the profiles not in use point at them where they are now.
+  Future<void> followMoves(Map<String, String> moved) async {
+    if (moved.isEmpty) return;
+    for (final s in _others) {
+      for (final f in _idFiles) {
+        final j = await s.read(f);
+        if (j is! Map) continue;
+        final (:json, :changed) = withMovedIds(j, moved);
+        if (changed) await s.write(f, json as Object);
+      }
+    }
+  }
+
+  /// [json] with every id in [moved] replaced, as a value or a key (a key already there is kept).
+  @visibleForTesting
+  static ({Object? json, bool changed}) withMovedIds(Object? json, Map<String, String> moved) {
+    var changed = false;
+    Object? walk(Object? j) {
+      if (j is String) {
+        final to = moved[j];
+        if (to != null) changed = true;
+        return to ?? j;
+      }
+      if (j is List) return [for (final x in j) walk(x)];
+      if (j is Map) {
+        final out = <String, dynamic>{};
+        for (final e in j.entries) {
+          if (!moved.containsKey(e.key)) out['${e.key}'] = walk(e.value);
+        }
+        for (final e in j.entries) {
+          final to = moved[e.key];
+          if (to == null) continue;
+          changed = true;
+          if (!out.containsKey(to)) out[to] = walk(e.value);
+        }
+        return out;
+      }
+      return j;
+    }
+
+    final result = walk(json);
+    return (json: result, changed: changed);
   }
 
   // Every picture path the profiles not in use point at (their edits and settings).

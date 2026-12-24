@@ -157,6 +157,8 @@ class _TvShellState extends State<TvShell> {
         TabPages(navKey: nav.keys[1], root: const TvSearchScreen()),
         TabPages(navKey: nav.keys[AppNav.libraryTab], root: const TvMusicScreen()),
         TabPages(navKey: nav.keys[AppNav.booksTab], root: const TvBooksScreen()),
+        // Digital Books is for the PC and phone (24 Dec 2026): its place in AppNav is kept, with nothing in it.
+        TabPages(navKey: nav.keys[AppNav.comicsTab], root: const SizedBox.shrink()),
         TabPages(navKey: nav.keys[AppNav.videosTab], root: const TvVideosScreen()),
         TabPages(navKey: nav.keys[AppNav.settingsTab], root: const TvSettingsScreen()),
       ],

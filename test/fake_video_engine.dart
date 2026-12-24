@@ -80,6 +80,9 @@ class FakeVideoEngine implements VideoEngine {
     _completed.add(true);
   }
 
+  /// The engine calls it the end, wherever it is (a stream that was cut off).
+  void endHere() => _completed.add(true);
+
   void fail(String message) => _error.add(message);
 
   // ---- VideoEngine ----

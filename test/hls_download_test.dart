@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hometunes/services/download_engine.dart';
 import 'package:hometunes/services/hls_download.dart';
 import 'package:hometunes/services/jellyfin_client.dart';
 import 'package:http/http.dart' as http;
@@ -175,6 +176,52 @@ void main() {
     expect(r2.outcome, HlsOutcome.canceled);
     expect(File('$path.part').existsSync(), isFalse);
     expect(File('$path.hls.json').existsSync(), isFalse);
+  });
+
+  group('the engine (0.2.30)', () {
+    DownloadJob job(String file) => DownloadJob(
+        taskId: 't', url: playlist.toString(), headers: headers, folder: dir.path, fileName: file, displayName: 'x', large: true, automatic: false, hls: true);
+
+    test('resumed before the pause took effect: it carries on', () async {
+      final s = FakeHls(40);
+      final engine = BackgroundDownloaderEngine(httpClient: () => s.client, cancelTask: (_) async {});
+      final seen = <EngineStatus>[];
+      var asked = false;
+      final done = engine.updates.firstWhere((u) => u.status == EngineStatus.done);
+      engine.updates.listen((u) {
+        if (u.status != null) seen.add(u.status!);
+        if (!asked && (u.progress ?? 0) > 0.1) {
+          asked = true;
+          engine.pause('t');
+          engine.resume('t');
+        }
+      });
+      await engine.enqueue(job('a.ts'));
+      await done.timeout(const Duration(seconds: 10));
+      expect(asked, isTrue);
+      expect(seen, isNot(contains(EngineStatus.paused)));
+      expect(File(p.join(dir.path, 'a.ts')).lengthSync(), 4000);
+    });
+
+    test('removed and asked for again at once: the new one downloads', () async {
+      final s = FakeHls(40);
+      final engine = BackgroundDownloaderEngine(httpClient: () => s.client, cancelTask: (_) async {});
+      final seen = <EngineStatus>[];
+      var asked = false;
+      final done = engine.updates.firstWhere((u) => u.status == EngineStatus.done);
+      engine.updates.listen((u) {
+        if (u.status != null) seen.add(u.status!);
+        if (!asked && (u.progress ?? 0) > 0.1) {
+          asked = true;
+          engine.cancel('t');
+          engine.enqueue(job('a.ts'));
+        }
+      });
+      await engine.enqueue(job('a.ts'));
+      await done.timeout(const Duration(seconds: 10));
+      expect(seen, isNot(contains(EngineStatus.canceled)));
+      expect(File(p.join(dir.path, 'a.ts')).lengthSync(), 4000);
+    });
   });
 
   test('Jellyfin\'s segmented address: H.264 and AAC in TS segments, no sign-in in it', () {

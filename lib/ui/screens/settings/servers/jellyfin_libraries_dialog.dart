@@ -6,23 +6,25 @@ part of '../server_settings.dart';
 // with search, a chip per kind (Films, TV shows, Music, Music videos, Home videos, Mixed), New and
 // Ticked, and Tick / Untick all shown (one read of the server for the lot). A library made after
 // the first read is left out and marked New until it's ticked; closing this clears the New marks.
-// Books and collections libraries aren't listed: audiobooks come from Audiobookshelf, and
+// Books libraries are the Digital Books tab's (24 Dec 2026). Collections libraries aren't listed:
 // collections are offered as suggestions in Videos.
 
-typedef _Lib = ({JellyfinView view, bool music});
+typedef _Lib = ({JellyfinView view, MediaKind kind});
 
 /// Opens Libraries… for Jellyfin server [server].
-Future<void> showJellyfinLibraries(BuildContext context, ServerEntry server, {ServerVideosModel? videos, JellyfinMusic? music}) async {
-  await showDialog<void>(context: context, builder: (_) => JellyfinLibrariesDialog(server: server, videos: videos, music: music));
+Future<void> showJellyfinLibraries(BuildContext context, ServerEntry server, {ServerVideosModel? videos, JellyfinMusic? music, JellyfinComics? comics}) async {
+  await showDialog<void>(context: context, builder: (_) => JellyfinLibrariesDialog(server: server, videos: videos, music: music, comics: comics));
   await videos?.markLibrariesSeen(server);
   await music?.markLibrariesSeen(server);
+  await comics?.markLibrariesSeen(server);
 }
 
 class JellyfinLibrariesDialog extends StatefulWidget {
-  const JellyfinLibrariesDialog({super.key, required this.server, this.videos, this.music});
+  const JellyfinLibrariesDialog({super.key, required this.server, this.videos, this.music, this.comics});
   final ServerEntry server;
   final ServerVideosModel? videos;
   final JellyfinMusic? music;
+  final JellyfinComics? comics;
 
   @override
   State<JellyfinLibrariesDialog> createState() => _JellyfinLibrariesDialogState();
@@ -49,26 +51,36 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
   ServerEntry get _s => widget.server;
 
   List<_Lib> get _all => [
-        for (final v in widget.music?.librariesOf(_s) ?? const <JellyfinView>[]) (view: v, music: true),
-        for (final v in widget.videos?.librariesOf(_s) ?? const <JellyfinView>[]) (view: v, music: false),
+        for (final v in widget.music?.librariesOf(_s) ?? const <JellyfinView>[]) (view: v, kind: MediaKind.music),
+        for (final v in widget.videos?.librariesOf(_s) ?? const <JellyfinView>[]) (view: v, kind: MediaKind.videos),
+        for (final v in widget.comics?.librariesOf(_s) ?? const <JellyfinView>[]) (view: v, kind: MediaKind.comics),
       ]..sort((a, b) => a.view.name.toLowerCase().compareTo(b.view.name.toLowerCase()));
 
-  bool _shown(_Lib l) => l.music ? widget.music!.isLibraryShown(_s, l.view.id) : widget.videos!.isLibraryShown(_s, l.view.id);
-  bool _isNew(_Lib l) => l.music ? widget.music!.isLibraryNew(_s, l.view.id) : widget.videos!.isLibraryNew(_s, l.view.id);
+  bool _shown(_Lib l) => switch (l.kind) {
+        MediaKind.music => widget.music!.isLibraryShown(_s, l.view.id),
+        MediaKind.comics => widget.comics!.isLibraryShown(_s, l.view.id),
+        _ => widget.videos!.isLibraryShown(_s, l.view.id),
+      };
+  bool _isNew(_Lib l) => switch (l.kind) {
+        MediaKind.music => widget.music!.isLibraryNew(_s, l.view.id),
+        MediaKind.comics => widget.comics!.isLibraryNew(_s, l.view.id),
+        _ => widget.videos!.isLibraryNew(_s, l.view.id),
+      };
 
   Future<void> _set(Iterable<_Lib> libs, bool on) async {
-    final music = [for (final l in libs) if (l.music) l.view.id];
-    final video = [for (final l in libs) if (!l.music) l.view.id];
+    List<String> of(MediaKind k) => [for (final l in libs) if (l.kind == k) l.view.id];
+    final music = of(MediaKind.music), video = of(MediaKind.videos), comics = of(MediaKind.comics);
     await Future.wait([
       if (music.isNotEmpty) widget.music!.setLibrariesShown(_s, music, on),
       if (video.isNotEmpty) widget.videos!.setLibrariesShown(_s, video, on),
+      if (comics.isNotEmpty) widget.comics!.setLibrariesShown(_s, comics, on),
     ]);
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([?widget.videos, ?widget.music]),
+      listenable: Listenable.merge([?widget.videos, ?widget.music, ?widget.comics]),
       builder: (context, _) {
         final all = _all;
         final words = _search.text.trim().toLowerCase();
@@ -83,7 +95,6 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
         final kinds = {for (final l in all) l.view.kindLabel}.toList()..sort();
         final fresh = all.where(_isNew).length, ticked = all.where(_shown).length;
         final busy = widget.videos?.isSyncing(_s) ?? false;
-        final musicOn = _s.uses.contains(MediaKind.music), videosOn = _s.uses.contains(MediaKind.videos);
         Widget chip(String label, bool on, ValueChanged<bool> onChanged, Key key) =>
             FilterChip(key: key, label: Text(label), selected: on, onSelected: onChanged);
         return AlertDialog(
@@ -151,7 +162,11 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
                                     key: ValueKey('library-${l.view.id}'),
                                     value: _shown(l),
                                     dense: true,
-                                    secondary: Icon(l.music ? Icons.library_music_outlined : Icons.video_library_outlined),
+                                    secondary: Icon(switch (l.kind) {
+                                      MediaKind.music => Icons.library_music_outlined,
+                                      MediaKind.comics => Icons.collections_bookmark_outlined,
+                                      _ => Icons.video_library_outlined,
+                                    }),
                                     title: Row(
                                       children: [
                                         Flexible(child: Text(l.view.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -163,8 +178,12 @@ class _JellyfinLibrariesDialogState extends State<JellyfinLibrariesDialog> {
                                     ),
                                     subtitle: Text([
                                       l.view.kindLabel,
-                                      l.music ? 'your music library' : 'the Videos tab',
-                                      if (l.music ? !musicOn : !videosOn) '${l.music ? 'Music' : 'Videos'} is switched off for this server',
+                                      switch (l.kind) {
+                                        MediaKind.music => 'your music library',
+                                        MediaKind.comics => 'the Digital Books tab',
+                                        _ => 'the Videos tab',
+                                      },
+                                      if (!_s.uses.contains(l.kind)) '${l.kind.label} is switched off for this server',
                                     ].join(' · ')),
                                     onChanged: busy ? null : (on) => _set([l], on ?? false),
                                   ),

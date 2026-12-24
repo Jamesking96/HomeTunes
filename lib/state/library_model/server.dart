@@ -82,7 +82,14 @@ extension LibraryServer on LibraryModel {
           status = null;
           // The server may have been forgotten or switched off while we synced.
           if (!identical(c, _client)) return;
-          _remote = result.tracks;
+          // Songs of albums that couldn't be read this time stay as they were, until a read that gets
+          // everything (0.2.30: they vanished).
+          final got = {for (final t in result.tracks) t.id};
+          _remote = [
+            ...result.tracks,
+            if (result.failedAlbums > 0)
+              for (final t in _remote) if (!got.contains(t.id)) t,
+          ];
           // Songs Jellyfin has too are shown once, from Jellyfin (Part 5).
           final moved = _matchDuplicates();
           if (moved.isNotEmpty) await _remapIds(moved);
@@ -115,9 +122,13 @@ extension LibraryServer on LibraryModel {
     // (track_matching.dart pairs them up). Their edits, playlists etc. move to the new id.
     final added = [for (final t in _local) if (!known.containsKey(t.id)) t];
     final moved = matchMovedTracks(gone, added);
-    if (moved.isNotEmpty) await _remapIds(moved);
+    if (moved.isNotEmpty) {
+      await _remapIds(moved);
+      // Everyone else's playlists, places and edits follow too (0.2.30: only the profile in use's did).
+      await followForOthers?.call(moved);
+    }
     // Of the rest, keep only the ones something still refers to; the others are simply gone.
-    final referenced = referencedIds;
+    final referenced = {...referencedIds, ...?await idsUsedByOthers?.call()};
     _missing = [
       for (final t in gone)
         if (!moved.containsKey(t.id) && referenced.contains(t.id)) t

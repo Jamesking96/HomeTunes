@@ -37,6 +37,8 @@ class SystemBackup {
     'server_books_pending.json',
     // Part 8: which Jellyfin playlists were ticked (the playlists themselves are read again).
     'server_playlists.json',
+    // The Digital Books tab: what's finished and the favourite series.
+    'comics.json',
   ];
 
   /// The person's own server sign-ins and servers (ServersModel.mineFile).
@@ -225,7 +227,7 @@ class SystemBackup {
   /// One of a person's files: what's [here] and what's in the backup ([theirs]) together.
   ///  * edits (songs, books, videos): the backup's win for the same thing;
   ///  * places in videos and books: the latest for each;
-  ///  * playlists, likes, favourites, bookmarks, history: both;
+  ///  * playlists, likes, favourites, bookmarks, history, finished comics: both;
   ///  * equaliser: this device's choices, with the backup's own presets added;
   ///  * settings: this device's win;
   ///  * server sign-ins: this device's win, the backup's own servers are added;
@@ -236,6 +238,12 @@ class SystemBackup {
     Map<String, dynamic> part(Map<String, dynamic> m, String key) =>
         m[key] is Map ? Map<String, dynamic>.from(m[key] as Map) : <String, dynamic>{};
     List<Object?> both(String key) => {...(here[key] as List? ?? const []), ...(theirs[key] as List? ?? const [])}.toList();
+    // The later of the two for each thing.
+    Map<String, dynamic> latest(Map<String, dynamic> mine, Map<String, dynamic> other, String when) {
+      int at(Object? v) => v is Map && v[when] is int ? v[when] as int : -1;
+      return {...mine, for (final e in other.entries) if (at(e.value) > at(mine[e.key])) e.key: e.value};
+    }
+
     switch (name) {
       case 'edits.json':
         return {...here, ...theirs};
@@ -270,6 +278,13 @@ class SystemBackup {
             for (final b in [...(here['bookmarks'] as List? ?? const []), ...(theirs['bookmarks'] as List? ?? const [])])
               if (b is Map && seen.add(b['id'])) b,
           ],
+        };
+      case 'comics.json':
+        return {
+          'finished': {...part(theirs, 'finished'), ...part(here, 'finished')},
+          'favourites': both('favourites'),
+          'places': latest(part(here, 'places'), part(theirs, 'places'), 'atMs'),
+          'styles': {...part(theirs, 'styles'), ...part(here, 'styles')},
         };
       case 'history.json':
         return {'played': AppBackup.mergeHistory(here['played'], theirs['played'])};

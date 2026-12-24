@@ -23,6 +23,8 @@
   "libraryCardSize": "small",
   "booksCardSize": "large",
   "videosCardSize": "extraSmall",
+  "comicsCardSize": "medium",
+  "comicsTwoPages": true,
   "artistPictures": {"Muse": "album:muse|absolution", "Air": "C:/data/art/custom/air.jpg"},
   "seriesInfo": {"Discworld": {"description": "Turtles all the way down.", "picture": "book:local:C:/Books/Mort"}},
   "quickLinks": [

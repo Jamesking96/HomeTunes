@@ -250,6 +250,7 @@ class DownloadsModel extends ChangeNotifier {
 
   // A downloaded file went missing (deleted by hand, drive gone): download it again.
   void _lost(DownloadEntry e) {
+    if (folderAway) return; // its drive isn't plugged in: the file isn't gone (0.2.30)
     // A temporary copy isn't fetched again for that; it streams as before (0.2.4).
     if (e.isTemporary) {
       _entries.remove(e.id);
@@ -465,6 +466,58 @@ class DownloadsModel extends ChangeNotifier {
   /// What's happening now ("Moving your downloads…"), or null.
   String? status;
 
+  // ---- the downloads folder's drive (0.2.30) ----
+
+  /// Whether a folder is there. Replaceable for tests.
+  @visibleForTesting
+  static bool Function(String folder) folderExists = (f) => Directory(f).existsSync();
+
+  /// The downloads folder is on a drive that isn't there right now (unplugged, or a network share
+  /// that's off). A folder that was deleted from a drive that is there isn't away: it's gone.
+  bool get folderAway {
+    final f = customFolder;
+    if (f == null || folderExists(f)) return false;
+    final top = _driveOf(f);
+    return top != null && !folderExists(top);
+  }
+
+  static String? _driveOf(String folder) {
+    if (Platform.isWindows) return p.rootPrefix(folder);
+    // /storage/1234-ABCD (Android), /Volumes/Disk, /media/name/disk, /mnt/disk.
+    final parts = p.split(folder);
+    final depth = switch (parts.length > 1 ? parts[1] : '') { 'storage' || 'Volumes' || 'mnt' => 3, 'media' => 4, _ => 0 };
+    return depth == 0 || parts.length < depth ? null : p.joinAll(parts.take(depth));
+  }
+
+  /// How often a missing downloads folder is looked for again.
+  static Duration awayCheckEvery = const Duration(seconds: 30);
+  Timer? _awayTimer;
+  String? _awayStatus;
+
+  /// Says that the downloads folder is away, and starts again once it's back.
+  bool _waitForFolder() {
+    if (!folderAway) {
+      _awayTimer?.cancel();
+      _awayTimer = null;
+      if (_awayStatus != null && status == _awayStatus) {
+        status = null;
+        notifyListeners();
+      }
+      _awayStatus = null;
+      return false;
+    }
+    final message = 'Can\'t reach the downloads folder ($folder) right now. Your downloads are kept, and the '
+        'waiting ones start when it\'s back.';
+    if (status != message) {
+      status = _awayStatus = message;
+      notifyListeners();
+    }
+    _awayTimer ??= Timer.periodic(awayCheckEvery, (_) {
+      if (!folderAway) _pump();
+    });
+    return true;
+  }
+
   // ---- space ----
 
   /// How much the downloads take now (finished ones, and what's arrived of the rest); temporary
@@ -546,8 +599,11 @@ class DownloadsModel extends ChangeNotifier {
     }
     // A file deleted while HomeTunes was closed (or a backup from another device): download it
     // again. A temporary copy that's gone is simply forgotten (0.2.4).
+    // (0.2.30) Unless their drive just isn't plugged in: every one was downloaded again.
+    final away = _waitForFolder();
     for (final e in [..._entries.values]) {
       if (e.isDone && (e.file == null || !File(e.file!).existsSync())) {
+        if (away) continue;
         if (e.isTemporary) {
           _entries.remove(e.id);
         } else {
@@ -711,7 +767,7 @@ class DownloadsModel extends ChangeNotifier {
 
   /// Hands what's waiting to the engine (it runs two at a time).
   Future<void> _pump() async {
-    if (!_started) return;
+    if (!_started || _waitForFolder()) return;
     if (_pumping) {
       _pumpAgain = true;
       return;
@@ -764,8 +820,15 @@ class DownloadsModel extends ChangeNotifier {
           );
           _requests[e.id] = req;
           _jobs[e.id] = job;
-          await Directory(dir).create(recursive: true);
-          if (await engine.enqueue(job)) {
+          var folderMade = true;
+          try {
+            await Directory(dir).create(recursive: true);
+          } catch (_) {
+            folderMade = false; // (0.2.30) this one can't, but the ones after it still get their turn
+          }
+          if (!folderMade) {
+            _entries[e.id] = now2.copyWith(state: DownloadState.failed, error: 'The downloads folder couldn\'t be made ($dir).');
+          } else if (await engine.enqueue(job)) {
             _inEngine.add(e.id);
           } else {
             _entries[e.id] = now2.copyWith(state: DownloadState.failed, error: 'The download couldn\'t be started.');
@@ -1170,12 +1233,13 @@ class DownloadsModel extends ChangeNotifier {
   void _tidyAhead() {
     final gone = [
       for (final e in _entries.values)
-        if (e.origin == DownloadOrigin.ahead && e.isDone && (videos.placeOf(e.id)?.watched ?? false)) e.id,
+        // (Not while it's playing, 0.2.30: it counts as watched from the start of the credits.)
+        if (e.origin == DownloadOrigin.ahead && e.isDone && (videos.placeOf(e.id)?.watched ?? false) && !(inUse?.call(e.id) ?? false)) e.id,
     ];
     final watched = [
       if (removeWatched)
         for (final e in _entries.values)
-          if (_watchedSinceDownload(e)) e.id,
+          if (_watchedSinceDownload(e) && !(inUse?.call(e.id) ?? false)) e.id,
     ];
     if (gone.isNotEmpty) {
       for (final id in gone) {
@@ -1360,6 +1424,7 @@ class DownloadsModel extends ChangeNotifier {
     _syncTimer?.cancel();
     _notifyTimer?.cancel();
     _tempTimer?.cancel();
+    _awayTimer?.cancel();
     library.removeListener(_soon);
     playlists.removeListener(_soon);
     videos.removeListener(_soon);

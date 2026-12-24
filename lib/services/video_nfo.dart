@@ -233,6 +233,33 @@ class NfoJob {
   const NfoJob(this.path, this.root, this.fields);
 }
 
+/// Whether [nfo] holds more than one [root] element (0.2.30): one file for a double episode, as Kodi
+/// writes them. Changing the tags of one would take them from the other, so it's left alone.
+bool holdsSeveral(String nfo, String root) =>
+    RegExp('<$root(?:\\s[^>]*)?>', caseSensitive: false).allMatches(nfo).length > 1;
+
+/// [nfo]'s actors as they're written there, by name in lower case: their photos and order are kept
+/// when the cast is changed (0.2.30).
+Map<String, String> _actorsIn(String nfo) => {
+      for (final m in RegExp(r'[ \t]*<actor(?:\s[^>]*)?>([\s\S]*?)</actor\s*>', caseSensitive: false).allMatches(nfo))
+        if (RegExp(r'<name(?:\s[^>]*)?>([\s\S]*?)</name\s*>', caseSensitive: false).firstMatch(m[1]!) case final n?)
+          _unescape(n[1]!).trim().toLowerCase(): m[0]!,
+    };
+
+String _actorElement(String name, String? role, String? before) {
+  final roleTag = role == null || role.isEmpty ? '' : '<role>${_escape(role)}</role>';
+  if (before != null) {
+    final had = RegExp(r'<role(?:\s[^>]*)?(?:/>|>[\s\S]*?</role\s*>)', caseSensitive: false);
+    final text = had.hasMatch(before)
+        ? before.replaceFirst(had, roleTag)
+        : roleTag.isEmpty
+            ? before
+            : before.replaceFirstMapped(RegExp(r'</name\s*>', caseSensitive: false), (m) => '${m[0]}\n    $roleTag');
+    return '$text\n';
+  }
+  return '  <actor>\n    <name>${_escape(name)}</name>\n${roleTag.isEmpty ? '' : '    $roleTag\n'}  </actor>\n';
+}
+
 /// The new text of an .nfo: [existing] (null for a new file) with the tags in [fields] replaced,
 /// and everything else in it kept.
 String updateNfo(String? existing, String root, Map<String, String?> fields) {
@@ -251,6 +278,7 @@ String updateNfo(String? existing, String root, Map<String, String?> fields) {
     final close = text.lastIndexOf('</$old');
     if (close >= 0) text = text.replaceRange(close, text.indexOf('>', close) + 1, '</$root>');
   }
+  final actors = _actorsIn(text);
   final rootName = RegExp('<($root)(\\s[^>]*)?>', caseSensitive: false).firstMatch(text)![1]!;
   for (final e in fields.entries) {
     // "namedseason:2" is <namedseason number="2">: one of several, told apart by its number.
@@ -280,9 +308,7 @@ String updateNfo(String? existing, String root, Map<String, String?> fields) {
                             ? [
                                 for (final l in value.split('\n'))
                                   if (l.split('\t').first.trim() case final name when name.isNotEmpty)
-                                    '  <actor>\n    <name>${_escape(name)}</name>\n'
-                                        '${l.contains('\t') && l.split('\t')[1].trim().isNotEmpty ? '    <role>${_escape(l.split('\t')[1].trim())}</role>\n' : ''}'
-                                        '  </actor>\n'
+                                    _actorElement(name, l.contains('\t') ? l.split('\t')[1].trim() : null, actors[name.toLowerCase()])
                               ].join()
                             : '  <$tag>${_escape(value)}</$tag>\n';
     if (first != null) {
@@ -309,6 +335,10 @@ List<String> writeNfoFiles(List<NfoJob> jobs) {
     final work = File('${job.path}.hometunes-tmp');
     try {
       final existing = file.existsSync() ? file.readAsStringSync() : null;
+      if (existing != null && holdsSeveral(existing, job.root)) {
+        errors.add('${p.basename(job.path)}: it holds more than one episode\'s details, so it was left as it is');
+        continue;
+      }
       final text = updateNfo(existing, job.root, job.fields);
       if (text == existing) continue;
       work.writeAsStringSync(text, flush: true);

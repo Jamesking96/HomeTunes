@@ -24,6 +24,7 @@ import '../services/storage.dart';
 import '../services/video_names.dart' show describeVideoPath, videoCategoryNames;
 import '../services/video_genre_lookup.dart';
 import '../services/video_rating_lookup.dart';
+import '../services/track_matching.dart' show matchMovedVideos;
 import '../services/video_nfo.dart';
 import '../services/video_scanner.dart';
 import '../services/video_thumbnails.dart';
@@ -106,13 +107,11 @@ class VideoLibraryModel extends ChangeNotifier {
 
   /// Replaces the videos that come from server [serverKey] (after it syncs). [places] are where
   /// the server says you got to in each: each one is used when it's newer than the one here.
-  /// Places and edits of that server's videos that are no longer there are forgotten.
+  /// Places and edits of videos that are no longer there are kept, for if they come back (0.2.30:
+  /// leaving out a library, or a read that missed some, lost them for good).
   void setServerVideos(String serverKey, List<VideoItem> list, {Map<String, VideoPlace> places = const {}}) {
     final prefix = 'jf:$serverKey:';
     _remote = [for (final v in _remote) if (!v.id.startsWith(prefix)) v, ...list];
-    final ids = {for (final v in list) v.id};
-    _places.removeWhere((id, _) => id.startsWith(prefix) && !ids.contains(id));
-    _edits.removeWhere((id, _) => id.startsWith(prefix) && !ids.contains(id));
     for (final e in places.entries) {
       final mine = _places[e.key];
       if (mine == null || e.value.updatedMs > mine.updatedMs) _places[e.key] = e.value;
@@ -134,6 +133,21 @@ class VideoLibraryModel extends ChangeNotifier {
         _places[e.key] = e.value;
         changed = true;
       }
+    }
+    if (!changed) return;
+    notifyListeners();
+    _saveSoon();
+  }
+
+  /// The server had these marked as watched and now doesn't (0.2.30: marked not watched on another
+  /// device): not watched here either, at the place the server gives (null: the beginning).
+  void serverSaysNotWatched(Map<String, VideoPlace?> list) {
+    var changed = false;
+    for (final e in list.entries) {
+      if (!(_places[e.key]?.watched ?? false)) continue;
+      final theirs = e.value;
+      theirs == null ? _places.remove(e.key) : _places[e.key] = theirs;
+      changed = true;
     }
     if (!changed) return;
     notifyListeners();
@@ -1655,14 +1669,12 @@ class VideoLibraryModel extends ChangeNotifier {
       // Everything outside the folder stays; everything inside comes from this scan.
       _scanned = [
         for (final v in _scanned)
-          if (!foundIds.contains(v.id) && !isInside(v.path, folder)) v,
+          if (!foundIds.contains(v.id) && (!isInside(v.path, folder) || _unread(v))) v,
         ...found,
       ];
       offlineFolders = [for (final f in offlineFolders) if (f != folder) f];
-      final ids = {for (final v in _scanned) v.id};
-      // (Server videos' are looked after by setServerVideos.)
-      _places.removeWhere((id, _) => !isRemoteVideoId(id) && !ids.contains(id));
-      _edits.removeWhere((id, _) => !isRemoteVideoId(id) && !ids.contains(id));
+      await _followMoved(previous);
+      if (_scanner.unreadable.isNotEmpty) error = _unreadMessage();
       await _save();
     } catch (e) {
       error = 'Video scan failed: $e';
@@ -1962,14 +1974,11 @@ class VideoLibraryModel extends ChangeNotifier {
       final foundIds = {for (final v in found) v.id};
       final kept = [
         for (final v in _scanned)
-          if (!foundIds.contains(v.id) && offlineFolders.any((f) => isInside(v.path, f))) v
+          if (!foundIds.contains(v.id) && (offlineFolders.any((f) => isInside(v.path, f)) || _unread(v))) v
       ];
       _scanned = [...found, ...kept];
-      // Places and edits of videos that have gone are forgotten, unless their folder is offline.
-      final ids = {for (final v in _scanned) v.id};
-      // (Server videos' are looked after by setServerVideos.)
-      _places.removeWhere((id, _) => !isRemoteVideoId(id) && !ids.contains(id));
-      _edits.removeWhere((id, _) => !isRemoteVideoId(id) && !ids.contains(id));
+      await _followMoved(previous);
+      if (_scanner.unreadable.isNotEmpty) error = _unreadMessage();
       if (offlineFolders.isNotEmpty) {
         error = 'Can\'t reach ${offlineFolders.join(', ')} right now, so its videos are shown as they were.';
       }
@@ -1982,6 +1991,46 @@ class VideoLibraryModel extends ChangeNotifier {
       _rebuild();
     }
     unawaited(makeThumbnails());
+  }
+
+  // ---- videos that moved, or couldn't be seen (0.2.30) ----
+
+  /// What the profiles not in use refer to, and moving their things to videos' new ids
+  /// (ProfilesModel, set in main). Null with no profiles.
+  Future<Set<String>> Function()? idsUsedByOthers;
+  Future<void> Function(Map<String, String> moved)? followForOthers;
+
+  /// In a folder the last scan couldn't read: still there, as far as anyone knows.
+  bool _unread(VideoItem v) => _scanner.unreadable.any((f) => isInside(v.path, f));
+
+  String _unreadMessage() => 'Can\'t read ${_scanner.unreadable.join(', ')} right now, so its videos are shown as they were.';
+
+  /// After a scan: places, edits and pictures follow videos that moved or were renamed. Those of
+  /// videos that aren't there any more are kept, for if they come back. (Before 0.2.30 they were
+  /// deleted at the first scan that didn't find the video.)
+  Future<void> _followMoved(Map<String, VideoItem> previous) async {
+    final ids = {for (final v in _scanned) v.id};
+    final added = [for (final v in _scanned) if (!previous.containsKey(v.id)) v];
+    if (added.isEmpty) return;
+    final gone = <String, VideoItem?>{
+      for (final id in {..._places.keys, ..._edits.keys, ..._pictures.keys, ..._shapes.keys, ...?await idsUsedByOthers?.call()})
+        if (id.startsWith('video:') && !ids.contains(id)) id: previous[id],
+    };
+    if (gone.isEmpty) return;
+    final moved = matchMovedVideos(gone, added);
+    if (moved.isEmpty) return;
+    void move<T>(Map<String, T> m) {
+      for (final e in moved.entries) {
+        final had = m.remove(e.key);
+        if (had != null) m.putIfAbsent(e.value, () => had);
+      }
+    }
+
+    move(_places);
+    move(_edits);
+    move(_pictures);
+    move(_shapes);
+    await followForOthers?.call(moved);
   }
 
   // ---- thumbnails ----

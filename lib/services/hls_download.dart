@@ -34,6 +34,9 @@ class HlsResult {
 /// What can stop a download that's under way.
 class HlsControl {
   bool paused = false, canceled = false;
+
+  /// Asked to carry on after being paused (0.2.30), perhaps before the pause had taken effect.
+  bool again = false;
   bool get stop => paused || canceled;
 }
 
