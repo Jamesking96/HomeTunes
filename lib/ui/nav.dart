@@ -1,6 +1,6 @@
 // App navigation: which tab is showing, and how pages open inside it.
 //
-// Each of the six tabs (Home, Search, Library, Books, Videos, Settings) has its own Navigator, so
+// Each of the seven tabs (Home, Search, Library, Books, Videos, Manga, Settings) has its own Navigator, so
 // opening an album on the Library tab and then switching to Books and back keeps your place.
 // Pages open inside the content area only, so the player bar / mini player never moves.
 // Created once in main.dart and provided to the whole app; Shell builds the Navigators using
@@ -15,6 +15,7 @@ import '../state/video_shuffle.dart';
 import 'screens/album_screen.dart';
 import 'screens/artist_screen.dart';
 import 'screens/book_screen.dart';
+import 'screens/comic_series_screen.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/playlist_screen.dart';
 import 'screens/series_screen.dart';
@@ -32,11 +33,12 @@ import 'tv/tv_video_player.dart';
 /// Keeps one Navigator per tab so album/artist pages open inside the content
 /// area while the player bar stays put.
 class AppNav extends ChangeNotifier {
-  static const tabCount = 6; // Home, Search, Library, Books, Videos, Settings
+  static const tabCount = 7; // Home, Search, Library, Books, Videos, Manga, Settings
   static const libraryTab = 2;
   static const booksTab = 3;
   static const videosTab = 4; // 0.1.40
-  static const settingsTab = 5;
+  static const comicsTab = 5; // Manga (24 Dec 2026); the TV has no place for it
+  static const settingsTab = 6;
   /// One key per tab, so we can reach each tab's Navigator from outside the widget tree.
   final List<GlobalKey<NavigatorState>> keys = List.generate(tabCount, (_) => GlobalKey<NavigatorState>());
   /// The tab currently showing (0 = Home).
@@ -174,6 +176,15 @@ class AppNav extends ChangeNotifier {
       notifyListeners();
     }
     _afterFrame(() => push(tv ? TvSeriesPage(name: name) : SeriesScreen(name: name)));
+  }
+
+  /// Opens a manga or comic series' page on the Manga tab (24 Dec 2026).
+  void openComicSeries(String key) {
+    if (tab != comicsTab) {
+      tab = comicsTab;
+      notifyListeners();
+    }
+    _afterFrame(() => push(ComicSeriesScreen(seriesKey: key)));
   }
 
   /// Opens a video collection's page on the Videos tab (0.1.40). [videoId] (0.2.8, the TV): opened

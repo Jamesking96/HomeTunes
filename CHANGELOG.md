@@ -4,6 +4,14 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
+## 0.2.31 (not released yet)
+
+### Manga and comics
+- A new **Manga** tab on the PC and phone shows the CBZ and CBR files in your Jellyfin server's Books
+  library, grouped into series in reading order. Switch it on under **Settings › Servers › Manga & comics**.
+- Mark what you've read and pick favourite series. (Reading them comes next.)
+- On the phone, **Settings** moved from the bar at the bottom to the cog at the top of Home.
+
 ## 0.2.30 (not released yet)
 
 ### Your data is safer

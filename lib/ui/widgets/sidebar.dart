@@ -106,7 +106,11 @@ class _SidebarContent extends StatelessWidget {
   final VoidCallback onToggle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => _content(context, short: box.maxHeight < 880));
+
+  /// [short] (24 Dec 2026, when Manga made it seven places): in a low window the places are closer
+  /// together, so the quick links and playlists under them keep their room.
+  Widget _content(BuildContext context, {required bool short}) {
     final nav = context.watch<AppNav>();
     final pl = context.watch<PlaylistsModel>();
     final links = context.watch<prefs.LayoutSettings>().quickLinks;
@@ -141,6 +145,7 @@ class _SidebarContent extends StatelessWidget {
       return ListTile(
         key: ValueKey(key),
         dense: dense,
+        visualDensity: short && !dense ? const VisualDensity(vertical: -3) : null,
         leading: Icon(icon, color: colour),
         title: Text(
           label,
@@ -194,6 +199,7 @@ class _SidebarContent extends StatelessWidget {
       tab(AppNav.libraryTab, Icons.library_music, 'Your Library'),
       tab(AppNav.booksTab, Icons.menu_book, 'Audiobooks'),
       tab(AppNav.videosTab, Icons.video_library, 'Videos'),
+      tab(AppNav.comicsTab, Icons.collections_bookmark, 'Manga'),
       tab(AppNav.settingsTab, Icons.settings, 'Settings'),
       const Divider(height: 24),
       // Liked Songs and the playlists open on the Library tab; the favourites on their own tabs.

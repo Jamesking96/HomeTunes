@@ -1022,6 +1022,7 @@ class LayoutSettings extends SettingsGroup {
         'libraryCardSize': SettingScope.device,
         'booksCardSize': SettingScope.device,
         'videosCardSize': SettingScope.device,
+        'comicsCardSize': SettingScope.device,
       };
 
   /// Your Library › Artists shows round pictures in a grid instead of a list (0.1.52).
@@ -1037,6 +1038,7 @@ class LayoutSettings extends SettingsGroup {
         CardPage.library => 'libraryCardSize',
         CardPage.audiobooks => 'booksCardSize',
         CardPage.videos => 'videosCardSize',
+        CardPage.comics => 'comicsCardSize',
       };
 
   /// The computer's left-hand sidebar (1 Oct): how wide it's been dragged, and whether it's folded.

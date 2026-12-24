@@ -85,7 +85,7 @@ class AppBackup {
   }
 
   /// Folders under art/ holding pictures downloaded from servers, which backups leave out.
-  static const serverArt = {'server', 'server-video'};
+  static const serverArt = {'server', 'server-video', 'server-comic'};
 
   /// Marks a path inside the app's folder in a backup.
   static const appPrefix = '@app/';

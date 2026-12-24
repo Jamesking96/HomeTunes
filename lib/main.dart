@@ -32,6 +32,7 @@ import 'services/video_genre_lookup.dart';
 import 'services/video_rating_lookup.dart';
 import 'services/video_thumbnails.dart';
 import 'state/bookmarks_model.dart';
+import 'state/comics_model.dart';
 import 'state/downloads_model.dart';
 import 'state/equalizer_model.dart';
 import 'state/library_model.dart';
@@ -47,6 +48,7 @@ import 'state/player_model.dart';
 import 'state/playlists_model.dart';
 import 'state/selection_model.dart';
 import 'state/server_books.dart';
+import 'state/server_comics.dart';
 import 'state/server_music.dart';
 import 'state/server_playlists.dart';
 import 'state/server_videos.dart';
@@ -245,6 +247,19 @@ Future<void> main() async {
   );
   serverVideos.music = serverMusic;
   await safely('server music', serverMusic.load);
+  // Manga and comics from Jellyfin's Books libraries (24 Dec 2026): read in the same sync. What's
+  // finished and the favourites are this person's own.
+  final comics = ComicsModel(profile.storage);
+  await safely('finished manga and comics', comics.load);
+  final serverComics = JellyfinComics(
+    storage: profile.storage,
+    comics: comics,
+    servers: servers,
+    host: serverVideos,
+    artDir: storage.artDir,
+  );
+  serverVideos.comics = serverComics;
+  await safely('server manga and comics', serverComics.load);
   // Which Jellyfin playlists are pulled (Part 8, 14 Dec 2026): read in the same sync; the
   // account's own and public ones only, nothing shown until ticked.
   final serverPlaylists = JellyfinPlaylists(storage: profile.storage, servers: servers, host: serverVideos);
@@ -463,6 +478,8 @@ class _AppProfileHost implements ProfileHost {
     serverBooks.knowServers();
     await serverVideos.useStorage(personal);
     await serverVideos.music?.useStorage(personal);
+    await serverVideos.comics?.comics.useStorage(personal);
+    await serverVideos.comics?.useStorage(personal);
     await serverVideos.playlists?.useStorage(personal);
     await serverBooks.useStorage(personal);
     servers.announce();
@@ -587,6 +604,11 @@ class HomeTunesApp extends StatelessWidget {
         if (serverVideos != null) ChangeNotifierProvider<ServerVideosModel>.value(value: serverVideos!),
         // Music from Jellyfin servers (Part 5): Settings › Servers and the reading notice.
         if (serverVideos?.music != null) ChangeNotifierProvider<JellyfinMusic>.value(value: serverVideos!.music!),
+        // The Manga tab, and what reads it from Jellyfin (24 Dec 2026).
+        if (serverVideos?.comics != null) ...[
+          ChangeNotifierProvider<ComicsModel>.value(value: serverVideos!.comics!.comics),
+          ChangeNotifierProvider<JellyfinComics>.value(value: serverVideos!.comics!),
+        ],
         // Which Jellyfin playlists are pulled (Part 8): Settings › Servers › Playlists….
         if (serverVideos?.playlists != null) ChangeNotifierProvider<JellyfinPlaylists>.value(value: serverVideos!.playlists!),
         if (serverBooks != null) ChangeNotifierProvider<ServerBooksModel>.value(value: serverBooks!),

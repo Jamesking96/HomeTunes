@@ -18,6 +18,8 @@ enum SettingsPage {
   downloads('Downloads', 'Where downloads go, their space, next episodes and temporary copies',
       Icons.download_for_offline_outlined),
   library('Folders & scanning', 'Music and audiobook folders, and rescanning', Icons.folder_outlined),
+  // 24 Dec 2026, with the Manga tab.
+  comics('Manga & comics', 'Card size, and where they come from', Icons.collections_bookmark_outlined),
   music('Music', 'Listening to music: card size, music videos', Icons.music_note_outlined),
   // 0.2.18 (the user, 15 Nov: "a new tab with standard notification settings").
   notifications('Notifications', 'Which messages show, how and for how long', Icons.notifications_outlined),
@@ -26,7 +28,7 @@ enum SettingsPage {
   // 0.2.13 (Profiles plan, phase 1).
   profiles('Profiles', 'Share HomeTunes: everyone keeps their own places, playlists and look',
       Icons.people_outline),
-  server('Servers', 'Stream music, audiobooks and videos from your own servers', Icons.dns_outlined),
+  server('Servers', 'Stream music, audiobooks, videos and manga from your own servers', Icons.dns_outlined),
   sleepTimer('Sleep timer', 'Timer lengths and fading out', Icons.bedtime_outlined),
   videos('Videos', 'Skipping, speed, equaliser, video folders and picture shapes', Icons.movie_outlined),
   edits('Your edits', 'Save your changes into the music files', Icons.edit_note);
@@ -87,6 +89,8 @@ const settingsCatalog = <SettingInfo>[
   SettingInfo('library-card-size', SettingsPage.music, 'Card size (Your Library)', 'card size grid albums artists bigger smaller how many per row columns tiles'),
   SettingInfo('books-card-size', SettingsPage.audiobooks, 'Card size (Audiobooks)', 'card size grid books series bigger smaller how many per row columns tiles'),
   SettingInfo('videos-card-size', SettingsPage.videos, 'Card size (Videos)', 'card size grid videos films shows bigger smaller how many per row columns tiles'),
+  SettingInfo('comics-card-size', SettingsPage.comics, 'Card size (Manga)', 'card size grid manga comics covers bigger smaller how many per row columns tiles'),
+  SettingInfo('comics-server', SettingsPage.server, 'Manga & comics server', 'jellyfin manga comics books library cbz cbr read'),
   SettingInfo('music-videos', SettingsPage.music, 'Show music videos', 'music video mp4 film clip picture now playing cover youtube'),
   SettingInfo('music-video-autoplay', SettingsPage.music, 'Play music videos automatically',
       'music video auto play autoplay start automatically cover button'),

@@ -1,6 +1,6 @@
 // The app's outer frame: everything that stays on screen around the pages.
 //
-// main.dart shows [Shell] as the MaterialApp's home. It lays out the six tabs (each with its
+// main.dart shows [Shell] as the MaterialApp's home. It lays out the seven tabs (each with its
 // own Navigator from AppNav), plus the status strip (scan progress / errors), the multi-select
 // bar and the player. Wide windows (desktop) get a left sidebar and a full player bar along the
 // bottom; phones get a mini player above a bottom navigation bar. It also decides what the
@@ -24,6 +24,7 @@ import '../state/playlists_model.dart';
 import '../state/selection_model.dart';
 import 'nav.dart';
 import 'screens/books_screen.dart';
+import 'screens/comics_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/edit_book.dart';
@@ -55,7 +56,7 @@ class Shell extends StatelessWidget {
     final nav = context.watch<AppNav>();
     final wide = MediaQuery.sizeOf(context).width >= wideBreakpoint;
 
-    // All six tabs stay alive in an IndexedStack (only the chosen one is shown), so each tab
+    // All seven tabs stay alive in an IndexedStack (only the chosen one is shown), so each tab
     // keeps its scroll position and open pages while you're on another tab.
     final tabs = IndexedStack(
       index: nav.tab,
@@ -65,6 +66,7 @@ class Shell extends StatelessWidget {
         TabPages(navKey: nav.keys[2], root: const LibraryScreen()),
         TabPages(navKey: nav.keys[AppNav.booksTab], root: const BooksScreen()),
         TabPages(navKey: nav.keys[AppNav.videosTab], root: const VideosScreen()),
+        TabPages(navKey: nav.keys[AppNav.comicsTab], root: const ComicsScreen()),
         TabPages(navKey: nav.keys[AppNav.settingsTab], root: const SettingsScreen()),
       ],
     );
@@ -115,29 +117,14 @@ class Shell extends StatelessWidget {
     }
 
     // Phone layout: pages fill the screen; the strips, mini player and tab bar stack at the
-    // bottom. (The tab order here must match the tab numbers in AppNav.)
+    // bottom.
     return Scaffold(
       body: SafeArea(bottom: false, child: body),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const _StatusStrip(),
         const _SelectionBar(),
         const MiniPlayer(),
-        _withPin(context, NavigationBar(
-          selectedIndex: nav.tab,
-          onDestinationSelected: nav.selectTab,
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-            NavigationDestination(
-                icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music), label: 'Library'),
-            NavigationDestination(
-                icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Books'),
-            NavigationDestination(
-                icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library), label: 'Videos'),
-            NavigationDestination(
-                icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
-          ],
-        )),
+        _withPin(context, const PhoneTabBar()),
       ]),
     );
   }
@@ -152,6 +139,55 @@ class Shell extends StatelessWidget {
         Expanded(child: tabBar),
         const Padding(padding: EdgeInsets.only(right: 8), child: AlwaysOnTopButton()),
       ]),
+    );
+  }
+}
+
+/// The phone's tab bar (also a narrow PC window's): Home to Manga. Settings has no button here
+/// since Manga came (24 Dec 2026, the user: "Yes, assuming everything else works the same"): seven
+/// were too tight, so it opens from the cog at the top of Home. It's still a tab like the others,
+/// and while it shows no button is lit.
+class PhoneTabBar extends StatelessWidget {
+  const PhoneTabBar({super.key});
+
+  /// The buttons in order. (The order must match the tab numbers in AppNav.)
+  static const places = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home, 'Home'),
+    (Icons.search, Icons.search, 'Search'),
+    (Icons.library_music_outlined, Icons.library_music, 'Library'),
+    (Icons.menu_book_outlined, Icons.menu_book, 'Books'),
+    (Icons.video_library_outlined, Icons.video_library, 'Videos'),
+    (Icons.collections_bookmark_outlined, Icons.collections_bookmark, 'Manga'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final nav = context.watch<AppNav>();
+    final lit = nav.tab < places.length;
+    final bar = NavigationBar(
+      // It always has one selected; with Settings showing, that one looks like the rest.
+      selectedIndex: lit ? nav.tab : 0,
+      indicatorColor: lit ? null : Colors.transparent,
+      onDestinationSelected: nav.selectTab,
+      destinations: [
+        for (final (icon, selected, label) in places)
+          NavigationDestination(icon: Icon(icon), selectedIcon: Icon(lit ? selected : icon), label: label),
+      ],
+    );
+    if (lit) return bar;
+    final scheme = Theme.of(context).colorScheme;
+    final theme = NavigationBarTheme.of(context);
+    return NavigationBarTheme(
+      data: theme.copyWith(
+        labelTextStyle: WidgetStatePropertyAll(
+          theme.labelTextStyle?.resolve(const {}) ??
+              Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        iconTheme: WidgetStatePropertyAll(
+          theme.iconTheme?.resolve(const {}) ?? IconThemeData(size: 24, color: scheme.onSurfaceVariant),
+        ),
+      ),
+      child: bar,
     );
   }
 }

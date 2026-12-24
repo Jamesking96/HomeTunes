@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/library_model.dart';
 import '../../state/server_books.dart';
+import '../../state/server_comics.dart';
 import '../../state/server_music.dart';
 import '../../state/server_reader.dart';
 import '../../state/server_videos.dart';
@@ -35,7 +36,7 @@ List<ServerWork> serverWorkNow({
         // Between steps (the list read, the pictures not started yet) its line is the usual
         // "Signed in as … · read just now", with a green dot: say it's finishing instead.
         final between = r.okFor(s) == true;
-        out.add((name: '${s.name} · ${r.readsKind == MediaKind.videos ? 'Videos' : 'Audiobooks'}', doing: between ? 'Finishing…' : r.statusFor(s)));
+        out.add((name: '${s.name} · ${r.readsKind.label}', doing: between ? 'Finishing…' : r.statusFor(s)));
       }
     }
   }
@@ -71,6 +72,7 @@ class _ServerProgressNoticeState extends State<ServerProgressNotice> {
       ?Provider.of<ServerVideosModel?>(context, listen: false),
       ?Provider.of<ServerBooksModel?>(context, listen: false),
       ?Provider.of<JellyfinMusic?>(context, listen: false),
+      ?Provider.of<JellyfinComics?>(context, listen: false),
     ];
     // Settings › Notifications (0.2.18): shown, quiet (a small spinning icon) or off, and where.
     final rules = NotificationSettings.active;

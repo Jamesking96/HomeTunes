@@ -67,7 +67,7 @@ Future<ProbeResult> probeServer(
           final later = plays.isNotEmpty
               ? (plays.length == type.can.length
                     ? ''
-                    : ' HomeTunes plays its ${[for (final k in plays) k.lower].join(' and ')} now.')
+                    : ' HomeTunes plays its ${type.playsWords} now.')
               : ' HomeTunes can\'t play from ${type.label} yet; it\'s saved and will be '
                     'used once that\'s added.';
           // Jellyfin (0.2.1): check the sign-in too, then sign straight out again.

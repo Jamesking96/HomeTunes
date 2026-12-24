@@ -25,6 +25,7 @@ import '../../../services/subsonic_client.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
 import '../../../state/library_model.dart';
 import '../../../state/server_books.dart';
+import '../../../state/server_comics.dart';
 import '../../../state/server_music.dart';
 import '../../../state/server_playlists.dart';
 import '../../../state/server_reader.dart';
@@ -119,6 +120,12 @@ class ServerSettingsState extends State<ServerSettings> {
             'video-server',
             child: _ServerSection(kind: MediaKind.videos, servers: servers),
           ),
+          // The Manga tab (24 Dec 2026), which the TV hasn't got.
+          if (!tvModeOf(context))
+            SettingTarget(
+              'comics-server',
+              child: _ServerSection(kind: MediaKind.comics, servers: servers),
+            ),
           // 0.2.18: when the servers are read (the user, 15 Nov 2026).
           _SyncSection(sync: lib.settings.server),
           // Downloads and temporary copies have their own page since 0.2.8 (Settings › Downloads).
@@ -197,7 +204,7 @@ class _SyncSection extends StatelessWidget {
       );
 }
 
-/// One section: "Music", "Audiobooks" or "Videos", its servers and an "Add a … server" button.
+/// One section: "Music", "Audiobooks", "Videos" or "Manga & comics", its servers and an "Add a … server" button.
 class _ServerSection extends StatelessWidget {
   final MediaKind kind;
   final ServersModel servers;
@@ -214,11 +221,13 @@ class _ServerSection extends StatelessWidget {
       MediaKind.music => 'music',
       MediaKind.audiobooks => 'audiobook',
       MediaKind.videos => 'video',
+      MediaKind.comics => 'manga and comics',
     };
     final subtitle = switch (kind) {
       MediaKind.music => 'Servers your music can stream from.',
       MediaKind.audiobooks => 'Servers your audiobooks can stream from. Their books show in the Books tab.',
       MediaKind.videos => 'Servers your videos can stream from.',
+      MediaKind.comics => 'Servers with a library of books. Their CBZ and CBR files show in the Manga tab.',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,7 +237,7 @@ class _ServerSection extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Text(
-              all.isEmpty ? 'No $noun servers yet.' : 'Playing ${kind.lower} from ${all.first.type.label} servers is coming in a later update.',
+              all.isEmpty ? 'No $noun servers yet.' : '${kind == MediaKind.comics ? 'Showing' : 'Playing'} ${kind.lower} from ${all.first.type.label} servers is coming in a later update.',
               style: TextStyle(color: AppColors.textDim),
             ),
           ),
@@ -329,7 +338,7 @@ class _ServerCard extends StatelessWidget {
           'Saved. One ${s.type.label} server can stream at a time for now: use "Make this the main music '
           'server" to switch to this one.';
     } else {
-      status = 'Saved. Playing ${kind.lower} from ${s.type.label} servers is coming in a later update.';
+      status = 'Saved. ${kind == MediaKind.comics ? 'Showing' : 'Playing'} ${kind.lower} from ${s.type.label} servers is coming in a later update.';
     }
     final reads = reader != null && inUse;
 
@@ -414,7 +423,7 @@ class _ServerCard extends StatelessWidget {
                       child: _MenuRow(kind == MediaKind.videos ? Icons.video_library_outlined : Icons.library_books_outlined, 'Libraries…'),
                     ),
                     // Which of its playlists are pulled (Part 8, 14 Dec 2026).
-                    if (s.type == ServerType.jellyfin && kind != MediaKind.audiobooks && Provider.of<JellyfinPlaylists?>(context, listen: false) != null)
+                    if (s.type == ServerType.jellyfin && kind != MediaKind.audiobooks && kind != MediaKind.comics && Provider.of<JellyfinPlaylists?>(context, listen: false) != null)
                       const PopupMenuItem(
                         value: 'playlists',
                         child: _MenuRow(Icons.playlist_add_check, 'Playlists…'),
@@ -466,6 +475,7 @@ class _ServerCard extends StatelessWidget {
             server,
             videos: Provider.of<ServerVideosModel?>(context, listen: false),
             music: Provider.of<JellyfinMusic?>(context, listen: false),
+            comics: Provider.of<JellyfinComics?>(context, listen: false),
           );
           return;
         }
@@ -596,6 +606,8 @@ ServerReader? _readerFor(BuildContext context, ServerEntry s, MediaKind kind, {b
   if (kind == MediaKind.videos && s.type == ServerType.jellyfin) return Provider.of<ServerVideosModel?>(context, listen: listen);
   // A Jellyfin server's music (Part 5, 12 Dec 2026).
   if (kind == MediaKind.music && s.type == ServerType.jellyfin) return Provider.of<JellyfinMusic?>(context, listen: listen);
+  // Its manga and comics (24 Dec 2026).
+  if (kind == MediaKind.comics && s.type == ServerType.jellyfin) return Provider.of<JellyfinComics?>(context, listen: listen);
   if (kind == MediaKind.audiobooks && s.type == ServerType.audiobookshelf) {
     return Provider.of<ServerBooksModel?>(context, listen: listen);
   }
@@ -616,6 +628,7 @@ Future<void> showServerLibraries(BuildContext context, ServerReader model, Serve
             MediaKind.videos => ('video', 'videos out of the Videos tab'),
             MediaKind.music => ('music', 'songs out of your library'),
             MediaKind.audiobooks => ('book', 'books out of the Books tab'),
+            MediaKind.comics => ('book', 'comics out of the Manga tab'),
           };
           return AlertDialog(
             title: Text('${server.name}: libraries'),

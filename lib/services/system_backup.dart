@@ -37,6 +37,8 @@ class SystemBackup {
     'server_books_pending.json',
     // Part 8: which Jellyfin playlists were ticked (the playlists themselves are read again).
     'server_playlists.json',
+    // The Manga tab: what's finished and the favourite series.
+    'comics.json',
   ];
 
   /// The person's own server sign-ins and servers (ServersModel.mineFile).
@@ -225,7 +227,7 @@ class SystemBackup {
   /// One of a person's files: what's [here] and what's in the backup ([theirs]) together.
   ///  * edits (songs, books, videos): the backup's win for the same thing;
   ///  * places in videos and books: the latest for each;
-  ///  * playlists, likes, favourites, bookmarks, history: both;
+  ///  * playlists, likes, favourites, bookmarks, history, finished comics: both;
   ///  * equaliser: this device's choices, with the backup's own presets added;
   ///  * settings: this device's win;
   ///  * server sign-ins: this device's win, the backup's own servers are added;
@@ -270,6 +272,11 @@ class SystemBackup {
             for (final b in [...(here['bookmarks'] as List? ?? const []), ...(theirs['bookmarks'] as List? ?? const [])])
               if (b is Map && seen.add(b['id'])) b,
           ],
+        };
+      case 'comics.json':
+        return {
+          'finished': {...part(theirs, 'finished'), ...part(here, 'finished')},
+          'favourites': both('favourites'),
         };
       case 'history.json':
         return {'played': AppBackup.mergeHistory(here['played'], theirs['played'])};

@@ -261,7 +261,7 @@ void main() {
 
   test('a person\'s files are ProfilesModel\'s, less the servers\' lists', () {
     expect(
-      {...SystemBackup.personFiles, 'server_videos.json', 'server_books.json'},
+      {...SystemBackup.personFiles, 'server_videos.json', 'server_books.json', 'server_comics.json'},
       {...ProfilesModel.personalFiles},
     );
   });

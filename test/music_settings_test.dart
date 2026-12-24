@@ -43,7 +43,8 @@ void main() {
 
   test('the Music page is listed (in A–Z order) and holds the music video settings', () {
     final titles = [for (final pg in SettingsPage.values) pg.title];
-    expect(titles.indexOf('Music'), titles.indexOf('Folders & scanning') + 1);
+    expect(titles.indexOf('Music'), titles.indexOf('Manga & comics') + 1); // 24 Dec 2026
+    expect(titles.indexOf('Manga & comics'), titles.indexOf('Folders & scanning') + 1);
     expect([for (final s in settingsCatalog) if (s.page == SettingsPage.music) s.id],
         ['library-card-size', 'music-videos', 'music-video-autoplay']);
   });

@@ -23,7 +23,10 @@ import 'library_model.dart';
 enum MediaKind {
   music('Music', 'music'),
   audiobooks('Audiobooks', 'audiobooks'),
-  videos('Videos', 'videos');
+  videos('Videos', 'videos'),
+
+  /// The Manga tab (24 Dec 2026): Jellyfin's Books libraries.
+  comics('Manga & comics', 'manga and comics');
 
   final String label;
 
@@ -31,6 +34,11 @@ enum MediaKind {
   final String lower;
   const MediaKind(this.label, this.lower);
 }
+
+/// "videos", "videos and music", "videos, music and manga".
+String joinWords(List<String> words) => words.length < 2
+    ? words.join()
+    : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
 
 /// The kinds of server HomeTunes knows of. [streams]: HomeTunes can play from it now.
 enum ServerType {
@@ -45,7 +53,8 @@ enum ServerType {
     MediaKind.music,
     MediaKind.audiobooks,
     MediaKind.videos,
-  }, 'http://192.168.1.20:8096', plays: {MediaKind.videos, MediaKind.music}),
+    MediaKind.comics,
+  }, 'http://192.168.1.20:8096', plays: {MediaKind.videos, MediaKind.music, MediaKind.comics}),
   plex('Plex', 'Plex Media Server.', {
     MediaKind.music,
     MediaKind.audiobooks,
@@ -86,6 +95,9 @@ enum ServerType {
 
   /// What HomeTunes can play from this kind of server now.
   Set<MediaKind> get playsNow => streams ? can : _plays;
+
+  /// [playsNow] in a sentence: "videos, music, manga and comics".
+  String get playsWords => joinWords([for (final k in playsNow) ...k == MediaKind.comics ? const ['manga', 'comics'] : [k.lower]]);
 
   /// HomeTunes can play [kind] from this kind of server now.
   bool playsKind(MediaKind kind) => playsNow.contains(kind);

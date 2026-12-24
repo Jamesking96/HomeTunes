@@ -17,6 +17,7 @@ import 'about_settings.dart';
 import 'appearance_settings.dart';
 import 'audiobook_settings.dart';
 import 'backup_settings.dart';
+import 'comics_settings.dart';
 import 'edits_settings.dart';
 import 'library_settings.dart';
 import 'music_settings.dart';
@@ -45,6 +46,7 @@ Widget settingsPageBody(SettingsPage page) => switch (page) {
       SettingsPage.appearance => const AppearanceSettings(),
       SettingsPage.about => const AboutSettings(),
       SettingsPage.videos => const VideoSettings(),
+      SettingsPage.comics => const ComicsSettings(),
       SettingsPage.music => const MusicSettings(),
       SettingsPage.profiles => const ProfileSettings(),
       SettingsPage.notifications => const NotificationSettingsPage(),

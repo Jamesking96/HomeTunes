@@ -380,6 +380,7 @@ class Storage with ChangeNotifier {
         'videos.json' => 'list of videos',
         'video_edits.json' => 'video edits',
         'video_places.json' => 'watched videos and places',
+        'comics.json' => 'finished manga and comics',
         'profiles.json' => 'list of profiles',
         _ => name,
       };

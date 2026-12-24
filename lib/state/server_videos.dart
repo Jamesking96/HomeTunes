@@ -39,6 +39,7 @@ import '../services/subtitle_service_client.dart';
 import 'collection_sharing.dart';
 import 'video_groups.dart' show opensAsFilm, opensAsShow;
 import 'remote_videos.dart';
+import 'server_comics.dart';
 import 'server_music.dart';
 import 'jellyfin_read_cache.dart';
 import 'server_playlists.dart';
@@ -416,6 +417,10 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// Reads the music of the servers switched on for Music, in the same sync (main.dart sets it).
   JellyfinMusic? music;
 
+  /// Reads the manga and comics of the servers switched on for them, in the same sync (24 Dec 2026;
+  /// main.dart sets it).
+  JellyfinComics? comics;
+
   /// Reads the playlists the account may see and the ticked ones' items (Part 8; main.dart sets it).
   JellyfinPlaylists? playlists;
 
@@ -434,10 +439,13 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   }) =>
       readCache.items(c, serverId: s.id, key: key, parentId: parentId, types: types, fields: fields, onProgress: onProgress);
 
-  /// Read at all: switched on for videos, or for music.
-  bool _readsServer(ServerEntry s) => _isVideoServer(s) || (music != null && JellyfinMusic.readsMusic(s));
+  /// Read at all: switched on for videos, for music, or for manga and comics.
+  bool _readsServer(ServerEntry s) =>
+      _isVideoServer(s) ||
+      (music != null && JellyfinMusic.readsMusic(s)) ||
+      (comics != null && JellyfinComics.readsComics(s));
 
-  /// The Jellyfin servers read (for videos, music or both).
+  /// The Jellyfin servers read (for anything).
   List<ServerEntry> get readServers => [for (final s in servers.all) if (_readsServer(s)) s];
 
   @override
@@ -682,7 +690,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         if (_readsServer(cur)) unawaited(sync(cur));
       } else {
         final musicOn = JellyfinMusic.readsMusic(cur), musicWas = JellyfinMusic.readsMusic(old);
-        if ((_isVideoServer(cur) && !_isVideoServer(old)) || (musicOn && !musicWas)) {
+        final comicsOn = JellyfinComics.readsComics(cur), comicsWas = JellyfinComics.readsComics(old);
+        if ((_isVideoServer(cur) && !_isVideoServer(old)) || (musicOn && !musicWas) || (comicsOn && !comicsWas)) {
           unawaited(sync(cur));
         }
         if (!_isVideoServer(cur) && _isVideoServer(old)) {
@@ -692,6 +701,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         }
         // Switched off for music: its songs leave the library (Part 5).
         if (!musicOn && musicWas) unawaited(music?.forget(cur.id));
+        // Switched off for manga and comics: they leave the Manga tab.
+        if (!comicsOn && comicsWas) unawaited(comics?.forget(cur.id));
       }
     }
     for (final cur in now.values) {
@@ -726,6 +737,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     _state.remove(s.id);
     videos.removeServerVideos(s.id, forget: removed);
     await music?.forget(s.id, removed: removed);
+    await comics?.forget(s.id, removed: removed);
     if (removed) await readCache.forget(s.id);
     if (removed) await playlists?.forget(s.id);
     try {
@@ -830,6 +842,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final watch = Stopwatch()..start();
     // Its music, read at the same time as its videos (Part 8; one after the other before).
     Future<void>? musicJob;
+    // And its manga and comics.
+    Future<void>? comicsJob;
     try {
       JellyfinClient c;
       List<JellyfinView> views;
@@ -847,6 +861,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       final m = music;
       final forMusic = servers.byId(s.id) ?? s;
       if (m != null && JellyfinMusic.readsMusic(forMusic) && generation == _generation) musicJob = m.read(forMusic, c, views);
+      final mc = comics;
+      if (mc != null && JellyfinComics.readsComics(forMusic) && generation == _generation) comicsJob = mc.read(forMusic, c, views);
       final oldViews = jsonEncode(st.views);
       st.views = [for (final v in views) if (v.holdsVideos) v];
       // A library made after the first read waits until it's ticked (Part 8).
@@ -958,6 +974,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       }
       // Its music (Part 5), started above, done before the videos' pictures (which can take a while).
       await musicJob;
+      await comicsJob;
       final cur = servers.byId(s.id) ?? s;
       // Its playlists (Part 8): the list, and the ticked ones' items.
       final pl = playlists;
@@ -970,8 +987,9 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       st.status = null;
       st.error = 'Couldn\'t read it: ${hidePath('$e')}';
     }
-    // The music finishes even when reading the videos went wrong (it never throws).
+    // The music and comics finish even when reading the videos went wrong (they never throw).
     await musicJob;
+    await comicsJob;
     notifyListeners();
   }
 
