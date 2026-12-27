@@ -41,6 +41,7 @@ import 'video_groups.dart' show opensAsFilm, opensAsShow;
 import 'remote_videos.dart';
 import 'server_comics.dart';
 import 'server_music.dart';
+import 'jellyfin_code_sign_in.dart';
 import 'jellyfin_read_cache.dart';
 import 'server_playlists.dart';
 import 'server_reader.dart';
@@ -85,6 +86,14 @@ class _ServerState {
   /// Signed out by the user on this device (0.2.30): not read or signed in to again until they ask.
   bool signedOut = false;
 
+  /// The server turned the sign-in down (0.2.35): it isn't tried again by itself, as each try
+  /// counts towards the server locking the account. Sync now or a new sign-in clears it.
+  JellyfinException? refused;
+
+  /// Signed in with a code (0.2.35): there's no password to sign in again with, so when the
+  /// sign-in ends a new code is needed.
+  bool byCode = false;
+
   /// The items the server had as watched at the last read (0.2.30), to notice one that no longer is;
   /// null before the first read that kept them.
   Set<String>? watchedThere;
@@ -101,6 +110,7 @@ class _ServerState {
         if (syncedMs != null) 'syncedMs': syncedMs,
         if (sentBackdrops.isNotEmpty) 'sentBackdrops': sentBackdrops,
         if (signedOut) 'signedOut': true,
+        if (byCode) 'byCode': true,
         if (watchedThere != null) 'watchedThere': watchedThere!.toList()..sort(),
         'videos': [for (final v in videos) v.toJson()],
         // [pending] has its own small file since 0.2.12 (ServerVideosModel.pendingFileName).
@@ -116,6 +126,7 @@ class _ServerState {
     s.seen = j['seen'] is List ? {for (final h in j['seen'] as List) if (h is String) h} : null;
     s.syncedMs = j['syncedMs'] as int?;
     s.signedOut = j['signedOut'] == true;
+    s.byCode = j['byCode'] == true;
     s.watchedThere = j['watchedThere'] is List ? {for (final w in j['watchedThere'] as List) if (w is String) w} : null;
     if (j['sentBackdrops'] is Map) {
       s.sentBackdrops = {
@@ -163,6 +174,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         deviceName = deviceName ?? _thisDevice() {
     _known = {for (final s in servers.all) s.id: s};
     servers.addListener(_onServers);
+    servers.signInChecks[ServerType.jellyfin] = _signInProblem;
     videos.remote = this;
     videos.serverFilmSets = boxSets;
     videos.onGroupsChanged = _groupsChanged;
@@ -343,6 +355,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       c.close();
     }
     _clients.clear();
+    _codes.clear();
     _syncing.clear();
     for (final id in {..._state.keys, ..._offline.keys}) {
       videos.removeServerVideos(id);
@@ -460,7 +473,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   _ServerState _of(String id) => _state[id] ??= _ServerState();
 
   /// The key the server's token is kept under in protected storage.
-  static String tokenKey(ServerEntry s) => 'jellyfin-token:${s.username.trim()}@${s.url.trim().toLowerCase()}';
+  static String tokenKey(ServerEntry s) => _tokenKeyFor(s.url, s.username);
+  static String _tokenKeyFor(String url, String username) => 'jellyfin-token:${username.trim()}@${url.trim().toLowerCase()}';
 
   // ---- status, for Settings › Servers ----
 
@@ -576,8 +590,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       }
     }
     if (deviceId.isEmpty) {
-      final r = Random.secure();
-      deviceId = 'hometunes-${List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+      deviceId = _newDeviceId();
       await _save();
     } else if (hadOld) {
       await _savePending();
@@ -595,6 +608,60 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     }
     _known = {for (final s in servers.all) s.id: s};
     notifyListeners();
+  }
+
+  static String _newDeviceId() {
+    final r = Random.secure();
+    return 'hometunes-${List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+  }
+
+  // ---- for someone not using HomeTunes now (setting up from another device, 0.2.36) ----
+
+  /// The device id kept with [personal]'s catalogue (their profile's folder), made if there isn't one.
+  static Future<String> deviceIdIn(Storage personal) async {
+    final j = await personal.read(fileName);
+    if (j is Map && j['deviceId'] is String && (j['deviceId'] as String).isNotEmpty) return j['deviceId'] as String;
+    final id = _newDeviceId();
+    await personal.write(fileName, {if (j is Map) ...j, 'deviceId': id});
+    return id;
+  }
+
+  /// Keeps a sign-in by code for their server [id] at [url], used when they next open HomeTunes.
+  static Future<void> putSignIn(Storage personal, SecretStore? secrets,
+      {required String id, required String url, required JellyfinCodeResult result}) async {
+    final j = await personal.read(fileName);
+    final all = j is Map && j['servers'] is Map ? j['servers'] as Map : const {};
+    final old = all[id] is Map ? {...all[id] as Map} : <Object?, Object?>{};
+    old.remove('signedOut');
+    await secrets?.write(_tokenKeyFor(url, result.username), result.signIn.token);
+    await personal.write(fileName, {
+      if (j is Map) ...j,
+      'servers': {...all, id: {...old, 'base': result.base, 'userId': result.signIn.userId, 'byCode': true}},
+    });
+  }
+
+  /// [approveCode] for someone else on this device ([personal]: their profile's folder), with
+  /// their own saved sign-in to [s].
+  Future<String?> approveCodeAs(Storage personal, ServerEntry s, String code) async {
+    final token = await secrets?.read(tokenKey(s));
+    const ended = 'This device\'s sign-in for them has ended. Switch to their profile, sign in, and try again.';
+    if (token == null) return ended;
+    final id = await deviceIdIn(personal);
+    String? why;
+    for (final base in candidateUrls(s.url)) {
+      if (isPlainHttpToInternet(base)) continue;
+      final c = newClient(base, token: token, deviceId: id);
+      try {
+        await c.approveQuickConnect(code);
+        return null;
+      } on JellyfinException catch (e) {
+        why = e.signedOut ? ended : e.message;
+        if (e.fromServer) break;
+      } finally {
+        c.close();
+      }
+    }
+    return why ?? 'HomeTunes won\'t do this over plain http to an address on the internet.';
   }
 
   Future<void> _save() => storage.write(fileName, {
@@ -663,7 +730,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
 
   /// Reads every Jellyfin server that's switched on for videos.
   /// (Not one the user signed out of, 0.2.30: it was signed in to again within the half hour.)
-  Future<void> syncAll() => Future.wait([for (final s in readServers) if (!_of(s.id).signedOut) sync(s)]);
+  Future<void> syncAll() => Future.wait([for (final s in readServers) if (!_of(s.id).signedOut && _of(s.id).refused == null) sync(s)]);
 
   // ---- following Settings › Servers ----
 
@@ -685,6 +752,8 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         final st = _of(cur.id);
         st.base = null;
         st.userId = null;
+        st.refused = null;
+        st.byCode = false;
         // Another account may see other things: nothing kept from the last one is used (Part 8).
         unawaited(readCache.forget(cur.id));
         if (_readsServer(cur)) unawaited(sync(cur));
@@ -722,12 +791,13 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final st = _of(s.id);
     st.userId = null;
     st.signedOut = true;
-    st.error = _signedOutText;
+    st.error = _signedOutText(st);
     notifyListeners();
     await _save();
   }
 
-  static const _signedOutText = 'Signed out. Use Sync now to sign in again.';
+  static String _signedOutText(_ServerState st) =>
+      st.byCode ? 'Signed out. Use Sign in with a code… to sign in again.' : 'Signed out. Use Sync now to sign in again.';
 
   Future<void> _forget(ServerEntry s, {bool removed = false}) async {
     final c = _clients.remove(s.id);
@@ -750,13 +820,87 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     await _savePending();
   }
 
+  // ---- signing in with a code (Quick Connect, 0.2.35; docs: 28_FASTER_SIGN_IN_PLAN) ----
+
+  /// Sign-ins that came by code for servers not in the list yet (or not as that user), by token key.
+  final Map<String, JellyfinCodeResult> _codes = {};
+
+  /// Asks the server at [url] for a code for this device. Uses this install's own device id, as
+  /// the sign-in it gives belongs to that device.
+  JellyfinCodeSignIn codeSignIn(String url) => JellyfinCodeSignIn(urls: candidateUrls(url), makeClient: _newClient);
+
+  /// Keeps [r] ready for the server at [url]. Called before the server is added or changed in
+  /// Settings › Servers, since that reads it at once; [finishCode] follows.
+  void holdCode(String url, JellyfinCodeResult r) => _codes[_tokenKeyFor(url, r.username)] = r;
+
+  /// [s] was added or changed for a sign-in by code: uses it, and reads the server.
+  Future<void> finishCode(ServerEntry s) async {
+    // A read with the old sign-in finishes first.
+    if (_codes.containsKey(tokenKey(s))) await _syncing[s.id];
+    await _useCode(s);
+    if (_disposed || servers.byId(s.id) == null || !_readsServer(s)) return;
+    await sync(s);
+  }
+
+  /// Takes up the sign-in held for [s], if there is one.
+  Future<JellyfinClient?> _useCode(ServerEntry s) async {
+    final r = _codes.remove(tokenKey(s));
+    if (r == null) return null;
+    final st = _of(s.id);
+    _clients.remove(s.id)?.close();
+    st
+      ..base = r.base
+      ..userId = r.signIn.userId
+      ..byCode = true
+      ..signedOut = false
+      ..refused = null
+      ..error = null;
+    final c = _clients[s.id] = _newClient(r.base, token: r.signIn.token, userId: r.signIn.userId);
+    await secrets?.write(tokenKey(s), r.signIn.token);
+    await _save();
+    return c;
+  }
+
+  /// Test connection with the sign-in this device has: null when it works, else why not.
+  Future<String?> _signInProblem(ServerEntry s) async {
+    try {
+      await (await _signedIn(s)).views();
+      return null;
+    } on JellyfinException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// The password was typed again for [s] after the server had turned it down: tries it now.
+  void passwordChanged(ServerEntry s) {
+    if (_state[s.id]?.refused != null && _readsServer(s)) unawaited(sync(s));
+  }
+
+  /// Approve a device…: signs in the device showing [code] as this user. Null when it worked,
+  /// else why not.
+  Future<String?> approveCode(ServerEntry s, String code) async {
+    final digits = code.replaceAll(RegExp(r'[\s-]'), '');
+    if (!RegExp(r'^\d{6}$').hasMatch(digits)) return 'Type the 6 digits the other device shows.';
+    try {
+      final c = await _signedIn(s);
+      if (isPlainHttpToInternet(c.baseUrl)) return 'HomeTunes won\'t do this over plain http to an address on the internet.';
+      await c.approveQuickConnect(digits);
+      return null;
+    } on JellyfinException catch (e) {
+      return e.signedOut ? 'This device isn\'t signed in to ${s.name} itself. Sign in here first.' : e.message;
+    }
+  }
+
   // ---- signing in ----
 
   http.Client? _http() => _makeHttp?.call();
 
-  JellyfinClient _newClient(String base, {String? token, String? userId}) => JellyfinClient(
+  JellyfinClient _newClient(String base, {String? token, String? userId}) => newClient(base, token: token, userId: userId);
+
+  /// A client for [base]; [deviceId] for someone else's profile (null: the one in use).
+  JellyfinClient newClient(String base, {String? token, String? userId, String? deviceId}) => JellyfinClient(
         baseUrl: base,
-        deviceId: deviceId,
+        deviceId: deviceId ?? this.deviceId,
         deviceName: deviceName,
         appVersion: appVersion,
         token: token,
@@ -767,8 +911,11 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
   /// A client signed in to [s]: the saved token if there is one, else a new sign-in with the
   /// saved password. Throws [JellyfinException] with a sentence for the user.
   Future<JellyfinClient> _signedIn(ServerEntry s, {bool fresh = false}) async {
+    final byCode = await _useCode(s);
+    if (byCode != null) return byCode;
     final st = _of(s.id);
-    if (st.signedOut) throw const JellyfinException(_signedOutText);
+    if (st.signedOut) throw JellyfinException(_signedOutText(st));
+    if (st.refused case final no?) throw no;
     if (!fresh) {
       final c = _clients[s.id];
       if (c != null && c.token != null) return c;
@@ -782,6 +929,12 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       throw const JellyfinException('Add the user name and password for this server with Edit… to sign in.');
     }
     final password = await servers.passwordOf(s);
+    // A code gave the last sign-in and it has ended: a blank password would only be turned down.
+    if (password.isEmpty && st.byCode) {
+      throw st.refused = const JellyfinException(
+          'This device\'s sign-in has ended. Use Sign in with a code… (or Edit… for a password) to sign in again.',
+          fromServer: true, status: 401);
+    }
     JellyfinException? last;
     for (final base in candidateUrls(s.url)) {
       // The password never goes over plain http to an address on the internet.
@@ -803,12 +956,14 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
         }
         st.base = base;
         st.userId = r.userId;
+        st.byCode = false;
         await secrets?.write(tokenKey(s), r.token);
         await _save();
         return _clients[s.id] = c;
       } on JellyfinException catch (e) {
         c.close();
         last = e;
+        if (e.status == 401 || e.status == 403) st.refused = e;
         if (e.fromServer) break; // a real answer (wrong password): no point trying http as well
       }
     }
@@ -836,6 +991,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     final generation = _generation;
     final st = _of(s.id);
     st.signedOut = false; // asked for
+    st.refused = null;
     st.error = null;
     st.status = 'Signing in…';
     notifyListeners();
@@ -844,11 +1000,15 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
     Future<void>? musicJob;
     // And its manga and comics.
     Future<void>? comicsJob;
+    // Starts both. The first time, once the videos are in (0.2.35): a server busy with music took
+    // too long over the films, and a new device showed nothing.
+    void Function()? startOthers;
     try {
       JellyfinClient c;
       List<JellyfinView> views;
+      // (Outside the try, 0.2.35: a password just turned down was sent straight away again.)
+      c = await _signedIn(s);
       try {
-        c = await _signedIn(s);
         views = await c.views();
       } on JellyfinException catch (e) {
         if (!e.signedOut) rethrow;
@@ -860,9 +1020,13 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       await _sendPending(s, c);
       final m = music;
       final forMusic = servers.byId(s.id) ?? s;
-      if (m != null && JellyfinMusic.readsMusic(forMusic) && generation == _generation) musicJob = m.read(forMusic, c, views);
       final mc = comics;
-      if (mc != null && JellyfinComics.readsComics(forMusic) && generation == _generation) comicsJob = mc.read(forMusic, c, views);
+      startOthers = () {
+        startOthers = null;
+        if (m != null && JellyfinMusic.readsMusic(forMusic) && generation == _generation) musicJob = m.read(forMusic, c, views);
+        if (mc != null && JellyfinComics.readsComics(forMusic) && generation == _generation) comicsJob = mc.read(forMusic, c, views);
+      };
+      if (st.syncedMs != null || !_isVideoServer(forMusic)) startOthers?.call();
       final oldViews = jsonEncode(st.views);
       st.views = [for (final v in views) if (v.holdsVideos) v];
       // A library made after the first read waits until it's ticked (Part 8).
@@ -964,6 +1128,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       if (!same) downloadsChanged();
       if (!same || viewsChanged || marksChanged) await _save();
       notifyListeners();
+      startOthers?.call();
       // Film collections shared through this server (9 Nov 2026), now its videos are here.
       if (videos.shareGroups) {
         st.status = 'Sharing collections…';
@@ -988,6 +1153,7 @@ class ServerVideosModel extends ChangeNotifier implements RemoteVideoSource, Ser
       st.error = 'Couldn\'t read it: ${hidePath('$e')}';
     }
     // The music and comics finish even when reading the videos went wrong (they never throw).
+    startOthers?.call();
     await musicJob;
     await comicsJob;
     notifyListeners();

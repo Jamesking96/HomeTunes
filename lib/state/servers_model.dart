@@ -14,6 +14,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../services/secret_store.dart';
+import '../services/server_finder.dart';
 import '../services/server_probe.dart';
 import '../services/storage.dart';
 import '../services/subsonic_client.dart';
@@ -215,6 +216,9 @@ class ServersModel extends ChangeNotifier {
   Future<ProbeResult> Function(ServerType type, String url, {String username, String password}) probe = probeServer;
   int Function() now = () => DateTime.now().millisecondsSinceEpoch;
 
+  /// The Jellyfin servers on the home network, for Add a server (0.2.35).
+  Future<List<FoundServer>> Function() find = findJellyfinServers;
+
   List<ServerEntry> _others = [];
   String? _mainName;
 
@@ -360,7 +364,63 @@ class ServersModel extends ChangeNotifier {
 
   // ---- adding, changing, removing ----
 
-  String _newId() => 's${now()}';
+  String _newId([Iterable<ServerEntry> more = const []]) {
+    final taken = {for (final s in [..._others, ..._mine, ...more]) s.id};
+    var n = now();
+    while (taken.contains('s$n')) {
+      n++; // two added in the same moment
+    }
+    return 's$n';
+  }
+
+  // ---- other people's sign-ins (setting up from another device, 0.2.36) ----
+
+  /// The device's servers, without anyone's sign-in (the main music server isn't one of them).
+  List<ServerEntry> get deviceServers => List.unmodifiable(_others);
+
+  static Future<({Map<String, String> signIns, List<ServerEntry> own})> _readMine(Storage personal) async {
+    final j = await personal.read(mineFile);
+    final si = j is Map ? j['signIns'] : null, list = j is Map ? j['servers'] : null;
+    return (
+      signIns: {
+        if (si is Map)
+          for (final e in si.entries)
+            if (e.key is String && e.value is String && (e.value as String).isNotEmpty) e.key as String: e.value as String,
+      },
+      own: [for (final x in (list is List ? list : const [])) ?ServerEntry.fromJson(x)],
+    );
+  }
+
+  static Future<void> _writeMine(Storage personal, Map<String, String> signIns, List<ServerEntry> own) =>
+      personal.write(mineFile, {'signIns': signIns, 'servers': [for (final s in own) s.toJson()]});
+
+  /// The servers someone not using HomeTunes now is signed in to ([personal]: their profile's
+  /// folder), with their user names, and their own.
+  Future<List<({ServerEntry server, bool mine})>> signInsOf(Storage personal) async {
+    final m = await _readMine(personal);
+    return [
+      for (final s in _others)
+        if (m.signIns[s.id] case final user?) (server: s.copyWith(username: user), mine: false),
+      for (final s in m.own) (server: s, mine: true),
+    ];
+  }
+
+  /// Someone not using HomeTunes now signs in to the device's server [id] as [username].
+  Future<void> putSignIn(Storage personal, String id, String username) async {
+    final m = await _readMine(personal);
+    await _writeMine(personal, {...m.signIns, id: username}, m.own);
+  }
+
+  /// A server of their own for someone not using HomeTunes now (or the one they have at [url]).
+  Future<ServerEntry> putOwn(Storage personal,
+      {required ServerType type, required String name, required String url, required String username, required Set<MediaKind> uses}) async {
+    final m = await _readMine(personal);
+    final old = m.own.where((s) => s.type == type && s.url.trim().toLowerCase() == url.trim().toLowerCase()).firstOrNull;
+    final s = old?.copyWith(username: username) ??
+        ServerEntry(id: _newId(m.own), type: type, name: name, url: url.trim(), username: username, uses: uses.intersection(type.can));
+    await _writeMine(personal, m.signIns, [for (final x in m.own) if (x.id != s.id) x, s]);
+    return s;
+  }
 
   /// Adds a server that isn't the main one. Its password goes to the protected storage. With
   /// profiles on, [justForMe] keeps it in this person's own list; otherwise it's the device's
@@ -505,9 +565,30 @@ class ServersModel extends ChangeNotifier {
     return null;
   }
 
+  /// For servers signed in to without a password here (with a code, or set up from another
+  /// device): asks the server with the sign-in this device has. Null when it works, else why not.
+  /// Set by what reads each kind (ServerVideosModel, ServerBooksModel).
+  final Map<ServerType, Future<String?> Function(ServerEntry)> signInChecks = {};
+
+  /// Whether [server] answers, what it is, and whether its sign-in works.
+  Future<ProbeResult> check(ServerEntry server) async {
+    final password = await passwordOf(server);
+    final ask = signInChecks[server.type];
+    if (password.isNotEmpty || ask == null || server.username.trim().isEmpty) {
+      return probe(server.type, server.url, username: server.username, password: password);
+    }
+    // (A blank password was sent before 0.2.36+190, and turned down: a red mark on a working server.)
+    final there = await probe(server.type, server.url);
+    if (!there.ok) return there;
+    final why = await ask(server);
+    return why == null
+        ? ProbeResult(true, there.message.replaceFirst('Found ', 'Signed in to '), url: there.url)
+        : ProbeResult(false, why, url: there.url);
+  }
+
   /// Checks a server: whether it answers, and what it is. The result is kept on the entry.
   Future<ProbeResult> test(ServerEntry server) async {
-    final result = await probe(server.type, server.url, username: server.username, password: await passwordOf(server));
+    final result = await check(server);
     if (!server.isMain) {
       final now = this.now();
       ServerEntry checked(ServerEntry s) =>

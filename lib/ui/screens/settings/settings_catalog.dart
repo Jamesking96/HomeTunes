@@ -166,7 +166,9 @@ const settingsCatalog = <SettingInfo>[
   // (Add a profile only shows with profiles on, so it isn't listed; these words find the page.)
   SettingInfo('profiles-on', SettingsPage.profiles, 'Use profiles',
       'profiles profile people family users accounts who is listening switch share person add new'),
-  SettingInfo('add-server', SettingsPage.server, 'Add a server', 'new connection jellyfin plex emby audiobookshelf hometunes test'),
+  SettingInfo('add-server', SettingsPage.server, 'Add a server', 'new connection jellyfin plex emby audiobookshelf hometunes test sign in code quick connect approve device find'),
+  SettingInfo('setup-from-device', SettingsPage.server, 'Set up from another device', 'new sign in copy servers profiles phone tv pc transfer'),
+  SettingInfo('setup-new-device', SettingsPage.server, 'Set up a new device', 'sign in send copy servers profiles phone tv pc transfer'),
   SettingInfo('server', SettingsPage.server, 'Music servers', 'subsonic navidrome stream password username connect sync main'),
   SettingInfo('server-books', SettingsPage.server, 'Audiobook servers', 'audiobooks from the music server books stream audiobookshelf'),
   SettingInfo('video-server', SettingsPage.server, 'Video servers', 'videos films movies tv stream'),

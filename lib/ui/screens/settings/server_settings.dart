@@ -15,15 +15,20 @@
 // device (both are ServerReaders, state/server_reader.dart). The others are saved and tested by
 // ServersModel (state/servers_model.dart) and used as soon as their kind of server is supported.
 // The list at the bottom says which kinds work now.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../services/jellyfin_client.dart' show JellyfinView;
+import '../../../services/server_finder.dart' show FoundServer;
 import '../../../services/subsonic_client.dart';
 import '../../../state/settings/settings_groups.dart' as prefs;
+import '../../../state/device_setup.dart';
+import '../../../state/jellyfin_code_sign_in.dart';
 import '../../../state/library_model.dart';
+import '../../../state/profiles_model.dart' show Profile;
 import '../../../state/server_books.dart';
 import '../../../state/server_comics.dart';
 import '../../../state/server_music.dart';
@@ -33,11 +38,15 @@ import '../../../state/server_videos.dart';
 import '../../../state/servers_model.dart';
 import '../../../state/video_library_model.dart';
 import '../../nav.dart';
+import '../../profiles/profile_pin.dart' show askProfilePin;
+import '../../profiles/profile_ui.dart' show ProfileAvatar, profilesOf;
 import '../../theme.dart';
 import 'settings_widgets.dart';
 import '../../tv/tv_focus.dart' show tvModeOf;
 import '../../tv/tv_keyboard.dart' show TvTextField;
 
+part 'servers/code_sign_in_dialogs.dart';
+part 'servers/device_setup_dialogs.dart';
 part 'servers/server_dialog.dart';
 part 'servers/server_playlists_dialog.dart';
 part 'servers/jellyfin_libraries_dialog.dart';
@@ -104,6 +113,27 @@ class ServerSettingsState extends State<ServerSettings> {
                     ),
                 ],
               ),
+            ),
+          ),
+          // Setting up one device from another (0.2.36).
+          SettingTarget(
+            'setup-from-device',
+            child: ListTile(
+              key: const ValueKey('setup-from-device'),
+              leading: const Icon(Icons.download_done_outlined),
+              title: const Text('Set up from another device'),
+              subtitle: const Text('This is a new device: get your servers and profiles from one that\'s already signed in.'),
+              onTap: () => unawaited(showSetUpFromAnother(context, servers)),
+            ),
+          ),
+          SettingTarget(
+            'setup-new-device',
+            child: ListTile(
+              key: const ValueKey('setup-new-device'),
+              leading: const Icon(Icons.devices_other),
+              title: const Text('Set up a new device'),
+              subtitle: const Text('Send this device\'s servers and profiles to a new one, without typing passwords there.'),
+              onTap: () => unawaited(showSetUpNewDevice(context, servers)),
             ),
           ),
           if (lib.error != null && lib.error!.toLowerCase().contains('server'))
@@ -327,7 +357,7 @@ class _ServerCard extends StatelessWidget {
       }
     } else if (reader != null && servers.split && s.username.trim().isEmpty) {
       // Profiles (phase 3): this person hasn't signed in to it yet, so nothing from it shows.
-      status = 'Not signed in on your profile. Use Edit… to sign in with your own user name; '
+      status = 'Not signed in on your profile. Use ${s.type == ServerType.jellyfin ? 'Sign in with a code… or ' : ''}Edit… to sign in with your own user name; '
           'until then nothing from it shows for you.';
     } else if (reader != null) {
       // Signed in, how many, when it was last read.
@@ -406,6 +436,18 @@ class _ServerCard extends StatelessWidget {
                     value: 'test',
                     child: _MenuRow(Icons.network_check, 'Test connection'),
                   ),
+                  // Jellyfin's Quick Connect (0.2.35): this device's code, or another's.
+                  if (s.type == ServerType.jellyfin && Provider.of<ServerVideosModel?>(context, listen: false) != null) ...[
+                    const PopupMenuItem(
+                      value: 'code',
+                      child: _MenuRow(Icons.pin_outlined, 'Sign in with a code…'),
+                    ),
+                    if (s.username.trim().isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'approve',
+                        child: _MenuRow(Icons.devices_other, 'Approve a device…'),
+                      ),
+                  ],
                   if (s.isMain && lib.serverEnabled)
                     PopupMenuItem(
                       value: 'sync',
@@ -463,6 +505,12 @@ class _ServerCard extends StatelessWidget {
         );
         final r = await servers.test(server);
         messenger.showSnackBar(SnackBar(content: Text(r.message)));
+      case 'code':
+        final model = Provider.of<ServerVideosModel?>(context, listen: false);
+        if (model != null) await signInWithCode(context, servers, model, server);
+      case 'approve':
+        final model = Provider.of<ServerVideosModel?>(context, listen: false);
+        if (model != null) await showApproveDevice(context, model, server);
       case 'sync':
         await lib.syncServer();
       case 'reader-sync':

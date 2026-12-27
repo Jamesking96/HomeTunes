@@ -47,6 +47,22 @@ class FakeJellyfin {
   });
 }
 
+/// A server that takes [slow] over any page bigger than [most].
+MockClient slowServer(int total, {required int most, required List<Map<String, String>> asked}) => MockClient((r) async {
+      final q = r.url.queryParameters;
+      asked.add(q);
+      final start = int.parse(q['startIndex']!), limit = int.parse(q['limit']!);
+      if (limit > most) await Future<void>.delayed(const Duration(milliseconds: 400));
+      return http.Response(
+        jsonEncode({
+          'Items': [for (var i = start; i < total && i < start + limit; i++) {'Id': '$i', 'Name': 'Item $i'}],
+          'TotalRecordCount': total,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
 void main() {
   late Directory dir;
   late Storage storage;
@@ -75,6 +91,35 @@ void main() {
       cache.items(c, serverId: 'srv', key: 'music-songs', parentId: 'music', types: const ['Audio'], fields: fields);
 
   List<String> names(List<Map<String, dynamic>> l) => [for (final j in l) j['Name'] as String];
+
+  group('a page the server takes too long over (0.2.35, on the test TV, 27 Dec)', () {
+    JellyfinClient client(MockClient m) => JellyfinClient(
+        baseUrl: 'http://10.0.0.5:8096', deviceId: 'dev', token: 't', userId: 'u', httpClient: m, listTimeout: const Duration(milliseconds: 100));
+
+    test('is asked for again in smaller pages, and nothing is missed or doubled', () async {
+      final asked = <Map<String, String>>[];
+      final all = await client(slowServer(230, most: 40, asked: asked)).items(parentId: 'films', types: const ['Movie'], pageSize: 200);
+      expect([for (final x in all) x['Id']], [for (var i = 0; i < 230; i++) '$i']);
+      expect([for (final q in asked) (q['startIndex'], q['limit'])].take(3), [('0', '200'), ('0', '40'), ('40', '40')]);
+    });
+
+    test('and still too long: says so, not that there was no answer', () async {
+      final asked = <Map<String, String>>[];
+      await expectLater(
+        client(slowServer(230, most: 1, asked: asked)).items(parentId: 'films', types: const ['Movie'], pageSize: 200),
+        throwsA(isA<JellyfinException>().having((e) => e.message, 'message', contains('taking too long')).having((e) => e.timedOut, 'timedOut', isTrue)),
+      );
+      expect(asked, hasLength(2)); // once more, not for ever
+    });
+
+    test('lists with the cast are asked for in smaller pages', () async {
+      server.put('a', 'A', clock);
+      await read(fields: const ['Overview', 'People']);
+      expect(server.asked.single['limit'], '${JellyfinReadCache.castPage}');
+      await read();
+      expect(server.asked.last['limit'], '${JellyfinReadCache.fullPage}');
+    });
+  });
 
   test('the first read is full; a quiet re-read asks for the light list and changes only, and gets the same', () async {
     final old = clock.subtract(const Duration(days: 30));

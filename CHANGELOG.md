@@ -4,6 +4,31 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
+## 0.2.36 (27 December 2026)
+
+Everything from 0.2.35 and 0.2.36.
+
+### Setting up a new device
+- **Set up from another device:** in **Settings › Servers** on a new TV, phone or PC. On one that's already
+  signed in, choose **Set up a new device**, check both show the same digits, tick what to send, and the new
+  one is signed in to your servers. Nothing to type.
+- **Profiles** the new device doesn't have are made there, with their name, colour, icon and PIN.
+- It works only on your home network, and what's sent is encrypted. The new device gets sign-ins of its own
+  for Jellyfin and Audiobookshelf, not your passwords. (A Subsonic server's password is sent, encrypted.)
+
+### Signing in to Jellyfin is quicker
+- **Sign in with a code:** a new TV, phone or PC shows six digits, and you approve them on a device that's
+  already signed in. No user name or password to type. In **Settings › Servers**, it's in **Add a server** and
+  in a Jellyfin server's **⋮** menu.
+- **Approve a device…** in the same menu is where you type the digits another device shows. Jellyfin's
+  own website (your user picture › **Quick Connect**) works too.
+- **Add a server** lists the Jellyfin servers it finds on your home network, so there's no address to type.
+
+### Reading a big Jellyfin library
+- Fixed "No answer" while reading a big library, which could leave a new device with nothing in Videos.
+  HomeTunes waits longer, asks for less at a time, and reads your videos before your music the first time.
+- A password the server turns down is sent once, not over and over.
+
 ## 0.2.34 (24 December 2026)
 
 Everything from 0.2.29 to 0.2.34, which weren't released on their own.

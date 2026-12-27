@@ -661,6 +661,21 @@ void main() {
       expect(again.okFor(entry), isTrue);
     });
 
+    test('a password turned down is sent once, and not again until asked (0.2.35)', () async {
+      await servers.update(entry, password: 'wrong');
+      await model.sync(entry);
+      int tries() => server.requests.where((r) => r.contains('AuthenticateByName')).length;
+      expect(tries(), 1);
+      expect(model.okFor(entry), isFalse);
+      await model.syncAll(); // the half-hourly read
+      await expectLater(model.signedIn(entry), throwsA(isA<JellyfinException>()));
+      expect(tries(), 1);
+      await servers.update(entry, password: 'sesame');
+      await model.sync(entry); // Sync now
+      expect(tries(), 2);
+      expect(model.okFor(entry), isTrue);
+    });
+
     test('marked not watched on another device: not watched here either (0.2.30)', () async {
       await model.sync(entry);
       final id = 'jf:${entry.id}:film1';

@@ -199,7 +199,8 @@ server at a time**; to switch to another Subsonic server you've added, use its *
 works now.
 
 **Videos from Jellyfin.** Add your Jellyfin server under **Videos** (for example
-`http://192.168.0.10:8096`, with your Jellyfin user name and password) and leave its switch on.
+`http://192.168.0.10:8096`; servers found on your home network are listed to choose from), sign in
+with a code or your Jellyfin user name and password, and leave its switch on.
 HomeTunes signs in and its films and series show in the **Videos** tab alongside your own, with
 their seasons, episodes and pictures. They play straight from the server; if a device can't play
 a file as it is, HomeTunes asks the server for a copy it can play. Where you stop, and what you've
@@ -208,6 +209,28 @@ how many videos it has, when it was last read and how long that took; its **⋮*
 **Libraries…**, **Playlists…** and **Sign out on this device** (it stays signed out until you press
 **Sync now**). When the server is off, its videos still
 show but won't play until it's back. Audiobooks from Jellyfin are coming later.
+
+**Setting up a new device from one you already use.** With both on the same home network:
+1. On the new device, open **Settings › Servers** and choose **Set up from another device**.
+2. On the one that's signed in, open **Settings › Servers**, choose **Set up a new device**, then pick
+   the new one from the list.
+3. Check both screens show the same six digits and choose **They match** on both. If they're different, stop.
+4. Tick the servers and profiles to send and choose **Send**.
+
+The new device is signed in to your servers, and profiles it doesn't have are made with their name,
+colour, icon and PIN. Playlists and edits aren't sent: use a backup for those. Jellyfin and
+Audiobookshelf give it a sign-in of its own, so your password isn't copied; a Subsonic server needs
+the password, which is sent encrypted. **Audiobookshelf:** if HomeTunes isn't opened on the new
+device for about a month, its sign-in may run out and it needs setting up again. If you're setting up
+a PC, Windows may ask whether HomeTunes may use the network: choose **Allow**.
+
+**Signing in with a code.** Instead of typing your password on each device, choose **Sign in with a
+code** when you add your Jellyfin server (or in its **⋮** menu). The device shows six digits. On a
+device that's already signed in, open **Settings › Servers**, the Jellyfin server's **⋮** menu,
+**Approve a device…**, and type them in; or use Jellyfin's website (your user picture › **Quick
+Connect**). The new device signs in by itself as the same user. Only approve a code you can see on
+your own device. With profiles on, each person signs in with a code of their own. Quick Connect has
+to be on in Jellyfin's dashboard (it is unless someone switched it off).
 
 **Music from Jellyfin.** Switch the same Jellyfin server on under **Music** too, and its songs join
 your library with their albums, artists and covers, and play straight from the server. If your

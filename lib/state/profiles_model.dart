@@ -334,6 +334,18 @@ class ProfilesModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// With profiles off: who this device's things will belong to once they're switched on, made now
+  /// as [name] unless they were kept from someone before (setting up from another device, 0.2.36).
+  Future<Profile> keepHereAs({required String name, int? colour, String icon = 'person'}) async {
+    if (byId(last) case final kept?) return kept;
+    final p = Profile(id: _nextId(), name: _cleanName(name), colour: colour ?? nextColour(), icon: icon);
+    profiles = [...profiles, p];
+    last = p.id;
+    await _save();
+    notifyListeners();
+    return p;
+  }
+
   Future<void> _clearDataFolder() async {
     for (final f in personalFiles) {
       await data.remove(f);
