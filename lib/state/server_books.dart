@@ -34,7 +34,7 @@ import '../models/track.dart';
 import '../services/abs_client.dart';
 import '../services/book_sidecar.dart' show htmlToText;
 import '../services/secret_store.dart';
-import '../services/server_probe.dart' show candidateUrls;
+import '../services/server_probe.dart' show candidateUrls, probeServer;
 import '../services/storage.dart';
 import '../services/subsonic_client.dart' show isPlainHttpToInternet;
 import 'library_model.dart';
@@ -99,6 +99,10 @@ class _ServerState {
   /// Signed out by the user on this device (0.2.30): left alone until they ask.
   bool signedOut = false;
 
+  /// The sign-in was handed over by another device (0.2.36): there's no password here to sign in
+  /// again with once it runs out.
+  bool handed = false;
+
   /// The books as last read, by item id.
   Map<String, _Item> items = {};
 
@@ -114,6 +118,7 @@ class _ServerState {
         if (hidden.isNotEmpty) 'hidden': hidden.toList()..sort(),
         if (syncedMs != null) 'syncedMs': syncedMs,
         if (signedOut) 'signedOut': true,
+        if (handed) 'handed': true,
         'items': {for (final e in items.entries) e.key: e.value.toJson()},
         // [pending] has its own small file since 0.2.12 (ServerBooksModel.pendingFileName).
       };
@@ -127,6 +132,7 @@ class _ServerState {
     s.hidden = {for (final h in (j['hidden'] is List ? j['hidden'] as List : const [])) if (h is String) h};
     s.syncedMs = j['syncedMs'] as int?;
     s.signedOut = j['signedOut'] == true;
+    s.handed = j['handed'] == true;
     final items = j['items'];
     if (items is Map) {
       for (final e in items.entries) {
@@ -165,6 +171,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
         _makeHttp = httpClient {
     _known = {for (final s in servers.all) s.id: s};
     servers.addListener(_onServers);
+    servers.signInChecks[ServerType.audiobookshelf] = _signInProblem;
     library.remoteBooks = this;
     listening?.onPlaceSaved = _placeSaved;
   }
@@ -351,7 +358,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
   _ServerState _of(String id) => _state[id] ??= _ServerState();
 
   /// The key the server's refresh token is kept under in protected storage.
-  static String refreshKey(ServerEntry s) => 'abs-refresh:${s.username.trim()}@${s.url.trim().toLowerCase()}';
+  static String refreshKey(ServerEntry s) => _refreshKeyFor(s.url, s.username);
 
   // ---- status, for Settings › Servers ----
 
@@ -526,6 +533,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
         final st = _of(cur.id);
         st.base = null;
         st.userId = null;
+        st.handed = false;
         if (_isBookServer(cur)) unawaited(sync(cur));
       } else if (_isBookServer(cur) && !_isBookServer(old)) {
         unawaited(sync(cur));
@@ -576,6 +584,48 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
     await _savePending();
   }
 
+  /// Test connection with the sign-in this device has: null when it works, else why not.
+  Future<String?> _signInProblem(ServerEntry s) async {
+    try {
+      await (await _signedIn(s)).libraries();
+      return null;
+    } on AbsException catch (e) {
+      return e.message;
+    }
+  }
+
+  // ---- sign-ins handed over by another device (0.2.36, state/device_setup.dart) ----
+
+  /// By refresh key: taken up by the next sign-in to that server as that user.
+  final Map<String, ({String base, String refresh})> _held = {};
+
+  static String _refreshKeyFor(String url, String username) => 'abs-refresh:${username.trim()}@${url.trim().toLowerCase()}';
+
+  /// Keeps a sign-in ready for the server at [url], before it's added or changed in the list
+  /// (which reads it at once).
+  void holdSignIn(String url, String username, {required String base, required String refresh}) =>
+      _held[_refreshKeyFor(url, username)] = (base: base, refresh: refresh);
+
+  /// The address of the Audiobookshelf server at [url] that answers this device, or null.
+  Future<String?> baseThatAnswers(String url) async {
+    final r = await probeServer(ServerType.audiobookshelf, url, client: _makeHttp?.call());
+    return r.ok ? r.url : null;
+  }
+
+  /// Keeps a sign-in for someone not using HomeTunes now ([personal]: their profile's folder).
+  static Future<void> putSignIn(Storage personal, SecretStore? secrets,
+      {required String id, required String url, required String username, required String base, required String refresh}) async {
+    final j = await personal.read(fileName);
+    final all = j is Map && j['servers'] is Map ? j['servers'] as Map : const {};
+    final old = all[id] is Map ? {...all[id] as Map} : <Object?, Object?>{};
+    old.remove('signedOut');
+    await secrets?.write(_refreshKeyFor(url, username), refresh);
+    await personal.write(fileName, {
+      if (j is Map) ...j,
+      'servers': {...all, id: {...old, 'base': base, 'handed': true}},
+    });
+  }
+
   // ---- signing in ----
 
   AbsClient _newClient(String base) => AbsClient(baseUrl: base, httpClient: _makeHttp?.call());
@@ -595,6 +645,16 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
 
   Future<AbsClient> _signIn(ServerEntry s, {required bool fresh}) async {
     final st = _of(s.id);
+    if (_held.remove(refreshKey(s)) case final held?) {
+      _clients.remove(s.id)?.close();
+      _signIns.remove(s.id);
+      st
+        ..base = held.base
+        ..handed = true
+        ..signedOut = false;
+      await secrets?.write(refreshKey(s), held.refresh);
+      await _save();
+    }
     if (st.signedOut) throw const AbsException(_signedOutText);
     if (!fresh) {
       final c = _clients[s.id], si = _signIns[s.id];
@@ -616,6 +676,10 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
       throw const AbsException('Add the user name and password for this server with Edit… to sign in.');
     }
     final password = await servers.passwordOf(s);
+    if (password.isEmpty && st.handed) {
+      throw const AbsException('This device\'s sign-in has run out. Set it up from another device again, or use Edit… to type the password.',
+          fromServer: true, status: 401);
+    }
     AbsException? last;
     for (final base in candidateUrls(s.url)) {
       // The password never goes over plain http to an address on the internet.
@@ -629,6 +693,7 @@ class ServerBooksModel extends ChangeNotifier implements RemoteBookSource, Serve
       final c = _newClient(base);
       try {
         final r = await c.signIn(s.username.trim(), password);
+        st.handed = false;
         return await _keep(s, c, r, base);
       } on AbsException catch (e) {
         c.close();

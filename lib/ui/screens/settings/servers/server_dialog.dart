@@ -55,6 +55,9 @@ class _ServerDialogState extends State<_ServerDialog> {
   String? _message;
   bool _messageOk = false;
 
+  /// The Jellyfin servers that answered on the home network (0.2.35).
+  List<FoundServer> _found = const [];
+
   ServerEntry? get _editing => widget.editing;
 
   /// Profiles are on and this is one of the device's servers (not the main music server, whose
@@ -86,6 +89,12 @@ class _ServerDialogState extends State<_ServerDialog> {
     _uses = e == null
         ? _defaultUses(_type)
         : (e.isMain ? {MediaKind.music, if (_lib.serverBooks) MediaKind.audiobooks} : {...e.uses});
+    if (e == null) {
+      final have = {for (final s in widget.servers.all) s.url.trim().toLowerCase()};
+      widget.servers.find().then((f) {
+        if (mounted) setState(() => _found = [for (final s in f) if (!have.contains(s.url.toLowerCase())) s]);
+      });
+    }
     if (e != null && !e.isMain) {
       // The saved password, so it can be shown and kept.
       widget.servers.passwordOf(e).then((p) {
@@ -116,10 +125,31 @@ class _ServerDialogState extends State<_ServerDialog> {
       _working = true;
       _message = null;
     });
-    final r = await widget.servers.probe(_type, _url.text, username: _user.text.trim(), password: _pass.text);
+    // Nothing changed on a server signed in to without a password: the sign-in it has is tried.
+    final e = _editing;
+    final same = e != null && !e.isMain && _pass.text.isEmpty && _type == e.type && _url.text.trim() == e.url && _user.text.trim() == e.username;
+    final r = same
+        ? await widget.servers.check(e)
+        : await widget.servers.probe(_type, _url.text, username: _user.text.trim(), password: _pass.text);
     if (!mounted) return;
     setState(() => _working = false);
     _say(r.message, ok: r.ok);
+  }
+
+  /// Signs in with a code instead of a user name and password, then saves the server (0.2.35).
+  Future<void> _useCode(ServerVideosModel model) async {
+    if (_url.text.trim().isEmpty) return _say('Type or choose the server\'s address first.', ok: false);
+    if (_uses.isEmpty) return _say('Tick at least one thing to use it for.', ok: false);
+    setState(() => _message = null);
+    final r = await showCodeSignIn(context, model, _url.text);
+    if (r == null || !mounted) return;
+    model.holdCode(_url.text, r);
+    _user.text = r.username;
+    _pass.text = '';
+    final before = {for (final s in widget.servers.all) s.id};
+    await _save();
+    final saved = widget.servers.all.where((s) => _editing == null ? !before.contains(s.id) : s.id == _editing!.id).firstOrNull;
+    if (saved != null) await model.finishCode(saved);
   }
 
   Future<void> _save() async {
@@ -176,6 +206,8 @@ class _ServerDialogState extends State<_ServerDialog> {
         ),
         password: _pass.text,
       );
+      if (!mounted) return;
+      if (_pass.text.isNotEmpty) Provider.of<ServerVideosModel?>(context, listen: false)?.passwordChanged(widget.servers.byId(_editing!.id)!);
     }
     if (!mounted) return;
     setState(() => _working = false);
@@ -187,6 +219,7 @@ class _ServerDialogState extends State<_ServerDialog> {
   Widget build(BuildContext context) {
     final editingMain = _editing?.isMain ?? false;
     final willStream = _type.streams && (_isMain);
+    final byCode = _type == ServerType.jellyfin ? Provider.of<ServerVideosModel?>(context, listen: false) : null;
     return AlertDialog(
       title: Text(_editing == null ? 'Add a server' : 'Edit ${_editing!.name}'),
       content: SizedBox(
@@ -246,6 +279,22 @@ class _ServerDialogState extends State<_ServerDialog> {
                   style: TextStyle(fontSize: 12, color: AppColors.textDim),
                 ),
               ),
+              if (_type == ServerType.jellyfin && _found.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text('Found on your network', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final f in _found)
+                  ListTile(
+                    key: ValueKey('found-${f.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(_url.text == f.url ? Icons.check_circle_outline : Icons.dns_outlined),
+                    title: Text(f.name),
+                    subtitle: Text(f.url),
+                    onTap: () => setState(() {
+                      _url.text = f.url;
+                      if (_name.text.trim().isEmpty) _name.text = f.name;
+                    }),
+                  ),
+              ],
               const SizedBox(height: 8),
               TvTextField(field: TextField(
                 key: const ValueKey('server-name'),
@@ -263,6 +312,22 @@ class _ServerDialogState extends State<_ServerDialog> {
               )),
               // (0.1.17) Plain http outside the home network: the sign-in could be read on the way.
               if (isPlainHttpToInternet(_url.text)) _HttpWarning(tryHttps: !_url.text.trim().startsWith('http://')),
+              if (byCode != null) ...[
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  key: const ValueKey('server-code'),
+                  icon: const Icon(Icons.pin_outlined),
+                  label: const Text('Sign in with a code'),
+                  onPressed: _working ? null : () => unawaited(_useCode(byCode)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'No password to type: approve the code on a device that\'s already signed in. Or use your user name and password:',
+                    style: TextStyle(fontSize: 12, color: AppColors.textDim),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               TvTextField(field: TextField(
                 key: const ValueKey('server-user'),

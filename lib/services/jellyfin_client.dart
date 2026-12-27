@@ -24,6 +24,10 @@ import 'package:http/http.dart' as http;
 
 import 'subsonic_client.dart' show hideSecrets;
 
+/// A sign-in by code (Quick Connect, 0.2.35): the digits to show, and the secret that fetches the
+/// sign-in once they're approved (never shown, saved or logged).
+typedef QuickConnectCode = ({String code, String secret});
+
 /// Something went wrong talking to the server. [message] is a sentence for the user and never
 /// holds the token.
 class JellyfinException implements Exception {
@@ -34,7 +38,10 @@ class JellyfinException implements Exception {
 
   /// The HTTP status, when the server answered.
   final int? status;
-  const JellyfinException(this.message, {this.fromServer = false, this.status});
+
+  /// It was given its time and didn't answer (0.2.35).
+  final bool timedOut;
+  const JellyfinException(this.message, {this.fromServer = false, this.status, this.timedOut = false});
 
   /// The sign-in is no longer accepted (signed out on the server, or the password changed).
   bool get signedOut => status == 401;
@@ -116,6 +123,7 @@ class JellyfinClient {
     this.userId,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 20),
+    this.listTimeout = const Duration(seconds: 60),
   })  : baseUrl = _trim(baseUrl),
         _http = httpClient ?? http.Client(),
         _ownsHttp = httpClient == null;
@@ -135,6 +143,11 @@ class JellyfinClient {
   String? userId;
 
   final Duration timeout;
+
+  /// How long a page of a library may take (0.2.35). The server works these out on the spot: on
+  /// 27 Dec 2026 the first 500 films with their casts took it over 20 seconds while it was also
+  /// reading music for the test TV, and the whole read failed with "No answer".
+  final Duration listTimeout;
   final http.Client _http;
   final bool _ownsHttp;
 
@@ -208,7 +221,9 @@ class JellyfinClient {
   }
 
   /// [jpeg]: a picture to upload instead of a [body] (Jellyfin takes them as base64 text).
-  Future<http.Response> _send(String method, Uri u, {Object? body, List<int>? jpeg}) async {
+  /// [listWait]: a page of a library, which gets [listTimeout].
+  Future<http.Response> _send(String method, Uri u, {Object? body, List<int>? jpeg, bool listWait = false}) async {
+    final wait = listWait ? listTimeout : timeout;
     final headers = {
       ..._jsonHeaders,
       if (jpeg != null) 'Content-Type': 'image/jpeg' else if (body != null) 'Content-Type': 'application/json',
@@ -221,9 +236,12 @@ class JellyfinClient {
       } else if (body != null) {
         req.body = jsonEncode(body);
       }
-      res = await http.Response.fromStream(await _http.send(req).timeout(timeout)).timeout(timeout);
+      res = await http.Response.fromStream(await _http.send(req).timeout(wait)).timeout(wait);
     } on TimeoutException {
-      throw JellyfinException('No answer from $baseUrl.');
+      throw JellyfinException(
+        listWait ? 'The Jellyfin server is taking too long to answer. Try Sync now again.' : 'No answer from $baseUrl.',
+        timedOut: true,
+      );
     } catch (e) {
       throw JellyfinException('Couldn\'t reach $baseUrl (${hideSecrets('$e')}).');
     }
@@ -249,8 +267,8 @@ class JellyfinClient {
   /// Static, so the isolate is handed only the bytes, never this client.
   static Future<Object?> _decodeInBackground(Uint8List bytes) => Isolate.run(() => jsonDecode(utf8.decode(bytes)));
 
-  Future<Object?> _json(String method, Uri u, {Object? body}) async {
-    final res = await _send(method, u, body: body);
+  Future<Object?> _json(String method, Uri u, {Object? body, bool listWait = false}) async {
+    final res = await _send(method, u, body: body, listWait: listWait);
     if (res.bodyBytes.isEmpty) return null;
     try {
       final bytes = res.bodyBytes;
@@ -293,6 +311,48 @@ class JellyfinClient {
       serverId: (j['ServerId'] as String?) ?? '',
       serverName: null,
     );
+  }
+
+  // ---- signing in with a code (Quick Connect, 0.2.35) ----
+
+  static const _notACode = JellyfinException('The server answered, but not like a Jellyfin server giving a code.', fromServer: true);
+
+  /// Whether the server lets devices sign in with a code.
+  Future<bool> quickConnectEnabled() async => await _json('GET', uri('/QuickConnect/Enabled')) == true;
+
+  /// Asks for a code for this device.
+  Future<QuickConnectCode> startQuickConnect() async {
+    final j = await _json('POST', uri('/QuickConnect/Initiate'));
+    if (j is! Map || j['Code'] is! String || j['Secret'] is! String) throw _notACode;
+    return (code: j['Code'] as String, secret: j['Secret'] as String);
+  }
+
+  /// Whether the code [secret] came with has been approved. A 404 once the server has forgotten it.
+  Future<bool> quickConnectApproved(String secret) async {
+    final j = await _json('GET', uri('/QuickConnect/Connect', {'secret': secret}));
+    return j is Map && j['Authenticated'] == true;
+  }
+
+  /// Fetches the sign-in for an approved code: this device's own, as the user who approved it.
+  Future<({JellyfinSignIn signIn, String username})> finishQuickConnect(String secret) async {
+    final j = await _json('POST', uri('/Users/AuthenticateWithQuickConnect'), body: {'Secret': secret});
+    final user = j is Map ? j['User'] : null;
+    if (j is! Map || j['AccessToken'] is! String || user is! Map || user['Id'] is! String || user['Name'] is! String) throw _notACode;
+    return (
+      signIn: JellyfinSignIn(token: j['AccessToken'] as String, userId: user['Id'] as String, serverId: (j['ServerId'] as String?) ?? ''),
+      username: user['Name'] as String,
+    );
+  }
+
+  /// Approves another device's [code]: it's signed in as this client's user.
+  Future<void> approveQuickConnect(String code) async {
+    if (token == null) throw const JellyfinException('Not signed in to the Jellyfin server yet.');
+    try {
+      if (await _json('POST', uri('/QuickConnect/Authorize', {'code': code, 'userId': userId})) == true) return;
+    } on JellyfinException catch (e) {
+      if (e.status != 404) rethrow;
+    }
+    throw const JellyfinException('The server doesn\'t know that code. Check the digits, or get a new code on the other device.', fromServer: true, status: 404);
   }
 
   /// Signs this device out on the server (the token stops working). Never throws.
@@ -461,6 +521,9 @@ class JellyfinClient {
   /// Faster reads (Part 8, 14 Dec 2026): [light] asks only for each item's id, name and this
   /// user's place (no details or pictures), to see what's there; [changedSince] only items the
   /// server saved since then; [ids] only those items.
+  ///
+  /// A page the server can't manage in [listTimeout] is asked for once more, a fifth of the size
+  /// (0.2.35), and the rest stay that size.
   Future<List<Map<String, dynamic>>> items({
     required String parentId,
     required List<String> types,
@@ -474,28 +537,39 @@ class JellyfinClient {
     final u = _need();
     final out = <Map<String, dynamic>>[];
     var start = 0;
+    var size = pageSize;
+    var smaller = false;
     while (true) {
-      final j = await _json(
-        'GET',
-        uri('/Items', {
-          'userId': u,
-          'parentId': ids == null ? parentId : null,
-          'ids': ids,
-          'recursive': 'true',
-          'includeItemTypes': types,
-          'excludeLocationTypes': 'Virtual',
-          'fields': light ? null : fields,
-          'minDateLastSaved': changedSince?.toUtc().toIso8601String(),
-          'enableUserData': 'true',
-          if (light) 'enableImages': 'false',
-          'enableImageTypes': light ? null : 'Primary,Thumb,Backdrop',
-          'imageTypeLimit': light ? null : '1',
-          'sortBy': 'SortName',
-          'startIndex': '$start',
-          'limit': '$pageSize',
-          'enableTotalRecordCount': 'true',
-        }),
-      );
+      final Object? j;
+      try {
+        j = await _json(
+          'GET',
+          uri('/Items', {
+            'userId': u,
+            'parentId': ids == null ? parentId : null,
+            'ids': ids,
+            'recursive': 'true',
+            'includeItemTypes': types,
+            'excludeLocationTypes': 'Virtual',
+            'fields': light ? null : fields,
+            'minDateLastSaved': changedSince?.toUtc().toIso8601String(),
+            'enableUserData': 'true',
+            if (light) 'enableImages': 'false',
+            'enableImageTypes': light ? null : 'Primary,Thumb,Backdrop',
+            'imageTypeLimit': light ? null : '1',
+            'sortBy': 'SortName',
+            'startIndex': '$start',
+            'limit': '$size',
+            'enableTotalRecordCount': 'true',
+          }),
+          listWait: true,
+        );
+      } on JellyfinException catch (e) {
+        if (!e.timedOut || smaller) rethrow;
+        smaller = true;
+        size = size ~/ 5 < 1 ? 1 : size ~/ 5;
+        continue;
+      }
       final page = j is Map && j['Items'] is List ? j['Items'] as List : const [];
       final total = j is Map && j['TotalRecordCount'] is int ? j['TotalRecordCount'] as int : out.length + page.length;
       for (final x in page) {
@@ -503,7 +577,7 @@ class JellyfinClient {
       }
       start += page.length;
       onProgress?.call(start, total);
-      if (page.isEmpty || page.length < pageSize || start >= total) break;
+      if (page.isEmpty || page.length < size || start >= total) break;
     }
     return out;
   }

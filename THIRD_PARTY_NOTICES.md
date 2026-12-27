@@ -96,6 +96,7 @@ and `HOMETUNES_CHANGES.md` in each folder describes what HomeTunes changed.
 | [file_picker](https://pub.dev/packages/file_picker) | 13.1.0 | MIT | Miguel Ruivo |
 | [permission_handler_android](https://pub.dev/packages/permission_handler_android) | 14.1.0 | MIT | Baseflow |
 | [provider](https://pub.dev/packages/provider) | 6.1.5+1 | MIT | Remi Rousselet |
+| [cryptography](https://pub.dev/packages/cryptography) (Set up from another device, 0.2.36) | 2.9.0 | Apache 2.0 | Gohilla |
 | [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage) | 11.2.0 | BSD 3-Clause | German Saprykin |
 | [path_provider](https://pub.dev/packages/path_provider) | 2.1.6 | BSD 3-Clause | The Flutter Authors |
 | [package_info_plus](https://pub.dev/packages/package_info_plus) | 10.2.1 | BSD 3-Clause | The Chromium Authors |

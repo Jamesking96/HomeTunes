@@ -74,6 +74,11 @@ class JellyfinReadCache {
   static const fullPage = 500;
   static const lightPage = 2000;
 
+  /// Full items with their cast (films and series): the server takes far longer over each, so
+  /// fewer at once (0.2.35).
+  static const castPage = 100;
+  static int pageFor(List<String> fields) => fields.contains('People') ? castPage : fullPage;
+
   /// Items asked for by id at once.
   static const idsAtOnce = 100;
 
@@ -133,7 +138,7 @@ class JellyfinReadCache {
     final started = now();
     final k = await _load(name);
     if (k == null || k.ask != ask || started - k.fullMs > fullEvery.inMilliseconds || started < k.sinceMs) {
-      final all = await c.items(parentId: parentId, types: types, fields: fields, pageSize: fullPage, onProgress: onProgress);
+      final all = await c.items(parentId: parentId, types: types, fields: fields, pageSize: pageFor(fields), onProgress: onProgress);
       _kept[name] = _Kept(ask: ask, fullMs: started, sinceMs: started, items: {
         for (final j in all)
           if (j['Id'] is String) j['Id'] as String: j,
@@ -148,7 +153,7 @@ class JellyfinReadCache {
       parentId: parentId,
       types: types,
       fields: fields,
-      pageSize: fullPage,
+      pageSize: pageFor(fields),
       changedSince: DateTime.fromMillisecondsSinceEpoch(k.sinceMs - margin.inMilliseconds),
     );
     final byId = {...k.items};
