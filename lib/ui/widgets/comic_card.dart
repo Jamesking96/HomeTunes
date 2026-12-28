@@ -9,20 +9,23 @@ import 'package:provider/provider.dart';
 
 import '../../models/comic.dart';
 import '../../state/comics_model.dart';
+import '../../state/library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
+import 'quick_links.dart';
 import 'selectable_title.dart';
 
 /// A comic cover's height for its width.
 const comicCoverRatio = 1.5;
 
 class ComicCover extends StatelessWidget {
-  const ComicCover({super.key, required this.cover, required this.name, required this.width});
+  const ComicCover({super.key, required this.cover, required this.name, required this.width, this.radius = 6});
   final String? cover;
 
   /// Shown when there's no picture.
   final String name;
   final double width;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +43,7 @@ class ComicCover extends StatelessWidget {
     );
     final file = cover;
     return ClipRRect(
-      borderRadius: AppShape.circular(6),
+      borderRadius: AppShape.circular(radius),
       child: SizedBox(
         width: width,
         height: width * comicCoverRatio,
@@ -188,32 +191,41 @@ class ComicSeriesCard extends StatelessWidget {
       finished: allDone,
       favourite: fav,
       onTap: () => nav.openComicSeries(series.key),
-      onMenu: (at) => _menu(context, at, [
-        ('open', Icons.open_in_new, 'Open', () => nav.openComicSeries(series.key)),
-        ('read', Icons.menu_book, readLabel(comics, series), () => nav.readComic(series, comics.nextIn(series))),
-        (
-          'favourite',
-          fav ? Icons.favorite : Icons.favorite_border,
-          fav ? 'Remove from favourites' : 'Add to favourites',
-          () => comics.setFavourite(series, !fav),
-        ),
-        (
-          'finished',
-          allDone ? Icons.remove_done : Icons.done_all,
-          allDone ? 'Mark all as not finished' : 'Mark all as finished',
-          () => comics.setFinished(series.all, !allDone),
-        ),
-        ('copy', Icons.content_copy, 'Copy title', () => copyTitle(context, series.name)),
-      ]),
+      onMenu: (at) {
+        final lib = context.read<LibraryModel>();
+        final link = QuickLink(QuickLinkKind.comic, series.key, series.name);
+        final inSidebar = lib.isQuickLink(link.kind, link.id);
+        _menu(context, at, [
+          ('open', Icons.open_in_new, 'Open', () => nav.openComicSeries(series.key)),
+          ('read', Icons.menu_book, readLabel(comics, series), () => nav.readComic(series, comics.nextIn(series))),
+          (
+            'favourite',
+            fav ? Icons.favorite : Icons.favorite_border,
+            fav ? 'Remove from favourites' : 'Add to favourites',
+            () => comics.setFavourite(series, !fav),
+          ),
+          ('sidebar', quickLinkMenuIcon(inSidebar), quickLinkMenuText(inSidebar), () => lib.toggleQuickLink(link)),
+          (
+            'finished',
+            allDone ? Icons.remove_done : Icons.done_all,
+            allDone ? 'Mark all as not finished' : 'Mark all as finished',
+            () => comics.setFinished(series.all, !allDone),
+          ),
+          ('copy', Icons.content_copy, 'Copy title', () => copyTitle(context, series.name)),
+        ]);
+      },
     );
   }
 }
 
 /// One volume, chapter, issue or extra, on its series' page.
 class ComicBookCard extends StatelessWidget {
-  const ComicBookCard({super.key, required this.book, required this.series});
+  const ComicBookCard({super.key, required this.book, required this.series, this.alone = false});
   final ComicBook book;
   final ComicSeries series;
+
+  /// Away from its series' page (Search): the series' name is on it too.
+  final bool alone;
 
   @override
   Widget build(BuildContext context) {
@@ -226,8 +238,10 @@ class ComicBookCard extends StatelessWidget {
     return _Card(
       key: ValueKey('comic-book:${book.id}'),
       cover: book.cover,
-      title: book.numberLabel ?? book.title,
-      line: place != null
+      title: alone ? series.name : book.numberLabel ?? book.title,
+      line: alone
+          ? book.label
+          : place != null
           ? 'Page ${place.page + 1} of ${place.pages}'
           : book.number == null || book.title.isEmpty
               ? year

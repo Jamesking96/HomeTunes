@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hometunes/models/quick_link.dart';
 import 'package:hometunes/models/track.dart';
 import 'package:hometunes/services/storage.dart';
 import 'package:hometunes/state/bookmarks_model.dart';
@@ -80,11 +81,13 @@ void main() {
       await comics.setFinished(comics.byKey('s|Night Harbour')!.books.take(4), true);
       await comics.setFinished(comics.byKey('s|Salt and Smoke')!.books, true);
       await comics.setFavourite(comics.byKey('s|The Glass Orchard')!, true);
+      await comics.savePlace(comics.byKey('s|The Glass Orchard')!.books[2], page: 11, pages: 24);
     });
     final lib = LibraryModel(storage)
       ..tracks = [
         Track(id: 'local:a', source: TrackSource.local, title: 'A', artist: 'The Lanterns', album: 'First Light', albumArtist: 'The Lanterns'),
       ];
+    await tester.runAsync(() => lib.addQuickLink(const QuickLink(QuickLinkKind.comic, 's|The Glass Orchard', 'The Glass Orchard')));
     final player = PlayerModel(lib, engine: FakeAudioEngine());
     final key = GlobalKey();
 
@@ -133,6 +136,13 @@ void main() {
     addTearDown(tester.view.reset);
     const pc = Size(1280, 860), phone = Size(360, 780);
     var nav = await show(pc, comics);
+    await shoot('comics-pc-home');
+    nav.selectTab(1);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField).hitTestable().first, 'harbour');
+    await shoot('comics-pc-search');
+    await tester.enterText(find.byType(TextField).hitTestable().first, 'orchard 3');
+    await shoot('comics-pc-search-book');
     nav.selectTab(AppNav.comicsTab);
     await shoot('comics-pc');
     nav.openComicSeries('s|The Glass Orchard');

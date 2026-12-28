@@ -393,14 +393,14 @@ Library, Audiobooks and Videos each keep their own, and each device keeps its ow
 is in **Settings › Music**, **Audiobooks** and **Videos** (on a TV, there).
 
 **Quick links:** you can add your own shortcuts to the sidebar, under the favourites. Click the
-bookmark button at the top of an album, artist, audiobook, playlist or video collection, or
-right-click an album, audiobook, playlist, collection or video and choose **Add to sidebar**
+bookmark button at the top of an album, artist, audiobook, playlist, video collection or Digital
+Books series, or right-click an album, audiobook, playlist, collection, video or Digital Books series and choose **Add to sidebar**
 (this works on the playlists in the sidebar too). To take one off,
 right-click it in the sidebar and choose **Remove from sidebar** (or click the bookmark button
 again). Quick links only show on a computer, where there's a sidebar.
 
-- **Home:** **Jump back in** at the top shows what you were last doing, newest first: videos and
-  audiobooks you're part-way through, and the albums, playlists and artists you last played. The
+- **Home:** **Jump back in** at the top shows what you were last doing, newest first: videos,
+  audiobooks, manga and comics you're part-way through, and the albums, playlists and artists you last played. The
   round play button on each carries on (or plays it again); tap the card itself to open it. Below
   are quick tiles (Shuffle all, Liked Songs, favourites, your playlists) and a section each for
   **Music**, **Audiobooks** and **Videos** (recently added, your favourites, and **Up next**: the
@@ -432,8 +432,8 @@ again). Quick links only show on a computer, where there's a sidebar.
   else. Click the round picture on their page (or the picture button beside Play and Shuffle),
   or right-click an artist anywhere (press and hold on a phone) and choose **Change picture…**:
   pick an image file, one of their album covers, or go back to the automatic picture.
-- **Search:** finds songs, artists, albums, books, chapters, videos and video collections. Every
-  word you type must match.
+- **Search:** finds songs, artists, albums, books, chapters, manga and comics, videos and video
+  collections. Every word you type must match.
 - **Playlists and favourites:** make playlists in **Library**, like songs with the heart, and
   heart whole albums or books. Library tabs have filters and sorting, including **Favourites**.
   Every sort menu (Library, Audiobooks and Videos) also has **Ascending** and **Descending**,
@@ -498,8 +498,12 @@ again). Quick links only show on a computer, where there's a sidebar.
   - **Zoom:** the **−** and **+** buttons at the bottom (press the percentage to go back to normal), a
     pinch or a double-tap, or Ctrl and the mouse wheel on a PC.
   - **On a PC**, **F** fills the screen, and the open-book button shows two pages side by side.
-  - The last page marks it finished and offers the next one. Your page and finished marks are kept on
-    this device (and in backups); they aren't shared with Jellyfin yet.
+  - The last page marks it finished and offers the next one.
+  - **On all your devices:** finished marks go to your Jellyfin server and come back from it, so what you
+    finish on the phone is finished on the PC and in Jellyfin. Your page goes along too, between devices
+    with HomeTunes 0.2.37 or later. Other devices show it after their next read of the server (**↻** at
+    the top of the tab reads it now); opening a book checks for a newer page first. Without the server,
+    marks are kept and sent later.
 - **Videos:** the **Videos** tab has **Collections**, **All videos** and **Favourites**. When your
   videos are of more than one type, a row of tabs underneath (**All**, **Anime**, **TV Shows**,
   **Films** and any other type) shows just that type in all three; HomeTunes remembers the one you

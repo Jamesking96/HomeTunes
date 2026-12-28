@@ -7,7 +7,7 @@
 // the sidebar. They're kept in settings.json (LayoutSettings.quickLinks), in the order added.
 // [label] is the name when it was added, shown if the item is no longer in the library.
 
-enum QuickLinkKind { album, artist, book, collection, video, playlist, series }
+enum QuickLinkKind { album, artist, book, collection, video, playlist, series, comic }
 
 class QuickLink {
   const QuickLink(this.kind, this.id, this.label);
@@ -16,7 +16,7 @@ class QuickLink {
 
   /// An album's key, an artist's or collection's name, a book's, video's or playlist's id
   /// (playlists added 6 Oct, the user's request; the sidebar shows a playlist's current name, so
-  /// a rename follows), or an audiobook series' name (0.1.75).
+  /// a rename follows), an audiobook series' name (0.1.75), or a Digital Books series' key (0.2.37).
   final String id;
   final String label;
 
@@ -45,5 +45,6 @@ class QuickLink {
         QuickLinkKind.video => 'Video',
         QuickLinkKind.playlist => 'Playlist',
         QuickLinkKind.series => 'Series',
+        QuickLinkKind.comic => 'Digital Book',
       };
 }

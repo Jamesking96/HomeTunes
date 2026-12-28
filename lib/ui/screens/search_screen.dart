@@ -1,5 +1,5 @@
 // The Search tab: one search box that looks through songs, artists, albums, audiobooks,
-// audiobook chapters, videos and video collections all at once, showing results as you type.
+// audiobook chapters, manga and comics (0.2.37), videos and video collections all at once, showing results as you type.
 //
 // The actual matching lives in LibraryModel (search / searchBooks / searchChapters, which use
 // library_index.dart and book_index.dart) and video_filters.dart (searchVideos /
@@ -10,7 +10,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/comic.dart';
 import '../../models/video_item.dart';
+import '../../state/comics_model.dart';
+import '../../state/filters.dart' show titleMatches;
 import '../../state/library_index.dart';
 import '../../models/book.dart';
 import '../../state/library_model.dart';
@@ -23,6 +26,7 @@ import 'video_collection_screen.dart' show CollectionCard, collectionCardHeight;
 import 'videos_screen.dart' show VideoCard, videoCardHeight;
 import '../widgets/book_card.dart';
 import '../widgets/cards.dart';
+import '../widgets/comic_card.dart';
 import '../widgets/track_tile.dart';
 
 /// The Search tab page.
@@ -62,6 +66,22 @@ class _SearchScreenState extends State<SearchScreen> {
     final collections = videoModel == null || blank ? const <VideoCollection>[] : searchCollections(videoModel.collections, _query);
     final videos = videoModel == null || blank ? const <VideoItem>[] : searchVideos(videoModel.videos, _query);
 
+    // Manga and comics: series by name, then single volumes, chapters and issues whose own title
+    // or number was asked for ("night harbour 3"). A series that's shown stands for its books.
+    final comicModel = context.watch<ComicsModel?>();
+    final series = <ComicSeries>[], comicBooks = <(ComicSeries, ComicBook)>[];
+    if (comicModel != null && !blank) {
+      for (final s in comicModel.series) {
+        if (titleMatches(s.name, _query)) {
+          series.add(s);
+        } else {
+          for (final b in s.all) {
+            if (titleMatches('${s.name} ${b.label}', _query)) comicBooks.add((s, b));
+          }
+        }
+      }
+    }
+
     return Scaffold(
       // The search box sits in the app bar, with a clear (x) button once something's typed.
       appBar: AppBar(
@@ -72,7 +92,7 @@ class _SearchScreenState extends State<SearchScreen> {
           textInputAction: TextInputAction.search,
           onChanged: (v) => setState(() => _query = v),
           decoration: InputDecoration(
-            hintText: 'Songs, artists, albums, books, chapters or videos',
+            hintText: 'Songs, artists, albums, books, comics or videos',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _query.isEmpty
                 ? null
@@ -95,8 +115,8 @@ class _SearchScreenState extends State<SearchScreen> {
           ? const EmptyState(
               icon: Icons.search,
               title: 'Search your library',
-              message: 'Find songs, artists, albums, audiobooks and their chapters, videos and video collections.')
-          : results.isEmpty && books.isEmpty && chapters.isEmpty && collections.isEmpty && videos.isEmpty
+              message: 'Find songs, artists, albums, audiobooks and their chapters, manga and comics, videos and video collections.')
+          : results.isEmpty && books.isEmpty && chapters.isEmpty && collections.isEmpty && videos.isEmpty && series.isEmpty && comicBooks.isEmpty
               ? EmptyState(icon: Icons.search_off, title: 'No results for "$_query"')
               : CustomScrollView(slivers: [
                   // Horizontal shelves first (artists, albums, audiobooks), capped at 12 each.
@@ -127,6 +147,27 @@ class _SearchScreenState extends State<SearchScreen> {
                         children: [
                           for (final b in books.take(12))
                             BookCard(book: b, width: 150, scope: [for (final x in books.take(12)) x.id]),
+                        ],
+                      ),
+                    ),
+                  if (series.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Shelf(
+                        key: const ValueKey('search-comics'),
+                        title: 'Digital Books',
+                        height: bookCardHeight(150, comicCoverRatio),
+                        children: [for (final s in series.take(12)) SizedBox(width: 150, child: ComicSeriesCard(series: s))],
+                      ),
+                    ),
+                  if (comicBooks.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Shelf(
+                        key: const ValueKey('search-comic-books'),
+                        title: 'Volumes, chapters and issues',
+                        height: bookCardHeight(150, comicCoverRatio),
+                        children: [
+                          for (final (s, b) in comicBooks.take(12))
+                            SizedBox(width: 150, child: ComicBookCard(book: b, series: s, alone: true)),
                         ],
                       ),
                     ),

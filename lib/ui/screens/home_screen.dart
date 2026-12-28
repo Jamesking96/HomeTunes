@@ -1,8 +1,8 @@
 // The Home tab: the first page you see (revamped in 0.1.45 to cover music, audiobooks and
 // videos). From the top:
 //  * a greeting by time of day;
-//  * Jump back in: whatever you were last doing, mixed and newest first (videos and audiobooks
-//    you're part-way through, the albums, playlists and artists you last played; see
+//  * Jump back in: whatever you were last doing, mixed and newest first (videos, audiobooks
+//    and comics you're part-way through, the albums, playlists and artists you last played; see
 //    widgets/jump_back_in.dart and state/play_history.dart);
 //  * quick tiles: Shuffle all, Liked Songs, Favourite audiobooks, Favourite videos and your
 //    playlists;
@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import '../../models/book.dart';
 import '../../models/track.dart';
 import '../../models/video_item.dart';
+import '../../state/comics_model.dart';
 import '../../state/library_model.dart';
 import '../../state/listening_model.dart';
 import '../../state/play_history.dart';
@@ -84,13 +85,14 @@ class HomeScreen extends StatelessWidget {
     final listening = context.watch<ListeningModel>();
     final history = Provider.of<PlayHistory?>(context);
     final videos = Provider.of<VideoLibraryModel?>(context);
+    final comics = Provider.of<ComicsModel?>(context);
     final nav = context.read<AppNav>();
     final hasMusic = lib.tracks.isNotEmpty; // music only (books are in lib.books)
     final hasBooks = lib.books.isNotEmpty;
     final hasVideos = videos != null && videos.videos.isNotEmpty;
 
     // Nothing anywhere yet: one helpful message (or "scanning" while busy).
-    if (!hasMusic && !hasBooks && !hasVideos) {
+    if (!hasMusic && !hasBooks && !hasVideos && (comics == null || comics.series.isEmpty)) {
       final busy = lib.busy || (videos?.busy ?? false);
       return Scaffold(
         appBar: AppBar(title: Text(_greetingFor(context)), actions: _phoneActions(context)),
@@ -124,7 +126,7 @@ class HomeScreen extends StatelessWidget {
       );
     }
 
-    final jumps = jumpsFrom(lib: lib, listening: listening, playlists: pl, history: history, videos: videos);
+    final jumps = jumpsFrom(lib: lib, listening: listening, playlists: pl, history: history, videos: videos, comics: comics);
     final ratio = bookCoverRatio(context);
 
     // Music shelves.

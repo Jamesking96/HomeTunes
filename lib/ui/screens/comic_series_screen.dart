@@ -15,6 +15,7 @@ import '../widgets/book_card.dart' show bookCardHeight;
 import '../widgets/card_size_button.dart';
 import '../widgets/cards.dart';
 import '../widgets/comic_card.dart';
+import '../widgets/quick_links.dart';
 import '../widgets/selectable_title.dart';
 
 class ComicSeriesScreen extends StatelessWidget {
@@ -82,6 +83,7 @@ class ComicSeriesScreen extends StatelessWidget {
               icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? accent : null),
               onPressed: () => comics.setFavourite(series, !fav),
             ),
+            QuickLinkButton(link: QuickLink(QuickLinkKind.comic, series.key, series.name)),
             OutlinedButton.icon(
               key: const ValueKey('comic-mark-all'),
               icon: Icon(allDone ? Icons.remove_done : Icons.done_all),

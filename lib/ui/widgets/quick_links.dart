@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/quick_link.dart';
+import '../../state/comics_model.dart';
 import '../../state/library_model.dart';
 import '../../state/playlists_model.dart';
 import '../../state/video_library_model.dart';
@@ -29,6 +30,7 @@ IconData quickLinkIcon(QuickLinkKind kind) => switch (kind) {
       QuickLinkKind.video => Icons.smart_display_outlined,
       QuickLinkKind.playlist => Icons.queue_music,
       QuickLinkKind.series => Icons.collections_bookmark_outlined,
+      QuickLinkKind.comic => Icons.auto_stories_outlined,
     };
 
 /// The icon a link shows in the sidebar: a playlist's own icon (0.1.67), else its kind's.
@@ -61,6 +63,7 @@ bool quickLinkAvailable(BuildContext context, QuickLink link) {
     QuickLinkKind.video => videos?.byId(link.id) != null,
     QuickLinkKind.playlist => Provider.of<PlaylistsModel?>(context, listen: false)?.byId(link.id) != null,
     QuickLinkKind.series => lib.books.any((b) => b.series == link.id),
+    QuickLinkKind.comic => Provider.of<ComicsModel?>(context, listen: false)?.byKey(link.id) != null,
   };
 }
 
@@ -110,6 +113,11 @@ void openQuickLink(BuildContext context, QuickLink link) {
     case QuickLinkKind.series:
       if (lib.books.any((b) => b.series == link.id)) {
         nav.openSeries(link.id);
+        return;
+      }
+    case QuickLinkKind.comic:
+      if (Provider.of<ComicsModel?>(context, listen: false)?.byKey(link.id) != null) {
+        nav.openComicSeries(link.id);
         return;
       }
   }

@@ -247,7 +247,7 @@ class _CarryOnCard extends StatelessWidget {
         open = () => nav.openBook(book);
         openLabel = 'Open the book';
         id = 'book:${book.id}';
-      case MusicJump():
+      case MusicJump() || ComicJump(): // (the TV has no Digital Books)
         return const SizedBox.shrink();
     }
     return TvPressable(

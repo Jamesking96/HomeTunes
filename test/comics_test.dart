@@ -22,8 +22,11 @@ import 'package:hometunes/ui/library_providers.dart';
 import 'package:hometunes/ui/nav.dart';
 import 'package:hometunes/ui/screens/comic_series_screen.dart';
 import 'package:hometunes/ui/screens/comics_screen.dart';
+import 'package:hometunes/ui/screens/search_screen.dart';
 import 'package:hometunes/ui/shell.dart';
 import 'package:hometunes/ui/theme.dart';
+import 'package:hometunes/ui/widgets/comic_card.dart';
+import 'package:hometunes/ui/widgets/jump_back_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
@@ -38,6 +41,11 @@ String three(int n) => '$n'.padLeft(3, '0');
 class FakeServer {
   final requests = <http.Request>[];
   bool listsFolders = true;
+
+  /// What the server has about each book; a post is kept as Jellyfin does.
+  final userData = <String, Map<String, dynamic>>{};
+  bool keepsPlaces = true, marksFail = false;
+  Iterable<http.Request> get marks => requests.where((r) => r.method == 'POST' && r.url.path.endsWith('/UserData'));
   late final client = MockClient((r) async {
     requests.add(r);
     final path = r.url.path, q = r.url.queryParameters;
@@ -53,6 +61,15 @@ class FakeServer {
         ]
       });
     }
+    if (RegExp(r'^/UserItems/(\w+)/UserData$').firstMatch(path) case final m?) {
+      if (marksFail) return http.Response('', 500);
+      final data = userData[m[1]!] ??= {'Played': false, 'PlaybackPositionTicks': 0};
+      if (r.method == 'POST') {
+        data.addAll((jsonDecode(r.body) as Map).cast<String, dynamic>());
+        if (!keepsPlaces) data['PlaybackPositionTicks'] = 0;
+      }
+      return json(data);
+    }
     Map<String, dynamic> book(String id, String file, String parent, {bool cover = true}) => {
           'Id': id,
           'Type': 'Book',
@@ -61,6 +78,7 @@ class FakeServer {
           'ParentId': parent,
           'DateCreated': '2026-12-10T09:40:43.0000000Z',
           'ImageTags': {if (cover) 'Primary': 'tag$id'},
+          'UserData': userData[id] ?? {'Played': false, 'PlaybackPositionTicks': 0},
         };
     if (path == '/Items' && q['parentId'] == 'books') {
       final items = switch (q['includeItemTypes']) {
@@ -240,6 +258,132 @@ void main() {
       expect(comics.stateOf(comics.series.first), ComicState.inProgress);
     });
 
+    ComicBook book(String item) => [for (final s in comics.series) ...s.all].firstWhere((b) => b.id == remoteComicId(entry.id, item));
+    Map<String, dynamic> there(String item) => server.userData[item] ?? const {};
+
+    test('the first read puts both sides\' finished marks together', () async {
+      server.userData['b1'] = {'Played': true, 'PlaybackPositionTicks': 0, 'LastPlayedDate': '2026-12-01T10:00:00.0000000Z'};
+      await comics.setFinished([comicBook(id: remoteComicId(entry.id, 'b2'), file: 'x.cbz')], true);
+      await reader.sendMarks();
+      expect(server.marks, isEmpty); // not before it knows what's there
+      await jf.sync(entry);
+      await reader.sendMarks();
+      expect((comics.isFinished(book('b1')), comics.isFinished(book('b2'))), (true, true));
+      expect(there('b2')['Played'], isTrue);
+      expect(comics.finishedAt(book('b1').id), DateTime.utc(2026, 12, 1, 10).millisecondsSinceEpoch);
+      expect(server.marks.length, 1); // what came from there isn't sent back
+    });
+
+    test('finished and not finished, both ways', () async {
+      await jf.sync(entry);
+      await comics.setFinished([book('b1')], true);
+      await reader.sendMarks();
+      expect(there('b1')['Played'], isTrue);
+      await comics.setFinished([book('b1')], false);
+      await reader.sendMarks();
+      expect(there('b1')['Played'], isFalse);
+
+      server.userData['b2'] = {'Played': true, 'PlaybackPositionTicks': 0};
+      await jf.sync(entry);
+      expect(comics.isFinished(book('b2')), isTrue);
+      server.userData['b2'] = {'Played': false, 'PlaybackPositionTicks': 0};
+      await jf.sync(entry);
+      expect(comics.isFinished(book('b2')), isFalse);
+      final sent = server.marks.length;
+      await jf.sync(entry);
+      await reader.sendMarks();
+      expect(server.marks.length, sent); // nothing changed, nothing sent
+    });
+
+    test('marked while the server was away: sent after the next read', () async {
+      await jf.sync(entry);
+      server.marksFail = true;
+      await comics.setFinished([book('b1')], true);
+      await reader.sendMarks();
+      server.marksFail = false;
+      // The app was closed in between.
+      final next = ComicsModel(storage);
+      await next.load();
+      final again = JellyfinComics(storage: storage, comics: next, servers: servers, host: jf, artDir: storage.artDir);
+      jf.comics = again;
+      await again.load();
+      await jf.sync(entry);
+      await again.sendMarks();
+      expect(next.finishedAt(remoteComicId(entry.id, 'b1')), isNotNull);
+      expect(there('b1')['Played'], isTrue);
+      again.dispose();
+      jf.comics = reader;
+    });
+
+    test('losing the marks here doesn\'t clear them on the server', () async {
+      await jf.sync(entry);
+      await comics.setFinished([book('b1')], true);
+      await reader.sendMarks();
+      await storage.write(ComicsModel.fileName, <String, dynamic>{});
+      await comics.load();
+      expect(comics.isFinished(book('b1')), isFalse);
+      await jf.sync(entry);
+      await reader.sendMarks();
+      expect((comics.isFinished(book('b1')), there('b1')['Played']), (true, true));
+    });
+
+    test('the page goes along; the later one wins; another app\'s number is left alone', () async {
+      comics.now = () => DateTime.utc(2026, 12, 20).millisecondsSinceEpoch;
+      await jf.sync(entry);
+      await comics.savePlace(book('b1'), page: 11, pages: 95, down: 0.5);
+      await reader.sendMarks();
+      expect(there('b1')['PlaybackPositionTicks'], 110095);
+      expect(there('b1')['LastPlayedDate'], '2026-12-20T00:00:00.000Z');
+
+      // Read on somewhere else.
+      server.userData['b1'] = {'Played': false, 'PlaybackPositionTicks': 300095, 'LastPlayedDate': '2026-12-21T00:00:00.0000000Z'};
+      await jf.sync(entry);
+      expect((comics.placeOf(book('b1'))!.page, comics.placeOf(book('b1'))!.pages), (30, 95));
+
+      // Both at once: this device read later.
+      comics.now = () => DateTime.utc(2026, 12, 24).millisecondsSinceEpoch;
+      await comics.savePlace(book('b1'), page: 40, pages: 95);
+      server.userData['b1'] = {'Played': false, 'PlaybackPositionTicks': 350095, 'LastPlayedDate': '2026-12-22T00:00:00.0000000Z'};
+      await jf.sync(entry);
+      await reader.sendMarks();
+      expect((comics.placeOf(book('b1'))!.page, there('b1')['PlaybackPositionTicks']), (40, 400095));
+
+      // Jellyfin's own reader.
+      server.userData['b1'] = {'Played': false, 'PlaybackPositionTicks': 120000, 'LastPlayedDate': '2026-12-25T00:00:00.0000000Z'};
+      final sent = server.marks.length;
+      await jf.sync(entry);
+      await reader.sendMarks();
+      expect((comics.placeOf(book('b1'))!.page, server.marks.length), (40, sent));
+
+      // Finished there: the place goes.
+      server.userData['b1'] = {'Played': true, 'PlaybackPositionTicks': 0, 'LastPlayedDate': '2026-12-26T00:00:00.0000000Z'};
+      await jf.sync(entry);
+      expect((comics.isFinished(book('b1')), comics.placeOf(book('b1'))), (true, null));
+    });
+
+    test('a server that keeps no place for a book: finished marks still go, your page stays', () async {
+      server.keepsPlaces = false;
+      await jf.sync(entry);
+      await comics.savePlace(book('b1'), page: 11, pages: 95);
+      await reader.sendMarks();
+      await jf.sync(entry);
+      expect(comics.placeOf(book('b1'))!.page, 11);
+      final sent = server.marks.length;
+      await comics.savePlace(book('b1'), page: 12, pages: 95);
+      await reader.sendMarks();
+      expect(server.marks.length, sent);
+      await comics.readToEnd(book('b1'));
+      await reader.sendMarks();
+      expect(there('b1')['Played'], isTrue);
+    });
+
+    test('the place as the server\'s number', () {
+      ComicPlace at(int page, int pages) => (page: page, down: 0, pages: pages, atMs: 1);
+      expect(comicPlaceFrom(comicTicks(at(0, 5)), atMs: 1), at(0, 5));
+      expect(comicPlaceFrom(comicTicks(at(9998, 9999)), atMs: 1), at(9998, 9999));
+      expect([comicPlaceFrom(0, atMs: 1), comicPlaceFrom(120000, atMs: 1), comicPlaceFrom(950095, atMs: 1)], [null, null, null]);
+    });
+
     test('a library left out', () async {
       await jf.sync(entry);
       await reader.setLibrariesShown(entry, ['books'], false);
@@ -270,6 +414,23 @@ void main() {
       final again = ComicsModel(storage)..setServerComics('s', folder('Tale', ['Tale 1.cbz', 'Tale 2.cbz', 'Special.cbz']));
       await again.load();
       expect((again.finishedIn(again.series.single), again.isFavourite(again.series.single)), (2, true));
+    });
+
+    test('carrying on: the place you\'re at, else the next in a series; the latest first', () async {
+      var t = 100;
+      final m = ComicsModel(storage)
+        ..now = (() => t++)
+        ..setServerComics('s', [
+          ...folder('Tale', ['Tale 1.cbz', 'Tale 2.cbz', 'Tale 3.cbz']),
+          ...folder('Moon', ['Moon 1.cbz', 'Moon 2.cbz']),
+          ...folder('Done', ['Done 1.cbz']),
+          ...folder('New', ['New 1.cbz']),
+        ]);
+      ComicSeries s(String n) => m.series.firstWhere((x) => x.name == n);
+      await m.setFinished([s('Tale').books.first, s('Done').books.first], true);
+      await m.savePlace(s('Moon').books.last, page: 4, pages: 9);
+      expect([for (final c in m.carryOn) (c.series.name, c.book.number)], [('Moon', 2), ('Tale', 2)]);
+      expect((m.fractionOf(s('Moon').books.last), m.fractionOf(s('Tale').books[1])), (0.5, null));
     });
 
     test('a merged backup has both devices\' marks, and the later place', () {
@@ -347,6 +508,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('comic-series:s|Night Harbour')), findsOneWidget);
       expect(find.byKey(ValueKey('comic-series:s|Paper Moon')), findsNothing);
+    });
+
+    testWidgets('Search: series by name, one volume by its number', (tester) async {
+      await pump(tester, const SearchScreen(), AppNav());
+      await tester.enterText(find.byType(TextField), 'harbour');
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byKey(const ValueKey('search-comics')), matching: find.byType(ComicSeriesCard)), findsOneWidget);
+      expect(find.byKey(const ValueKey('search-comic-books')), findsNothing);
+      await tester.enterText(find.byType(TextField), 'harbour volume 2');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-comics')), findsNothing);
+      final one = tester.widget<ComicBookCard>(find.byType(ComicBookCard));
+      expect((one.series.name, one.book.number), ('Night Harbour', 2));
+      expect(find.text('Volume 2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Home\'s Jump back in: a card at your page, one for the next volume', (tester) async {
+      final nav = AppNav();
+      final m = ComicsModel(storage)..setServerComics('s', folder('Night Harbour', ['Night Harbour v01.cbz', 'Night Harbour v02.cbz']));
+      final books = m.series.single.books;
+      await tester.runAsync(() => m.savePlace(books.first, page: 4, pages: 9));
+      Future<void> card() async {
+        final jump = jumpsFrom(lib: LibraryModel(storage), comics: m).single;
+        await tester.pumpWidget(ChangeNotifierProvider.value(
+          value: nav,
+          child: MaterialApp(theme: buildTheme(), home: Scaffold(body: Center(child: JumpCard(jump: jump)))),
+        ));
+      }
+
+      await card();
+      expect(find.text('Continue reading'), findsOneWidget);
+      expect(find.text('Volume 1 · Page 5 of 9'), findsOneWidget);
+      expect(find.byTooltip('Carry on reading'), findsOneWidget);
+      await tester.runAsync(() => m.readToEnd(books.first));
+      await card();
+      expect(find.text('Next: Volume 2'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Night Harbour').last);
+      expect(nav.tab, AppNav.comicsTab);
     });
 
     testWidgets('a phone fits every page and size', (tester) async {

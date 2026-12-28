@@ -315,6 +315,7 @@ Future<void> main() async {
   serverBooks.downloadsChanged();
   saveOnBackground.downloads = downloads;
   saveOnBackground.serverBooks = serverBooks;
+  saveOnBackground.serverComics = serverComics;
   // Temporary copies (0.2.4): a server song or book file that starts playing is saved as it
   // plays (when that's on); one played through to its end counts as finished.
   player.onPlayedThrough = downloads.playedThrough;
@@ -507,6 +508,9 @@ class _SaveOnBackground with WidgetsBindingObserver {
   /// Audiobookshelf servers (0.2.7): the latest place in a book is sent before the app sleeps.
   ServerBooksModel? serverBooks;
 
+  /// The page and finished marks in Digital Books (0.2.37), the same way.
+  JellyfinComics? serverComics;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     PlaybackLog.add('App ${state.name}${player.playing ? ' (playing)' : ''}');
@@ -522,6 +526,8 @@ class _SaveOnBackground with WidgetsBindingObserver {
       // before the app is closed, so save the book place (and anything else waiting) now.
       player.saveBookPlace();
       serverBooks?.flush();
+      // (After the reader, which hears of this too, has saved its place.)
+      scheduleMicrotask(() => unawaited(serverComics?.sendMarks()));
       player.library.flushPendingSaves();
       videos.flushPendingSaves();
     }
