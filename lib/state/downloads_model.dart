@@ -30,17 +30,20 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../models/book.dart';
+import '../models/comic.dart';
 import '../models/download.dart';
 import '../models/track.dart';
 import '../models/video_item.dart';
 import '../services/download_engine.dart';
 import '../services/storage.dart';
+import 'comics_model.dart';
 import 'library_model.dart';
 import 'listening_model.dart';
 import 'playlists_model.dart';
 import 'remote_books.dart';
 import 'remote_music.dart';
 import 'remote_videos.dart';
+import 'server_comics.dart' show JellyfinComics, remoteComicParts;
 import 'server_videos.dart' show ServerVideosModel, serverSubtitle, serverSubtitleFiles;
 import 'source_filter.dart';
 import 'video_library_model.dart';
@@ -84,6 +87,11 @@ class DownloadItem {
   factory DownloadItem.track(Track t, {bool book = false}) => DownloadItem(t.id, DownloadKind.song, t.title,
       subtitle: book ? t.artist : '${t.artist} · ${t.album}', length: t.duration, book: book);
 
+  /// [series]: the one [b] is in. A series of one is known by its name alone.
+  factory DownloadItem.comic(ComicBook b, ComicSeries series) => series.all.length == 1
+      ? DownloadItem(b.id, DownloadKind.comic, series.name)
+      : DownloadItem(b.id, DownloadKind.comic, b.label, subtitle: series.name);
+
   factory DownloadItem.video(VideoItem v) => DownloadItem(v.id, DownloadKind.video, v.title,
       subtitle: [v.collection, ?v.episodeLabel].join(' · '), length: v.duration, size: v.sizeBytes, height: v.height);
 }
@@ -97,6 +105,7 @@ class DownloadsModel extends ChangeNotifier {
     required this.engine,
     required this.sources,
     this.listening,
+    this.comics,
     http.Client Function()? httpClient,
     bool? android,
   })  : _http = httpClient ?? http.Client.new,
@@ -110,6 +119,7 @@ class DownloadsModel extends ChangeNotifier {
     playlists.addListener(_soon);
     videos.addListener(_soon);
     listening?.addListener(_soon);
+    comics?.addListener(_soon);
   }
 
   // Books waiting for their files, to be saved into one of your folders (5 Nov 2026,
@@ -120,6 +130,9 @@ class DownloadsModel extends ChangeNotifier {
   /// Audiobook places (0.2.4): a temporary copy of a book's file counts as finished once the
   /// book is. Null in some tests.
   final ListeningModel? listening;
+
+  /// Manga and comics (0.2.38), for series kept offline. Null in some tests.
+  final ComicsModel? comics;
 
   final Storage storage;
   final LibraryModel library;
@@ -708,10 +721,13 @@ class DownloadsModel extends ChangeNotifier {
 
   /// Downloads [items] as [quality] (a smaller copy is a converted one). Ones already downloaded
   /// or waiting are left alone (one that failed is tried again). Returns how many were added.
+  static bool canDownload(String id) =>
+      isRemoteVideoId(id) || isRemoteBookId(id) || isServerSongId(id) || remoteComicParts(id) != null;
+
   int download(Iterable<DownloadItem> items, DownloadQuality quality, {DownloadOrigin origin = DownloadOrigin.manual}) {
     var added = 0;
     for (final it in items) {
-      if (!isRemoteVideoId(it.id) && !isRemoteBookId(it.id) && !isServerSongId(it.id)) continue; // only server things
+      if (!canDownload(it.id)) continue; // only server things
       final old = _entries[it.id];
       if (old != null) {
         if (old.state == DownloadState.failed) {
@@ -726,7 +742,11 @@ class DownloadsModel extends ChangeNotifier {
         }
         continue;
       }
-      final q = it.kind == DownloadKind.video ? _videoQuality(quality) : _audioQuality(quality);
+      final q = switch (it.kind) {
+        DownloadKind.video => _videoQuality(quality),
+        DownloadKind.song => _audioQuality(quality),
+        DownloadKind.comic => const DownloadQuality.original(),
+      };
       final e = DownloadEntry(
         id: it.id,
         kind: it.kind,
@@ -739,7 +759,9 @@ class DownloadsModel extends ChangeNotifier {
       );
       // With no length to go by, a cautious guess, so the space limit still counts it (0.2.5).
       final guess = q.estimate(it.length, originalBytes: it.size, sourceHeight: it.height);
-      _entries[it.id] = e.copyWith(expected: guess > 0 ? guess : (it.kind == DownloadKind.video ? 2000000000 : 15000000));
+      _entries[it.id] = e.copyWith(expected: guess > 0
+              ? guess
+              : switch (it.kind) { DownloadKind.video => 2000000000, DownloadKind.comic => 40000000, DownloadKind.song => 15000000 });
       // Asked for again after being taken out of something kept offline.
       if (origin == DownloadOrigin.manual) {
         for (final s in _skipped.values) {
@@ -806,7 +828,7 @@ class DownloadsModel extends ChangeNotifier {
             notifyListeners();
             continue;
           }
-          final dir = p.join(folder, now2.kind == DownloadKind.video ? 'videos' : 'music');
+          final dir = p.join(folder, _subfolder(now2.kind));
           final job = DownloadJob(
             taskId: taskIdFor(e.id),
             url: req.url,
@@ -849,6 +871,9 @@ class DownloadsModel extends ChangeNotifier {
   final Map<String, int> _serverSize = {};
   final Map<String, int> _shortTries = {};
   final Set<String> _retriedSignIn = {};
+
+  static String _subfolder(DownloadKind k) =>
+      switch (k) { DownloadKind.video => 'videos', DownloadKind.comic => 'comics', DownloadKind.song => 'music' };
 
   static String _safe(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
 
@@ -940,7 +965,7 @@ class DownloadsModel extends ChangeNotifier {
   Future<void> _finished(DownloadEntry e, String? mime) async {
     final job = _jobs.remove(e.id);
     final req = _requests.remove(e.id);
-    var path = job?.path ?? p.join(folder, e.kind == DownloadKind.video ? 'videos' : 'music', '${_safe(e.id)}.download');
+    var path = job?.path ?? p.join(folder, _subfolder(e.kind), '${_safe(e.id)}.${e.kind == DownloadKind.comic ? comicExt : 'download'}');
     // A song's original file: its type comes from the server's answer.
     if (path.endsWith('.download')) {
       final renamed = '${path.substring(0, path.length - 9)}.${extensionForMime(mime)}';
@@ -1009,6 +1034,9 @@ class DownloadsModel extends ChangeNotifier {
     // The last file of a book waiting to be saved: save it (5 Nov 2026).
     if (e.book && _saveBooks.isNotEmpty) unawaited(_saveReadyBooks());
   }
+
+  /// Every comic is kept under one ending; what's inside is told from its first bytes (comic_file.dart).
+  static const comicExt = 'cbz';
 
   /// A file type for what the server sent.
   static String extensionForMime(String? mime) => switch ((mime ?? '').toLowerCase()) {
@@ -1168,6 +1196,9 @@ class DownloadsModel extends ChangeNotifier {
       case KeepKind.collection:
         final c = videos.collectionNamed(k.key);
         return [for (final v in c?.videos ?? const <VideoItem>[]) if (isRemoteVideoId(v.id)) DownloadItem.video(v)];
+      case KeepKind.comic:
+        final s = comics?.byKey(k.key);
+        return [for (final b in s?.all ?? const <ComicBook>[]) DownloadItem.comic(b, s!)];
       case KeepKind.season:
         final bar = k.key.indexOf('|');
         if (bar < 0) return const [];
@@ -1305,9 +1336,12 @@ class DownloadsModel extends ChangeNotifier {
   // ---- Make it mine ----
 
   /// The folders [e] could be copied into (your music, audiobook or video folders).
-  List<String> foldersFor(DownloadEntry e) => e.kind == DownloadKind.video
-      ? library.videoFolders
-      : (e.book ? [...library.audiobookFolders, ...library.folders] : library.folders);
+  /// None for a comic: HomeTunes only has those from servers.
+  List<String> foldersFor(DownloadEntry e) => switch (e.kind) {
+        DownloadKind.video => library.videoFolders,
+        DownloadKind.comic => const [],
+        DownloadKind.song => e.book ? [...library.audiobookFolders, ...library.folders] : library.folders,
+      };
 
   /// Copies download [id] into [root] (one of your folders), so it becomes one of your own files
   /// there (and stops being a download); the folder is rescanned. For a video, where you got to
@@ -1388,7 +1422,7 @@ class DownloadsModel extends ChangeNotifier {
     switch (e.state) {
       case DownloadState.done:
         if (e.isTemporary) return [size(e.bytes), temporaryNote(e)].join(' · ');
-        return [size(e.bytes), e.quality.label, if (e.origin == DownloadOrigin.ahead) 'Downloaded ahead',
+        return [size(e.bytes), if (e.kind != DownloadKind.comic) e.quality.label, if (e.origin == DownloadOrigin.ahead) 'Downloaded ahead',
           if (e.origin == DownloadOrigin.keep) 'Kept offline'].join(' · ');
       case DownloadState.queued:
         if (android && wifiOnly && onWifi == false) return 'Waiting for Wi-Fi';
@@ -1429,6 +1463,7 @@ class DownloadsModel extends ChangeNotifier {
     playlists.removeListener(_soon);
     videos.removeListener(_soon);
     listening?.removeListener(_soon);
+    comics?.removeListener(_soon);
     if (library.downloadedFile == fileFor) library.downloadedFile = null;
     if (videos.downloadedCopy == copyOf) videos.downloadedCopy = null;
     if (videos.onServerVideoStarted == _serverVideoStarted) videos.onServerVideoStarted = null;
@@ -1446,15 +1481,22 @@ String fileSizeText(int bytes) {
 }
 
 /// The app's sources: the music server (LibraryModel) for songs and audiobooks, the Jellyfin
-/// servers (ServerVideosModel) for videos.
+/// servers (ServerVideosModel) for videos and (JellyfinComics) for manga and comics.
 class AppDownloadSources implements DownloadSources {
-  AppDownloadSources(this.library, this.videos, this.serverVideos);
+  AppDownloadSources(this.library, this.videos, this.serverVideos, {this.comics});
   final LibraryModel library;
   final VideoLibraryModel videos;
   final ServerVideosModel? serverVideos;
+  final JellyfinComics? comics;
 
   @override
   Future<DownloadRequest?> request(DownloadEntry e) async {
+    if (e.kind == DownloadKind.comic) {
+      final r = await comics?.downloadRequest(e.id);
+      return r == null
+          ? null
+          : (url: r.url, headers: r.headers, ext: DownloadsModel.comicExt, subtitles: const <({String url, String format})>[], hls: false);
+    }
     if (e.kind == DownloadKind.video) {
       final v = videos.byId(e.id);
       final jf = serverVideos;
@@ -1491,6 +1533,7 @@ class AppDownloadSources implements DownloadSources {
 
   @override
   String? problem(DownloadEntry e) {
+    if (e.kind == DownloadKind.comic) return comics?.downloadProblem(e.id);
     if (e.kind == DownloadKind.video) {
       final v = videos.byId(e.id);
       if (v == null) return 'This video isn\'t on the server any more.';

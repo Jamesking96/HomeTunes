@@ -97,6 +97,7 @@ extension TemporaryCopies on DownloadsModel {
         DownloadKind.video => videos.placeOf(e.id)?.watched ?? false,
         DownloadKind.song when e.book => _bookFinished(e.id),
         DownloadKind.song => e.finishedMs != null,
+        DownloadKind.comic => false, // (never temporary: the reader keeps recent ones itself)
       };
       if (finished && e.finishedMs == null) {
         _entries[e.id] = e.copyWith(finishedMs: t);

@@ -405,7 +405,8 @@ List<(String, String)> downloadsHow(HelpDevice d) {
     (
       'How to download',
       '${d.menu} a film, episode, season, collection, song, album or audiobook from a server, and choose '
-          'Download. You pick the copy each time: the original file, or a smaller one.',
+          'Download. You pick the copy each time: the original file, or a smaller one.'
+          '${d == HelpDevice.tv ? '' : ' Manga and comics download the same way, always as the original.'}',
     ),
     (
       'Keep offline',

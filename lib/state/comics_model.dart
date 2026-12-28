@@ -25,6 +25,12 @@ enum ComicStyle {
 /// pages it has, and when that was.
 typedef ComicPlace = ({int page, double down, int pages, int atMs});
 
+/// What the servers are told about a book: finished or not, and the place in it.
+typedef ComicMark = ({bool finished, ComicPlace? place});
+
+/// What a server had for a book when it was last heard from; [ticks] is its number for the place.
+typedef ComicHad = ({bool finished, int ticks});
+
 /// How far through a series you are.
 enum ComicState { notStarted, inProgress, finished }
 
@@ -38,6 +44,10 @@ class ComicsModel extends ChangeNotifier {
   /// The time now (tests set their own).
   int Function() now = () => DateTime.now().millisecondsSinceEpoch;
 
+  /// Told when this person finishes, unfinishes or reads on in these books (by id), for the server
+  /// (step 3; server_comics.dart). [soon]: not just another page turned.
+  void Function(Iterable<String> ids, {required bool soon})? onMarked;
+
   final Map<String, List<ComicBook>> _byServer = {};
   List<ComicSeries> _series = const [];
   Map<String, ComicSeries> _byKey = const {};
@@ -48,9 +58,24 @@ class ComicsModel extends ChangeNotifier {
   Map<String, ComicPlace> _places = {};
   Map<String, ComicStyle> _styles = {};
 
+  /// What each server last had ("server/user" → its item → mark), so a change made there can be told
+  /// from one made here (server_comics.dart, step 3). Kept in the same file as the marks: if the file
+  /// is lost or an older backup comes back, that isn't taken for marks being cleared here.
+  Map<String, Map<String, ComicHad>> serverHad = {};
+
   /// Every series, A to Z.
   List<ComicSeries> get series => _series;
   ComicSeries? byKey(String key) => _byKey[key];
+
+  /// Book [id] and the series it's in, or null when it isn't in the tab.
+  ({ComicSeries series, ComicBook book})? find(String id) {
+    for (final s in _series) {
+      for (final b in s.all) {
+        if (b.id == id) return (series: s, book: b);
+      }
+    }
+    return null;
+  }
 
   // ---- loading and saving ----
 
@@ -73,6 +98,17 @@ class ComicsModel extends ChangeNotifier {
       if (styles is Map)
         for (final e in styles.entries)
           if (e.key is String) e.key as String: ?ComicStyle.values.asNameMap()[e.value],
+    };
+    final had = j is Map ? j['serverHad'] : null;
+    serverHad = {
+      if (had is Map)
+        for (final e in had.entries)
+          if (e.key is String && e.value is Map)
+            e.key as String: {
+              for (final b in (e.value as Map).entries)
+                if (b.key is String)
+                  if (b.value case [final int done, final int ticks]) b.key as String: (finished: done == 1, ticks: ticks),
+            },
     };
     notifyListeners();
   }
@@ -104,6 +140,11 @@ class ComicsModel extends ChangeNotifier {
               key: {'page': p.page, if (p.down > 0) 'down': p.down, 'pages': p.pages, 'atMs': p.atMs},
           },
         if (_styles.isNotEmpty) 'styles': {for (final e in _styles.entries) e.key: e.value.name},
+        if (serverHad.isNotEmpty)
+          'serverHad': {
+            for (final e in serverHad.entries)
+              e.key: {for (final b in e.value.entries) b.key: [b.value.finished ? 1 : 0, b.value.ticks]},
+          },
       });
 
   // ---- what the servers gave ----
@@ -127,13 +168,14 @@ class ComicsModel extends ChangeNotifier {
 
   bool isFinished(ComicBook b) => _finished.containsKey(b.id);
 
-  Future<void> setFinished(Iterable<ComicBook> books, bool finished) async {
-    final at = now();
+  Future<void> setFinished(Iterable<ComicBook> list, bool finished) async {
+    final at = now(), books = list.toList();
     for (final b in books) {
       finished ? _finished.putIfAbsent(b.id, () => at) : _finished.remove(b.id);
       // Either way it starts from the beginning next time.
       _places.remove(b.id);
     }
+    onMarked?.call([for (final b in books) b.id], soon: true);
     await _changed();
   }
 
@@ -159,6 +201,7 @@ class ComicsModel extends ChangeNotifier {
     final old = _places[b.id];
     if (old != null && old.page == page && old.pages == pages && (old.down - down).abs() < 0.001) return Future.value();
     _places[b.id] = (page: page, down: down, pages: pages, atMs: now());
+    onMarked?.call([b.id], soon: false);
     return _save();
   }
 
@@ -166,10 +209,54 @@ class ComicsModel extends ChangeNotifier {
   Future<void> readToEnd(ComicBook b) {
     _finished[b.id] = now();
     _places.remove(b.id);
+    onMarked?.call([b.id], soon: true);
     return _save();
   }
 
-  void announce() => notifyListeners();
+  /// The reader closed: the pages under it show the new place, and the server hears of it now.
+  void announce() {
+    onMarked?.call(const [], soon: true);
+    notifyListeners();
+  }
+
+  // ---- the servers' marks (step 3) ----
+
+  ComicMark markOf(String id) => (finished: _finished.containsKey(id), place: _places[id]);
+
+  /// When [id] was finished, or null.
+  int? finishedAt(String id) => _finished[id];
+
+  /// What another device did, as the server has it (book id → its mark now, and when). It isn't sent
+  /// back. A place on the same page keeps how far down it you were. Saves [serverHad] too.
+  Future<void> takeMarks(Map<String, ({bool finished, ComicPlace? place, int atMs})> marks) async {
+    if (marks.isEmpty) return _save();
+    for (final MapEntry(key: id, value: m) in marks.entries) {
+      m.finished ? _finished.putIfAbsent(id, () => m.atMs) : _finished.remove(id);
+      final p = m.place, old = _places[id];
+      if (p == null) {
+        _places.remove(id);
+      } else if (old == null || old.page != p.page || old.pages != p.pages) {
+        _places[id] = p;
+      }
+    }
+    await _changed();
+  }
+
+  // ---- carrying on (step 3: Home) ----
+
+  /// The series you're in the middle of, the latest first: the book to read next in each and when you
+  /// last read it.
+  List<({ComicSeries series, ComicBook book, int atMs})> get carryOn => [
+        for (final s in _series)
+          if (stateOf(s) == ComicState.inProgress || s.all.any((b) => _places.containsKey(b.id)))
+            (series: s, book: nextIn(s), atMs: lastRead(s)),
+      ]..sort((a, b) => b.atMs.compareTo(a.atMs));
+
+  /// How far through [b] you are, 0 to 1; null when it isn't started.
+  double? fractionOf(ComicBook b) {
+    final p = _places[b.id];
+    return p == null ? null : (p.page + p.down + 1) / (p.pages + 1);
+  }
 
   /// What to read next in [s]: the book you're part-way through (the latest), else the first one not
   /// finished, else the first.

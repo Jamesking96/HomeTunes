@@ -899,6 +899,30 @@ class JellyfinClient {
     await _send(played ? 'POST' : 'DELETE', uri('/UserPlayedItems/$itemId', {'userId': u}));
   }
 
+  static ({bool played, int ticks, int? atMs})? _markFrom(Object? j) => j is! Map || j['Played'] is! bool ? null : bookMarkFrom(j);
+
+  /// A book's finished mark and position in its UserData, and when it was last changed.
+  static ({bool played, int ticks, int? atMs}) bookMarkFrom(Map<Object?, Object?> data) => (
+        played: data['Played'] == true,
+        ticks: data['PlaybackPositionTicks'] is int ? data['PlaybackPositionTicks'] as int : 0,
+        atMs: data['LastPlayedDate'] is String ? DateTime.tryParse(data['LastPlayedDate'] as String)?.millisecondsSinceEpoch : null,
+      );
+
+  /// Book [itemId]'s finished mark and position now, or null when the server doesn't say.
+  Future<({bool played, int ticks, int? atMs})?> bookMark(String itemId) async =>
+      _markFrom(await _json('GET', uri('/UserItems/$itemId/UserData', {'userId': _need()})));
+
+  /// Sets book [itemId]'s finished mark and position (Digital Books, step 3), and returns what the
+  /// server has afterwards, which says whether it keeps a position for a book at all.
+  Future<({bool played, int ticks, int? atMs})?> setBookMark(String itemId, {required bool played, required int ticks, DateTime? when}) async {
+    final said = _markFrom(await _json('POST', uri('/UserItems/$itemId/UserData', {'userId': _need()}), body: {
+      'PlaybackPositionTicks': ticks,
+      'Played': played,
+      if (when != null) 'LastPlayedDate': when.toUtc().toIso8601String(),
+    }));
+    return said ?? await bookMark(itemId);
+  }
+
   /// When the user last played [itemId] on any device, or null (never, or the server doesn't say).
   Future<DateTime?> lastPlayed(String itemId) async {
     final j = await _json('GET', uri('/Items/$itemId', {'userId': _need()}));

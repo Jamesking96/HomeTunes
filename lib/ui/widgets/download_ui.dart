@@ -14,10 +14,10 @@ import 'package:provider/provider.dart';
 import '../../models/book.dart';
 import '../../models/download.dart';
 import '../../state/downloads_model.dart';
+import '../../state/server_comics.dart' show remoteComicParts;
 import '../../state/library_model.dart';
 import '../nav.dart';
 import '../../state/remote_books.dart' show isRemoteBookId;
-import '../../state/remote_music.dart' show isServerSongId;
 import '../theme.dart';
 
 /// The downloads, or null where the app doesn't provide them.
@@ -46,6 +46,8 @@ List<DownloadOption> downloadOptions(
   final server = [for (final it in items) if (isServerDownloadId(it.id)) it];
   if (dl == null || server.isEmpty) return const [];
   final video = server.first.kind == DownloadKind.video;
+  // Manga and comics have no copy to choose, so nothing is asked.
+  final ask = server.first.kind == DownloadKind.comic ? '' : '…';
   final notYet = [for (final it in server) if (!dl.isDownloaded(it.id) && !dl.isPending(it.id)) it];
   final pending = [for (final it in server) if (dl.isPending(it.id)) it.id];
   final done = [for (final it in server) if (dl.isDownloaded(it.id)) it.id];
@@ -61,7 +63,7 @@ List<DownloadOption> downloadOptions(
           temporary.length == 1 ? 'Keep this copy' : 'Keep ${temporary.length} temporary copies', () => dl.keepCopies(temporary)),
     if (notYet.isNotEmpty)
       DownloadOption('download', Icons.download_outlined,
-          notYet.length == 1 && n == 1 ? 'Download…' : (notYet.length == n ? 'Download all $n…' : 'Download the other ${notYet.length}…'),
+          notYet.length == 1 && n == 1 ? 'Download$ask' : (notYet.length == n ? 'Download all $n$ask' : 'Download the other ${notYet.length}$ask'),
           () => startDownload(context, notYet)),
     if (pending.isNotEmpty)
       DownloadOption('download-stop', Icons.cancel_outlined,
@@ -74,7 +76,7 @@ List<DownloadOption> downloadOptions(
           () => removeDownloads(context, done)),
     if (keep != null)
       DownloadOption(kept ? 'keep-off' : 'keep-on', kept ? Icons.cloud_off_outlined : Icons.offline_pin_outlined,
-          kept ? 'Stop keeping offline' : 'Keep offline…',
+          kept ? 'Stop keeping offline' : 'Keep offline$ask',
           () => toggleKeepOffline(context, keep, video: video, original: originalOnly([for (final it in server) it.id]))),
     // Whole audiobooks into your folders (5 Nov 2026).
     if (books.any((b) => SaveBooks.serverParts(b).isNotEmpty))
@@ -95,11 +97,11 @@ List<DownloadOption> downloadOptions(
 }
 
 /// Whether [id] is something from a server (only those can be downloaded).
-bool isServerDownloadId(String id) => isServerSongId(id) || id.startsWith('jf:') || isRemoteBookId(id);
+bool isServerDownloadId(String id) => DownloadsModel.canDownload(id);
 
-/// Audiobookshelf books (0.2.7) only come as the original file (the server doesn't make smaller
-/// copies), so there's no copy to choose.
-bool originalOnly(Iterable<String> ids) => ids.isNotEmpty && ids.every(isRemoteBookId);
+/// Audiobookshelf books (0.2.7) and manga and comics (0.2.38) only come as the original file (the
+/// server doesn't make smaller copies), so there's no copy to choose.
+bool originalOnly(Iterable<String> ids) => ids.isNotEmpty && ids.every((id) => isRemoteBookId(id) || remoteComicParts(id) != null);
 
 /// The options as popup menu items whose value is the action (song rows).
 List<PopupMenuEntry<VoidCallback>> downloadMenuItems(BuildContext context, List<DownloadItem> items,
@@ -201,6 +203,44 @@ class DownloadProgressOverlay extends StatelessWidget {
       ]);
 }
 
+/// The mark on a manga or comic cover for what's downloaded ([ids]: the book, or every book in the
+/// series): a cloud with a tick, and how many when it's only some. Nothing when none is; everything
+/// in Digital Books is streamed, so that has no mark.
+class DownloadedMark extends StatelessWidget {
+  final List<String> ids;
+  const DownloadedMark({super.key, required this.ids});
+
+  @override
+  Widget build(BuildContext context) {
+    final dl = downloadsOf(context);
+    if (dl == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: dl,
+      builder: (context, _) {
+        final n = ids.where(dl.isDownloaded).length;
+        if (n == 0) return const SizedBox.shrink();
+        final text = ids.length == 1 ? 'Downloaded' : (n == ids.length ? 'All downloaded' : '$n of ${ids.length} downloaded');
+        return Tooltip(
+          message: text,
+          child: Container(
+            key: const ValueKey('downloaded-mark'),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.cloud_done_outlined, size: 14, color: Colors.white, semanticLabel: text),
+              if (n < ids.length)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 2),
+                  child: ExcludeSemantics(child: Text('$n', style: const TextStyle(fontSize: 11, color: Colors.white))),
+                ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// What Download, Keep offline and temporary copies each do (27 Oct, the user: "be sure to add
 /// the description of what download vs keep offline are somewhere so people can refer to it").
 /// Shown from Settings › Downloads › Download or Keep offline? and the Downloads page.
@@ -208,12 +248,12 @@ const downloadHelp = <({String title, String text})>[
   (
     title: 'Download',
     text: 'Copies exactly what you chose onto this device, as it is now: one song or episode, or a '
-        'whole album, playlist, season or collection. It then plays without the server. Anything the '
+        'whole album, playlist, season, collection or comic series. It then plays without the server. Anything the '
         'server adds to it later isn\'t downloaded.',
   ),
   (
     title: 'Keep offline',
-    text: 'For an album, playlist, Liked Songs, audiobook, collection or season. Everything in it '
+    text: 'For an album, playlist, Liked Songs, audiobook, collection, season or comic series. Everything in it '
         'downloads now, and anything added to it later downloads by itself, so it stays complete. '
         'Remove one thing from it and that one is skipped from then on. Stop keeping it offline and '
         'you choose whether to keep what it downloaded.',
@@ -221,7 +261,7 @@ const downloadHelp = <({String title, String text})>[
   (
     title: 'Both',
     text: 'Downloads stay until you remove them (episodes downloaded ahead go once watched). Each '
-        'asks which copy you want: the original file, or a smaller one.',
+        'asks which copy you want: the original file, or a smaller one (audiobooks and comics are always the original).',
   ),
   (
     title: 'Temporary copies',
@@ -277,7 +317,11 @@ Future<void> startDownload(BuildContext context, List<DownloadItem> items) async
         ? 'Already downloaded'
         : added == 1
             ? 'Downloading "${items.first.title}"'
-            : 'Downloading $added ${video ? 'videos' : 'songs'}'),
+            : 'Downloading $added ${switch (items.first.kind) {
+                DownloadKind.video => 'videos',
+                DownloadKind.comic => 'books',
+                DownloadKind.song => 'songs',
+              }}'),
   ));
 }
 

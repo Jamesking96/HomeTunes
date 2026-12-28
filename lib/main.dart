@@ -258,6 +258,7 @@ Future<void> main() async {
     servers: servers,
     host: serverVideos,
     artDir: storage.artDir,
+    shared: storage,
   );
   serverVideos.comics = serverComics;
   await safely('server manga and comics', serverComics.load);
@@ -299,22 +300,29 @@ Future<void> main() async {
     playlists: playlists,
     videos: videos,
     engine: BackgroundDownloaderEngine(),
-    sources: AppDownloadSources(library, videos, serverVideos),
+    sources: AppDownloadSources(library, videos, serverVideos, comics: serverComics),
     listening: listening,
+    comics: comics,
   );
   await safely('downloads', downloads.load);
-  // What's downloaded on this device is everyone's (8 Nov): the server videos and books it holds
+  // What's downloaded on this device is everyone's (8 Nov): the server videos, books and comics it holds
   // are remembered in the data folder, so every profile has them, signed in to that server or not.
   serverVideos.isDownloaded = downloads.isDownloaded;
   serverBooks.isDownloaded = downloads.isDownloaded;
+  serverComics
+    ..isDownloaded = downloads.isDownloaded
+    ..downloadedFile = downloads.fileFor;
   downloads.addListener(() {
     serverVideos.downloadsChanged();
     serverBooks.downloadsChanged();
+    serverComics.downloadsChanged();
   });
   serverVideos.downloadsChanged();
   serverBooks.downloadsChanged();
+  serverComics.downloadsChanged();
   saveOnBackground.downloads = downloads;
   saveOnBackground.serverBooks = serverBooks;
+  saveOnBackground.serverComics = serverComics;
   // Temporary copies (0.2.4): a server song or book file that starts playing is saved as it
   // plays (when that's on); one played through to its end counts as finished.
   player.onPlayedThrough = downloads.playedThrough;
@@ -507,6 +515,9 @@ class _SaveOnBackground with WidgetsBindingObserver {
   /// Audiobookshelf servers (0.2.7): the latest place in a book is sent before the app sleeps.
   ServerBooksModel? serverBooks;
 
+  /// The page and finished marks in Digital Books (0.2.37), the same way.
+  JellyfinComics? serverComics;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     PlaybackLog.add('App ${state.name}${player.playing ? ' (playing)' : ''}');
@@ -522,6 +533,8 @@ class _SaveOnBackground with WidgetsBindingObserver {
       // before the app is closed, so save the book place (and anything else waiting) now.
       player.saveBookPlace();
       serverBooks?.flush();
+      // (After the reader, which hears of this too, has saved its place.)
+      scheduleMicrotask(() => unawaited(serverComics?.sendMarks()));
       player.library.flushPendingSaves();
       videos.flushPendingSaves();
     }

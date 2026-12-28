@@ -290,15 +290,16 @@ without the server (on a train, or with the server off). Open its menu (**⋮**,
 press and hold) and choose **Download…**; HomeTunes asks which copy you want each time: the
 **original file**, or a **smaller copy** the server makes as it downloads (720p, say, for a video,
 or 192 kbit/s for music), with roughly how much space each takes. Songs, albums, audiobooks,
-playlists, Liked Songs, videos, whole collections and single seasons can all be downloaded, and
-so can whatever you've ticked in select mode. The same menu then has **Stop downloading** or
+playlists, Liked Songs, videos, whole collections, single seasons, and manga and comics can all be
+downloaded, and so can whatever you've ticked in select mode. (Audiobooks and comics are always the
+original, so there's no copy to choose.) The same menu then has **Stop downloading** or
 **Remove download**.
 A smaller copy of a video comes from the server in short pieces, one after another, so its bar
 shows exactly how far it has got (on the video, its collection and its Carry on card), it only
 counts as downloaded once every piece has arrived, and if it's stopped part-way (paused, the app
 closed, the connection lost) it carries on from where it got to. A smaller copy is never taller
 than the video itself, so for an old, small video the 1080p and 720p copies are the same size.
-- **Keep offline…** (albums, audiobooks, playlists, Liked Songs, collections and seasons)
+- **Keep offline…** (albums, audiobooks, playlists, Liked Songs, collections, seasons and comic series)
   downloads everything in it now, and anything added to it later by itself. **Stop keeping
   offline** asks whether to keep what it downloaded.
 - **Download next episodes:** while you watch a series from a server, the next two episodes
@@ -337,9 +338,9 @@ you're on (hold OK on a TV, right-click on a PC, press and hold on a phone).
 **Download or Keep offline?** (Also in the app: **Settings > Downloads > Download or
 Keep offline?**, or the Downloads page's ⋮ menu.)
 - **Download** copies exactly what you chose onto this device, as it is now: one song or
-  episode, or a whole album, playlist, season or collection. It then plays without the server.
+  episode, or a whole album, playlist, season, collection or comic series. It then plays without the server.
   Anything the server adds to it later isn't downloaded.
-- **Keep offline** is for an album, playlist, Liked Songs, audiobook, collection or season.
+- **Keep offline** is for an album, playlist, Liked Songs, audiobook, collection, season or comic series.
   Everything in it downloads now, and anything added to it later downloads by itself, so it
   stays complete. Remove one thing from it and that one is skipped from then on. Stop keeping it
   offline and you choose whether to keep what it downloaded.
@@ -393,14 +394,14 @@ Library, Audiobooks and Videos each keep their own, and each device keeps its ow
 is in **Settings › Music**, **Audiobooks** and **Videos** (on a TV, there).
 
 **Quick links:** you can add your own shortcuts to the sidebar, under the favourites. Click the
-bookmark button at the top of an album, artist, audiobook, playlist or video collection, or
-right-click an album, audiobook, playlist, collection or video and choose **Add to sidebar**
+bookmark button at the top of an album, artist, audiobook, playlist, video collection or Digital
+Books series, or right-click an album, audiobook, playlist, collection, video or Digital Books series and choose **Add to sidebar**
 (this works on the playlists in the sidebar too). To take one off,
 right-click it in the sidebar and choose **Remove from sidebar** (or click the bookmark button
 again). Quick links only show on a computer, where there's a sidebar.
 
-- **Home:** **Jump back in** at the top shows what you were last doing, newest first: videos and
-  audiobooks you're part-way through, and the albums, playlists and artists you last played. The
+- **Home:** **Jump back in** at the top shows what you were last doing, newest first: videos,
+  audiobooks, manga and comics you're part-way through, and the albums, playlists and artists you last played. The
   round play button on each carries on (or plays it again); tap the card itself to open it. Below
   are quick tiles (Shuffle all, Liked Songs, favourites, your playlists) and a section each for
   **Music**, **Audiobooks** and **Videos** (recently added, your favourites, and **Up next**: the
@@ -432,8 +433,8 @@ again). Quick links only show on a computer, where there's a sidebar.
   else. Click the round picture on their page (or the picture button beside Play and Shuffle),
   or right-click an artist anywhere (press and hold on a phone) and choose **Change picture…**:
   pick an image file, one of their album covers, or go back to the automatic picture.
-- **Search:** finds songs, artists, albums, books, chapters, videos and video collections. Every
-  word you type must match.
+- **Search:** finds songs, artists, albums, books, chapters, manga and comics, videos and video
+  collections. Every word you type must match.
 - **Playlists and favourites:** make playlists in **Library**, like songs with the heart, and
   heart whole albums or books. Library tabs have filters and sorting, including **Favourites**.
   Every sort menu (Library, Audiobooks and Videos) also has **Ascending** and **Descending**,
@@ -498,8 +499,16 @@ again). Quick links only show on a computer, where there's a sidebar.
   - **Zoom:** the **−** and **+** buttons at the bottom (press the percentage to go back to normal), a
     pinch or a double-tap, or Ctrl and the mouse wheel on a PC.
   - **On a PC**, **F** fills the screen, and the open-book button shows two pages side by side.
-  - The last page marks it finished and offers the next one. Your page and finished marks are kept on
-    this device (and in backups); they aren't shared with Jellyfin yet.
+  - The last page marks it finished and offers the next one.
+  - **On all your devices:** finished marks go to your Jellyfin server and come back from it, so what you
+    finish on the phone is finished on the PC and in Jellyfin. Your page goes along too, between devices
+    with HomeTunes 0.2.37 or later. Other devices show it after their next read of the server (**↻** at
+    the top of the tab reads it now); opening a book checks for a newer page first. Without the server,
+    marks are kept and sent later.
+  - **Reading offline:** right-click a volume or a series (press and hold on a phone) and choose **Download**,
+    or use the download button on a series' page. **Keep offline** for a series also downloads whatever is
+    added to it later. The **Downloaded** tab shows what's on this device, and a cloud with a tick marks
+    it. Remove them in the same menus or on the **Downloads** page.
 - **Videos:** the **Videos** tab has **Collections**, **All videos** and **Favourites**. When your
   videos are of more than one type, a row of tabs underneath (**All**, **Anime**, **TV Shows**,
   **Films** and any other type) shows just that type in all three; HomeTunes remembers the one you

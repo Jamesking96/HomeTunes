@@ -8,21 +8,27 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/comic.dart';
+import '../../models/download.dart' show KeepKind;
 import '../../state/comics_model.dart';
+import '../../state/downloads_model.dart' show DownloadItem;
+import '../../state/library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
+import 'download_ui.dart';
+import 'quick_links.dart';
 import 'selectable_title.dart';
 
 /// A comic cover's height for its width.
 const comicCoverRatio = 1.5;
 
 class ComicCover extends StatelessWidget {
-  const ComicCover({super.key, required this.cover, required this.name, required this.width});
+  const ComicCover({super.key, required this.cover, required this.name, required this.width, this.radius = 6});
   final String? cover;
 
   /// Shown when there's no picture.
   final String name;
   final double width;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +46,7 @@ class ComicCover extends StatelessWidget {
     );
     final file = cover;
     return ClipRRect(
-      borderRadius: AppShape.circular(6),
+      borderRadius: AppShape.circular(radius),
       child: SizedBox(
         width: width,
         height: width * comicCoverRatio,
@@ -67,6 +73,7 @@ class _Card extends StatelessWidget {
     required this.line,
     required this.onTap,
     required this.onMenu,
+    required this.ids,
     this.progress,
     this.finished = false,
     this.favourite = false,
@@ -76,6 +83,9 @@ class _Card extends StatelessWidget {
   final String line;
   final VoidCallback onTap;
   final void Function(Offset at) onMenu;
+
+  /// The book, or every book in the series: for its downloads.
+  final List<String> ids;
 
   /// 0 to 1; null shows no line.
   final double? progress;
@@ -101,6 +111,8 @@ class _Card extends StatelessWidget {
             builder: (context, c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Stack(children: [
                 ComicCover(cover: cover, name: title, width: c.maxWidth),
+                Positioned(left: 0, right: 0, top: 0, child: DownloadProgressBar(ids: ids)),
+                Positioned(left: 6, bottom: 6, child: DownloadedMark(ids: ids)),
                 if (favourite)
                   Positioned(
                     right: 6,
@@ -137,6 +149,17 @@ class _Card extends StatelessWidget {
     );
   }
 }
+
+/// What the menus offer for downloading [items], as menu entries.
+List<(String, IconData, String, VoidCallback)> _downloads(BuildContext context, List<DownloadItem> items, {ComicSeries? keep}) => [
+      for (final o in downloadOptions(context, items, keep: keep == null ? null : comicKeep(keep))) (o.key, o.icon, o.label, () => o.run()),
+    ];
+
+/// Everything in [s], to download.
+List<DownloadItem> comicDownloads(ComicSeries s) => [for (final b in s.all) DownloadItem.comic(b, s)];
+
+/// [s] as something to keep offline.
+({KeepKind kind, String key, String label}) comicKeep(ComicSeries s) => (kind: KeepKind.comic, key: s.key, label: s.name);
 
 Future<void> _menu(BuildContext context, Offset at, List<(String, IconData, String, VoidCallback)> items) async {
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -187,33 +210,44 @@ class ComicSeriesCard extends StatelessWidget {
       progress: state == ComicState.inProgress ? done / series.all.length : null,
       finished: allDone,
       favourite: fav,
+      ids: [for (final b in series.all) b.id],
       onTap: () => nav.openComicSeries(series.key),
-      onMenu: (at) => _menu(context, at, [
-        ('open', Icons.open_in_new, 'Open', () => nav.openComicSeries(series.key)),
-        ('read', Icons.menu_book, readLabel(comics, series), () => nav.readComic(series, comics.nextIn(series))),
-        (
-          'favourite',
-          fav ? Icons.favorite : Icons.favorite_border,
-          fav ? 'Remove from favourites' : 'Add to favourites',
-          () => comics.setFavourite(series, !fav),
-        ),
-        (
-          'finished',
-          allDone ? Icons.remove_done : Icons.done_all,
-          allDone ? 'Mark all as not finished' : 'Mark all as finished',
-          () => comics.setFinished(series.all, !allDone),
-        ),
-        ('copy', Icons.content_copy, 'Copy title', () => copyTitle(context, series.name)),
-      ]),
+      onMenu: (at) {
+        final lib = context.read<LibraryModel>();
+        final link = QuickLink(QuickLinkKind.comic, series.key, series.name);
+        final inSidebar = lib.isQuickLink(link.kind, link.id);
+        _menu(context, at, [
+          ('open', Icons.open_in_new, 'Open', () => nav.openComicSeries(series.key)),
+          ('read', Icons.menu_book, readLabel(comics, series), () => nav.readComic(series, comics.nextIn(series))),
+          (
+            'favourite',
+            fav ? Icons.favorite : Icons.favorite_border,
+            fav ? 'Remove from favourites' : 'Add to favourites',
+            () => comics.setFavourite(series, !fav),
+          ),
+          ('sidebar', quickLinkMenuIcon(inSidebar), quickLinkMenuText(inSidebar), () => lib.toggleQuickLink(link)),
+          (
+            'finished',
+            allDone ? Icons.remove_done : Icons.done_all,
+            allDone ? 'Mark all as not finished' : 'Mark all as finished',
+            () => comics.setFinished(series.all, !allDone),
+          ),
+          ..._downloads(context, comicDownloads(series), keep: series),
+          ('copy', Icons.content_copy, 'Copy title', () => copyTitle(context, series.name)),
+        ]);
+      },
     );
   }
 }
 
 /// One volume, chapter, issue or extra, on its series' page.
 class ComicBookCard extends StatelessWidget {
-  const ComicBookCard({super.key, required this.book, required this.series});
+  const ComicBookCard({super.key, required this.book, required this.series, this.alone = false});
   final ComicBook book;
   final ComicSeries series;
+
+  /// Away from its series' page (Search): the series' name is on it too.
+  final bool alone;
 
   @override
   Widget build(BuildContext context) {
@@ -226,14 +260,17 @@ class ComicBookCard extends StatelessWidget {
     return _Card(
       key: ValueKey('comic-book:${book.id}'),
       cover: book.cover,
-      title: book.numberLabel ?? book.title,
-      line: place != null
+      title: alone ? series.name : book.numberLabel ?? book.title,
+      line: alone
+          ? book.label
+          : place != null
           ? 'Page ${place.page + 1} of ${place.pages}'
           : book.number == null || book.title.isEmpty
               ? year
               : book.title,
       progress: place == null ? null : (place.page + place.down + 1) / (place.pages + 1),
       finished: done,
+      ids: [book.id],
       onTap: () => nav.readComic(series, book),
       onMenu: (pos) => _menu(context, pos, [
         ('read', Icons.menu_book, place == null ? 'Read' : 'Carry on reading', () => nav.readComic(series, book)),
@@ -251,6 +288,7 @@ class ComicBookCard extends StatelessWidget {
             'Mark everything up to here as finished',
             () => comics.setFinished(series.books.take(at + 1), true),
           ),
+        ..._downloads(context, [DownloadItem.comic(book, series)]),
         ('copy', Icons.content_copy, 'Copy title', () => copyTitle(context, '${series.name} ${book.label}')),
       ]),
     );

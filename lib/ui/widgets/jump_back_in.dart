@@ -1,19 +1,21 @@
 // Home's "Jump back in" row (0.1.45): whatever you were last doing, newest first, mixed together:
-// videos you're part-way through, audiobooks you're part-way through, and the albums,
-// playlists, Liked Songs and artists you last played music from (PlayHistory).
+// videos you're part-way through, audiobooks you're part-way through, manga and comics you're
+// reading (0.2.37: the page you're on, or the next one in the series), and the albums, playlists, Liked Songs and artists you last played music from (PlayHistory).
 //
 // Each is a wide card (picture, what it is, title, a line of detail and a progress bar for
 // videos and books) with a play button on the right: carry on watching or listening, or play
 // that album / playlist / artist again. Tapping the card itself opens it the usual way (a video
-// carries on playing; a book, album, playlist or artist opens its page).
+// carries on playing; a book, comic series, album, playlist or artist opens its page).
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/book.dart';
+import '../../models/comic.dart';
 import '../../models/track.dart';
 import '../../models/video_item.dart';
+import '../../state/comics_model.dart';
 import '../../state/library_model.dart';
 import '../../state/listening_model.dart';
 import '../../state/play_history.dart';
@@ -23,6 +25,7 @@ import '../../state/video_library_model.dart';
 import '../nav.dart';
 import '../theme.dart';
 import 'artwork.dart';
+import 'comic_card.dart';
 
 /// One card's worth: something to jump back into.
 sealed class Jump {
@@ -46,6 +49,20 @@ class BookJump extends Jump {
   final double progress;
 }
 
+class ComicJump extends Jump {
+  ComicJump(this.series, this.book, this.atMs, this.place, this.progress);
+  final ComicSeries series;
+
+  /// The one you're in, or the next to read.
+  final ComicBook book;
+  @override
+  final int atMs;
+
+  /// Where you are in it, and how far (0 to 1); null when it's the next one, not started.
+  final ComicPlace? place;
+  final double? progress;
+}
+
 class MusicJump extends Jump {
   MusicJump(this.item, this.tracks, {this.album});
   final PlayedItem item;
@@ -63,6 +80,7 @@ List<Jump> jumpsFrom({
   PlaylistsModel? playlists,
   PlayHistory? history,
   VideoLibraryModel? videos,
+  ComicsModel? comics,
   int max = 16,
 }) {
   final out = <Jump>[];
@@ -75,6 +93,11 @@ List<Jump> jumpsFrom({
   if (listening != null) {
     for (final b in listening.inProgress(lib.books)) {
       out.add(BookJump(b, listening.progressFor(b)?.updatedMs ?? 0, listening.fractionDone(b)));
+    }
+  }
+  if (comics != null) {
+    for (final c in comics.carryOn) {
+      out.add(ComicJump(c.series, c.book, c.atMs, comics.placeOf(c.book), comics.fractionOf(c.book)));
     }
   }
   for (final item in history?.items ?? const <PlayedItem>[]) {
@@ -119,6 +142,7 @@ class JumpCard extends StatelessWidget {
     double? progress;
     late final Widget picture;
     late final VoidCallback open, play;
+    var playIcon = Icons.play_circle_fill;
     switch (j) {
       case VideoJump(:final video):
         kind = 'Continue watching';
@@ -150,6 +174,20 @@ class JumpCard extends StatelessWidget {
         open = () => nav.openBook(book);
         play = () => context.read<PlayerModel>().playBook(book);
         playTip = 'Carry on listening';
+      case ComicJump(:final series, :final book, :final place):
+        kind = 'Continue reading';
+        title = series.name;
+        final page = place == null ? null : 'Page ${place.page + 1} of ${place.pages}';
+        final name = series.all.length == 1 ? null : book.numberLabel ?? book.title;
+        detail = place == null ? 'Next: ${name ?? book.title}' : [?name, ?page].join(' · ');
+        progress = j.progress;
+        picture = LayoutBuilder(
+          builder: (_, c) => ComicCover(cover: book.cover ?? series.cover, name: '', width: c.maxHeight / comicCoverRatio, radius: 0),
+        );
+        open = () => nav.openComicSeries(series.key);
+        play = () => nav.readComic(series, book);
+        playTip = place == null ? 'Read' : 'Carry on reading';
+        playIcon = Icons.auto_stories;
       case MusicJump(:final item, :final tracks, :final album):
         final (k, label) = switch (item.kind) {
           PlayedKind.album => ('Album', 'Album · ${item.title}'),
@@ -241,7 +279,7 @@ class JumpCard extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: playTip,
-                  icon: Icon(Icons.play_circle_fill, color: accent, size: 34),
+                  icon: Icon(playIcon, color: accent, size: playIcon == Icons.play_circle_fill ? 34 : 28),
                   onPressed: play,
                 ),
                 const SizedBox(width: 4),

@@ -8,10 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hometunes/models/quick_link.dart';
 import 'package:hometunes/services/storage.dart';
+import 'package:hometunes/state/comic_names.dart';
+import 'package:hometunes/state/comics_model.dart';
 import 'package:hometunes/state/library_model.dart';
 import 'package:hometunes/state/playlists_model.dart';
 import 'package:hometunes/ui/nav.dart';
-import 'package:hometunes/ui/widgets/quick_links.dart' show QuickLinkButton;
+import 'package:hometunes/ui/widgets/quick_links.dart' show QuickLinkButton, openQuickLink, quickLinkAvailable;
 import 'package:hometunes/ui/widgets/sidebar.dart';
 import 'package:hometunes/ui/library_providers.dart';
 import 'package:path/path.dart' as p;
@@ -45,6 +47,38 @@ void main() {
 
   const album = QuickLink(QuickLinkKind.album, 'abba|gold', 'Gold');
   const book = QuickLink(QuickLinkKind.book, 'b1', 'The Hobbit');
+
+  testWidgets('a Digital Books series: opens its page; gone, it says so', (tester) async {
+    const link = QuickLink(QuickLinkKind.comic, 's|Night Harbour', 'Night Harbour');
+    expect(QuickLink.fromJson(link.toJson())!.kind, QuickLinkKind.comic);
+    final comics = ComicsModel(storage)
+      ..setServerComics('s', [comicBook(id: 'jfc:s:1', file: 'Night Harbour 1.cbz', folder: 'Night Harbour', folderKey: 's|Night Harbour')]);
+    late BuildContext at;
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ...libraryProviders(lib),
+        ChangeNotifierProvider.value(value: nav),
+        ChangeNotifierProvider.value(value: comics),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(builder: (c) {
+            at = c;
+            return const SizedBox();
+          }),
+        ),
+      ),
+    ));
+    expect(quickLinkAvailable(at, link), isTrue);
+    openQuickLink(at, link);
+    expect(nav.tab, AppNav.comicsTab);
+    nav.selectTab(0);
+    comics.removeServerComics('s');
+    openQuickLink(at, link);
+    await tester.pump();
+    expect(nav.tab, 0);
+    expect(find.textContaining('isn\'t in your library any more'), findsOneWidget);
+  });
 
   test('a link survives a round trip; damaged entries are skipped', () {
     final back = QuickLink.fromJson(album.toJson())!;

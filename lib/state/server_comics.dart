@@ -10,6 +10,7 @@
 //
 // EPUB, PDF and Kindle books in the same library are left out: HomeTunes can't open them.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -39,7 +40,27 @@ String remoteComicId(String server, String item) => '$_idStart$server:$item';
   return i <= _idStart.length ? null : (server: id.substring(_idStart.length, i), item: id.substring(i + 1));
 }
 
+// ---- the place in a book, as the server keeps it (step 3) ----
+// Jellyfin has one number for how far into anything you are, counted in ten-millionths of a second.
+// A book has no time, so HomeTunes keeps the page in the milliseconds and how many pages there are
+// in the four digits below them, which nothing else uses: page 12 of 95 is 120095. A number without
+// them was put there by another app and is left alone.
+
+/// The server's number for [p]; 0 for no place.
+int comicTicks(ComicPlace? p) => p == null || p.pages > 9999 ? 0 : p.page * 10000 + p.pages;
+
+/// The place [ticks] says, or null when it isn't one of HomeTunes'.
+ComicPlace? comicPlaceFrom(int ticks, {required int atMs}) {
+  final page = ticks ~/ 10000, pages = ticks % 10000;
+  return ticks <= 0 || page >= pages ? null : (page: page, down: 0, pages: pages, atMs: atMs);
+}
+
+const ComicHad _nothing = (finished: false, ticks: 0);
+
 class _ComicsState {
+  /// The server doesn't keep a position for a book: only finished marks go to and fro.
+  bool noPages = false;
+
   List<JellyfinView> views = [];
   Set<String> hidden = {};
 
@@ -57,6 +78,7 @@ class _ComicsState {
         if (seen != null) 'seen': seen!.toList()..sort(),
         'books': [for (final b in books) b.toJson()],
         'syncedMs': ?syncedMs,
+        if (noPages) 'noPages': true,
       };
 
   static _ComicsState fromJson(Object? j) {
@@ -68,6 +90,7 @@ class _ComicsState {
     st.seen = j['seen'] is List ? {for (final h in list('seen')) if (h is String) h} : null;
     st.books = [for (final b in list('books')) ?comicBookFromJson(b)];
     st.syncedMs = j['syncedMs'] is int ? j['syncedMs'] as int : null;
+    st.noPages = j['noPages'] == true;
     return st;
   }
 }
@@ -76,10 +99,16 @@ class _ComicsState {
 typedef ComicCover = ({String item, String tag, String file});
 
 class JellyfinComics extends ChangeNotifier implements ServerReader {
-  JellyfinComics({required this.storage, required this.comics, required this.servers, required this.host, required this.artDir});
+  JellyfinComics({required this.storage, required this.comics, required this.servers, required this.host, required this.artDir, Storage? shared})
+      : shared = shared ?? storage {
+    comics.onMarked = _marked;
+  }
 
   /// This person's data folder (server_comics.json).
   Storage storage;
+
+  /// The data folder (with profiles off, the same as [storage]): [offlineFileName] is kept there.
+  final Storage shared;
   final ComicsModel comics;
   final ServersModel servers;
   final JellyfinHost host;
@@ -117,19 +146,117 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       }
     }
     _state.removeWhere((id, _) => servers.byId(id)?.type != ServerType.jellyfin);
-    for (final e in _state.entries) {
-      final s = servers.byId(e.key);
-      if (s != null && readsComics(s) && e.value.books.isNotEmpty) comics.setServerComics(e.key, e.value.books);
+    await _loadOffline();
+    for (final id in {..._state.keys, ..._offline.keys}) {
+      _show(id);
     }
     notifyListeners();
   }
 
+  /// Puts what this person has from [serverId] in the tab: its comics while it's switched on, and the
+  /// ones downloaded onto this device whatever happens to the server.
+  void _show(String serverId) {
+    final s = servers.byId(serverId);
+    final books = s != null && readsComics(s) ? _state[serverId]?.books ?? const <ComicBook>[] : const <ComicBook>[];
+    final have = {for (final b in books) b.id};
+    final all = [...books, for (final b in _offline[serverId] ?? const <ComicBook>[]) if (!have.contains(b.id)) b];
+    all.isEmpty ? comics.removeServerComics(serverId) : comics.setServerComics(serverId, all);
+  }
+
+  // ---- downloaded ones (step 4) ----
+  // As with videos (the user, 8 Nov: "If content is downloaded onto the device it should be accessible
+  // to all profiles"), what's known about them is kept for everyone, so they can be read by a profile
+  // that isn't signed in to the server, and when the server has gone.
+
+  /// {server: [book, …]}.
+  static const offlineFileName = 'downloaded_comics.json';
+
+  /// Whether a comic is downloaded, and its file (DownloadsModel; main.dart sets them).
+  bool Function(String id)? isDownloaded;
+  String? Function(String id)? downloadedFile;
+
+  Map<String, List<ComicBook>> _offline = {};
+  Timer? _offlineTimer;
+
+  Future<void> _loadOffline() async {
+    final j = await shared.read(offlineFileName);
+    _offline = {
+      if (j is Map)
+        for (final e in j.entries)
+          if (e.key is String && e.value is List)
+            e.key as String: [for (final b in e.value as List) ?comicBookFromJson(b)],
+    };
+  }
+
+  /// The downloads changed: a moment later the list of downloaded comics is brought up to date.
+  void downloadsChanged() {
+    _offlineTimer?.cancel();
+    _offlineTimer = Timer(const Duration(seconds: 2), () => unawaited(rememberDownloaded()));
+  }
+
+  /// Brings [offlineFileName] up to date: the downloaded comics this person's servers know of, and
+  /// the ones already remembered that are still downloaded.
+  @visibleForTesting
+  Future<void> rememberDownloaded() async {
+    final done = isDownloaded;
+    if (done == null || _disposed) return;
+    final next = <String, List<ComicBook>>{};
+    final seen = <String>{};
+    for (final (server, books) in [
+      for (final e in _state.entries) (e.key, e.value.books),
+      for (final e in _offline.entries) (e.key, e.value),
+    ]) {
+      for (final b in books) {
+        if (done(b.id) && seen.add(b.id)) (next[server] ??= []).add(b);
+      }
+    }
+    Map<String, dynamic> json(Map<String, List<ComicBook>> m) => {
+          for (final e in m.entries) e.key: [for (final b in e.value) b.toJson()],
+        };
+    final now = json(next), before = json(_offline);
+    if (jsonEncode(now) == jsonEncode(before)) return;
+    final changed = {...next.keys, ..._offline.keys};
+    _offline = next;
+    changed.forEach(_show);
+    await shared.write(offlineFileName, now);
+  }
+
+  final Map<String, String> _downloadProblems = {};
+
+  /// Why comic [id] couldn't be downloaded.
+  String? downloadProblem(String id) => _downloadProblems[id];
+
+  /// Where to download comic [id] from, or null ([downloadProblem] says why).
+  Future<({String url, Map<String, String> headers})?> downloadRequest(String id) async {
+    _downloadProblems.remove(id);
+    final parts = remoteComicParts(id);
+    final s = parts == null ? null : servers.byId(parts.server);
+    if (parts == null || s == null) {
+      _downloadProblems[id] = 'Its server was removed from Settings › Servers.';
+      return null;
+    }
+    try {
+      final c = await host.signedIn(s);
+      return (url: '${c.downloadUri(parts.item)}', headers: c.mediaHeaders);
+    } on JellyfinException catch (e) {
+      _downloadProblems[id] = 'Can\'t download this from ${s.name}: ${e.message}';
+      return null;
+    }
+  }
+
   /// Another person (profiles): what their own sign-ins read.
   Future<void> useStorage(Storage s) async {
-    for (final id in _state.keys) {
+    // What the last person downloaded stays everyone's.
+    _offlineTimer?.cancel();
+    await rememberDownloaded();
+    for (final id in {..._state.keys, ..._offline.keys}) {
       comics.removeServerComics(id);
     }
     _state.clear();
+    _sendTimer?.cancel();
+    _sendTimer = null;
+    _toSend.clear();
+    _sentAt.clear();
     storage = s;
     await load();
   }
@@ -138,16 +265,13 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         'servers': {for (final e in _state.entries) e.key: e.value.toJson()},
       });
 
-  /// [serverId] was removed or switched off for comics: they leave the Digital Books tab.
+  /// [serverId] was removed or switched off for comics: they leave the Digital Books tab, except the
+  /// ones downloaded onto this device.
   Future<void> forget(String serverId, {bool removed = false}) async {
-    comics.removeServerComics(serverId);
-    if (removed) {
-      _state.remove(serverId);
-      try {
-        final dir = Directory(_pictureDir(serverId));
-        if (await dir.exists()) await dir.delete(recursive: true);
-      } catch (_) {}
-    }
+    await rememberDownloaded();
+    removed ? _state.remove(serverId) : _state[serverId]?.books = [];
+    _show(serverId);
+    if (removed) await _tidyCovers(serverId, const {});
     if (_disposed) return;
     await _save();
     if (!_disposed) notifyListeners();
@@ -158,6 +282,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   /// Reads [s]'s Books libraries with signed-in client [c] ([views]: every library the server
   /// has). Called by ServerVideosModel's sync. Never throws: a problem shows in [statusFor].
   Future<void> read(ServerEntry s, JellyfinClient c, List<JellyfinView> views) async {
+    final started = now();
     final st = _of(s.id);
     st.views = [for (final v in views) if (v.holdsComics) v];
     st.seen = noteNewLibraries(st.seen, [for (final v in st.views) v.id], st.hidden);
@@ -170,6 +295,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       final existing = await _picturesHere(s.id);
       final found = <String, ComicBook>{};
       final covers = <String, ComicCover>{};
+      final marks = <String, ({bool played, int ticks, int? atMs})>{};
       for (final view in st.views) {
         if (st.hidden.contains(view.id)) continue;
         _say(st, 'Reading ${view.name}…');
@@ -188,6 +314,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         for (final j in items) {
           final made = comicFromJellyfin(j, serverKey: s.id, viewId: view.id, folders: folders, pictureDir: _pictureDir(s.id));
           if (made == null) continue;
+          if (j['UserData'] case final Map<Object?, Object?> data) marks['${j['Id']}'] = JellyfinClient.bookMarkFrom(data);
           final cover = made.cover;
           if (cover != null) covers[made.book.id] = cover;
           found[made.book.id] = cover != null && existing.contains(p.normalize(cover.file)) ? made.book.copyWith(cover: cover.file) : made.book;
@@ -198,7 +325,10 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       st.syncedMs = now();
       st.tookMs = watch.elapsedMilliseconds;
       st.status = null;
-      comics.setServerComics(s.id, st.books);
+      _show(s.id);
+      // (A new cover or name of a downloaded one is remembered too.)
+      if (_offline.containsKey(s.id)) downloadsChanged();
+      await _merge(s.id, c, marks, readFrom: started);
       await _save();
       // How the server lists them, for when something looks wrong in the tab.
       PlaybackLog.add('Manga: read ${st.books.length} files, ${covers.length} with a cover, '
@@ -257,13 +387,22 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         for (final b in st.books)
           if (covers[b.id] case final v? when existing.contains(p.normalize(v.file))) b.copyWith(cover: v.file) else b,
       ];
-      comics.setServerComics(s.id, st.books);
+      _show(s.id);
+      if (_offline.containsKey(s.id)) downloadsChanged();
       await _save();
     }
+    await _tidyCovers(s.id, {for (final v in covers.values) p.normalize(v.file)});
+  }
+
+  /// Deletes [serverId]'s covers that aren't [wanted], nor a downloaded comic's.
+  Future<void> _tidyCovers(String serverId, Set<String> used) async {
     try {
-      final dir = Directory(_pictureDir(s.id));
+      final dir = Directory(_pictureDir(serverId));
       if (await dir.exists()) {
-        final wanted = {for (final v in covers.values) p.normalize(v.file)};
+        final wanted = {
+          ...used,
+          for (final b in _offline[serverId] ?? const <ComicBook>[]) if (b.cover != null) p.normalize(b.cover!),
+        };
         await for (final e in dir.list()) {
           if (e is File && !wanted.contains(p.normalize(e.path))) await e.delete();
         }
@@ -271,10 +410,157 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
     } catch (_) {}
   }
 
+  // ---- finished marks and places, both ways (step 3) ----
+  // Every device remembers what the server last had for each book ([ComicsModel.serverHad]), so for the
+  // mark and the place it can tell a change made here from one made there. A mark changed on one side
+  // goes to the other. A place changed on both: the newer one wins.
+
+  /// What [c]'s user had on [serverId]; null until the marks were first put together. Books with
+  /// nothing aren't listed.
+  Map<String, ComicHad>? _hadBy(String serverId, JellyfinClient c) => comics.serverHad['$serverId/${c.userId}'];
+
+  /// Changed here and not sent yet: server → items.
+  final Map<String, Set<String>> _toSend = {};
+  final Map<String, int> _sentAt = {};
+  Timer? _sendTimer;
+  bool _sendsSoon = false;
+  Future<void>? _sending;
+
+  /// How long a changed mark waits (so marking a whole series goes together), and a page turned.
+  static Duration sendMarksAfter = const Duration(seconds: 1), sendPagesAfter = const Duration(seconds: 20);
+
+  /// Between switching person's marks and switching to their servers, nothing is sent or taken.
+  bool get _samePerson => identical(comics.storage, storage);
+
+  void _marked(Iterable<String> ids, {required bool soon}) {
+    for (final id in ids) {
+      if (remoteComicParts(id) case final p?) (_toSend[p.server] ??= {}).add(p.item);
+    }
+    if (_disposed || _toSend.isEmpty || (_sendTimer != null && (_sendsSoon || !soon))) return;
+    _sendTimer?.cancel();
+    _sendsSoon = soon;
+    _sendTimer = Timer(soon ? sendMarksAfter : sendPagesAfter, () => unawaited(sendMarks()));
+  }
+
+  /// Sends what changed here. Never throws: what couldn't go is put right at the next read.
+  Future<void> sendMarks() async {
+    await _sending;
+    if (_toSend.isEmpty || _disposed) return;
+    final job = _sending = _sendAll();
+    await job;
+    if (identical(_sending, job)) _sending = null;
+  }
+
+  Future<void> _sendAll() async {
+    _sendTimer?.cancel();
+    _sendTimer = null;
+    if (!_samePerson) return;
+    final all = {for (final e in _toSend.entries) e.key: {...e.value}};
+    _toSend.clear();
+    for (final MapEntry(key: serverId, value: items) in all.entries) {
+      final s = servers.byId(serverId), st = _state[serverId];
+      if (s == null || st == null || !readsComics(s)) continue;
+      bool stale() => _disposed || !identical(_state[serverId], st) || !_samePerson;
+      try {
+        final c = await host.signedIn(s);
+        // Not before the first read has put both sides together: something newer could be there.
+        final had = _hadBy(serverId, c);
+        if (had == null || stale()) continue;
+        // A few at a time: marking a long series finished is a request for each.
+        final left = [...items];
+        await Future.wait([
+          for (var n = 0; n < 4; n++)
+            () async {
+              while (left.isNotEmpty && !stale()) {
+                await _sendOne(c, serverId, st, had, left.removeLast(), stale);
+              }
+            }(),
+        ]);
+      } on JellyfinException catch (e) {
+        PlaybackLog.add('Digital Books: marks not sent (${e.message})');
+      } catch (_) {}
+      if (stale()) return;
+      await comics.takeMarks(const {});
+      await _save();
+    }
+  }
+
+  Future<void> _sendOne(
+      JellyfinClient c, String serverId, _ComicsState st, Map<String, ComicHad> had, String item, bool Function() stale) async {
+    final id = remoteComicId(serverId, item);
+    final mine = comics.markOf(id);
+    final ticks = st.noPages ? 0 : comicTicks(mine.place);
+    if ((had[item] ?? _nothing) == (finished: mine.finished, ticks: ticks)) return;
+    final at = mine.place?.atMs ?? comics.finishedAt(id);
+    // (From before it's asked, so a read going on now doesn't take the old mark for a change there.)
+    _sentAt[id] = now();
+    final ({bool played, int ticks, int? atMs})? has;
+    try {
+      has = await c.setBookMark(item, played: mine.finished, ticks: ticks, when: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at));
+    } on JellyfinException catch (e) {
+      if (e.status == 404) return; // gone from the server
+      rethrow;
+    }
+    if (stale()) return;
+    _sentAt[id] = now();
+    if (has != null && has.ticks != ticks && !st.noPages) {
+      st.noPages = true;
+      PlaybackLog.add('Digital Books: the server doesn\'t keep the page in a book, only finished marks');
+    }
+    _remember(had, item, (finished: has?.played ?? mine.finished, ticks: st.noPages ? 0 : ticks));
+  }
+
+  void _remember(Map<String, ComicHad> had, String item, ComicHad now) => now == _nothing ? had.remove(item) : had[item] = now;
+
+  /// Puts what the server has ([marks], by item, asked for from [readFrom] on) together with what's
+  /// here: changes there are taken, changes here are sent.
+  Future<void> _merge(String serverId, JellyfinClient c, Map<String, ({bool played, int ticks, int? atMs})> marks, {required int readFrom}) async {
+    final st = _state[serverId];
+    if (st == null || !_samePerson) return;
+    final had = comics.serverHad['$serverId/${c.userId}'] ??= {};
+    final take = <String, ({bool finished, ComicPlace? place, int atMs})>{};
+    final send = <String>[];
+    for (final MapEntry(key: item, value: m) in marks.entries) {
+      final id = remoteComicId(serverId, item);
+      // Sent while this was being read: the read may have the old one.
+      if ((_sentAt[id] ?? -1) >= readFrom) continue;
+      final was = had[item] ?? _nothing;
+      final mine = comics.markOf(id), at = m.atMs ?? 0;
+      final myTicks = st.noPages ? 0 : comicTicks(mine.place);
+      final place = st.noPages ? null : comicPlaceFrom(m.ticks, atMs: at);
+      // Another app's number says nothing about the page: as if nothing changed there.
+      final theirTicks = st.noPages ? 0 : (m.ticks == 0 || place != null ? m.ticks : was.ticks);
+      final finished = mine.finished != was.finished ? mine.finished : m.played;
+      final here = myTicks != was.ticks, there = theirTicks != was.ticks;
+      final bool mineWins = here && (!there || myTicks == 0 || (mine.place?.atMs ?? 0) >= at);
+      final ticks = mineWins ? myTicks : theirTicks;
+      _remember(had, item, (finished: m.played, ticks: theirTicks));
+      if (finished != mine.finished || ticks != myTicks) {
+        take[id] = (finished: finished, place: ticks == myTicks ? mine.place : place, atMs: at == 0 ? now() : at);
+      }
+      if (finished != m.played || ticks != theirTicks) send.add(id);
+    }
+    await comics.takeMarks(take);
+    if (send.isNotEmpty) _marked(send, soon: true);
+  }
+
+  /// Asks the server about one book as it's opened. Never throws.
+  Future<void> _catchUp(ServerEntry s, String item) async {
+    final st = _state[s.id];
+    if (st == null || (_toSend[s.id]?.contains(item) ?? false)) return;
+    final started = now();
+    try {
+      final c = host.clientNow(s.id) ?? await host.signedIn(s);
+      if (_hadBy(s.id, c) == null) return;
+      final m = await c.bookMark(item);
+      if (m != null && !_disposed && identical(_state[s.id], st)) await _merge(s.id, c, {item: m}, readFrom: started);
+    } catch (_) {}
+  }
+
   // ---- opening one to read (step 2) ----
 
   /// Comics opened lately are kept, so going back to one is quick and works with the server off:
-  /// up to this much, the oldest going first. (Save to read offline, step 4, is the way to keep one.)
+  /// up to this much, the oldest going first. (Downloading one is the way to keep it.)
   static const keepBytes = 500 << 20;
 
   String get _keptDir => p.join(p.dirname(artDir), 'comic-cache');
@@ -283,11 +569,26 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   Future<ComicPages> open(ComicBook b) async {
     final parts = remoteComicParts(b.id);
     final s = parts == null ? null : servers.byId(parts.server);
+    // Downloaded: it's read from here, server or not (step 4).
+    if (downloadedFile?.call(b.id) case final file?) {
+      final latest = s == null ? null : _catchUp(s, parts!.item).timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+      try {
+        final pages = await ComicFile.open(path: file);
+        await latest;
+        return pages;
+      } on ComicException {
+        // Damaged: read from the server below, when it can be.
+        if (s == null) throw const ComicException('The downloaded file is damaged. Remove the download and download it again.');
+      }
+    }
     if (parts == null || s == null) throw const ComicException('Its server was removed from Settings › Servers.');
     final path = p.join(_keptDir, '${parts.server}-${parts.item}'.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '_'));
+    // Read on another device since: it opens at that page.
+    final latest = _catchUp(s, parts.item).timeout(const Duration(milliseconds: 1500), onTimeout: () {});
     if (await File(path).exists()) {
       try {
         final file = await ComicFile.open(path: path);
+        await latest;
         // Used just now, so it's the last to go.
         await File(path).setLastModified(DateTime.now()).catchError((Object _) {});
         return file;
@@ -299,6 +600,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       }
     }
     await _tidyKept(path);
+    unawaited(latest);
     Future<ComicPages> fetch() async {
       final JellyfinClient c;
       try {
@@ -310,7 +612,9 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
     }
 
     try {
-      return await fetch();
+      final file = await fetch();
+      await latest;
+      return file;
     } on ComicException catch (e) {
       if (!e.signedOut) rethrow;
       // The sign-in ran out: a read of the server signs in again, once.
@@ -434,6 +738,9 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   @override
   void dispose() {
     _disposed = true;
+    _sendTimer?.cancel();
+    _offlineTimer?.cancel();
+    if (comics.onMarked == _marked) comics.onMarked = null;
     super.dispose();
   }
 }

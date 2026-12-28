@@ -73,7 +73,13 @@ class DownloadQuality {
   int get hashCode => Object.hash(code, video);
 }
 
-enum DownloadKind { song, video }
+enum DownloadKind {
+  song,
+  video,
+
+  /// A volume, chapter or issue from Digital Books (0.2.38).
+  comic,
+}
 
 /// Why it was downloaded.
 enum DownloadOrigin {
@@ -115,7 +121,7 @@ class DownloadEntry {
   final DownloadKind kind;
   final String title;
 
-  /// "Artist · Album", "Silo · S1 E2".
+  /// "Artist · Album", "Silo · S1 E2", a comic's series.
   final String subtitle;
   final DownloadQuality quality;
   final DownloadOrigin origin;
@@ -258,7 +264,8 @@ enum KeepKind {
   liked('Liked Songs'),
   book('Audiobook'),
   collection('Collection'),
-  season('Season');
+  season('Season'),
+  comic('Digital Books series');
 
   final String label;
   const KeepKind(this.label);
@@ -269,7 +276,8 @@ class KeepOffline {
   final KeepKind kind;
 
   /// An album's key, a playlist's id, a book's id, a collection's key, or for a season
-  /// `<collection key>|<season heading>` ("silo|Season 1"). Empty for Liked Songs.
+  /// `<collection key>|<season heading>` ("silo|Season 1"), or a comic series' key. Empty for Liked
+  /// Songs.
   final String key;
 
   /// The name shown ("Silo · Season 1").
