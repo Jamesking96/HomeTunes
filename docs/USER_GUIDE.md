@@ -502,7 +502,7 @@ again). Quick links only show on a computer, where there's a sidebar.
   - The last page marks it finished and offers the next one.
   - **On all your devices:** finished marks go to your Jellyfin server and come back from it, so what you
     finish on the phone is finished on the PC and in Jellyfin. Your page goes along too, between devices
-    with HomeTunes 0.2.37 or later. Other devices show it after their next read of the server (**↻** at
+    with HomeTunes 0.2.38 or later, if your server keeps a place for books. Other devices show it after their next read of the server (**↻** at
     the top of the tab reads it now); opening a book checks for a newer page first. Without the server,
     marks are kept and sent later.
   - **Reading offline:** right-click a volume or a series (press and hold on a phone) and choose **Download**,

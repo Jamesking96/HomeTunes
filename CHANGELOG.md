@@ -4,7 +4,7 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
-## 0.2.38 (not released yet)
+## 0.2.38 (28 December 2026)
 
 Everything from 0.2.37 and 0.2.38.
 
@@ -19,7 +19,8 @@ Everything from 0.2.37 and 0.2.38.
 ### Digital Books: across your devices
 - **Finished marks go both ways with Jellyfin:** finish a volume on the phone and it's finished on the PC
   and in Jellyfin too, and the other way round. Marks you already have on either side are kept.
-- **Your page follows you** between your own devices, through your Jellyfin server.
+- **Your page follows you** between your own devices, through your Jellyfin server, if it keeps a place for
+  books. If it doesn't, each device keeps its own page.
 - **Home:** what you're reading is in **Jump back in**, at your page or at the next one in the series.
 - **Search** finds manga and comics, by series and by the title or number of a volume, chapter or issue.
 - **Add to sidebar** works for a series (PC).
