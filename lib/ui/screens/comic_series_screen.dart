@@ -15,6 +15,7 @@ import '../widgets/book_card.dart' show bookCardHeight;
 import '../widgets/card_size_button.dart';
 import '../widgets/cards.dart';
 import '../widgets/comic_card.dart';
+import '../widgets/download_ui.dart';
 import '../widgets/quick_links.dart';
 import '../widgets/selectable_title.dart';
 
@@ -84,6 +85,8 @@ class ComicSeriesScreen extends StatelessWidget {
               onPressed: () => comics.setFavourite(series, !fav),
             ),
             QuickLinkButton(link: QuickLink(QuickLinkKind.comic, series.key, series.name)),
+            // Read offline (step 4): Download all, Keep offline….
+            DownloadMenuButton(items: () => comicDownloads(series), keep: comicKeep(series)),
             OutlinedButton.icon(
               key: const ValueKey('comic-mark-all'),
               icon: Icon(allDone ? Icons.remove_done : Icons.done_all),

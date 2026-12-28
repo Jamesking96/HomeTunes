@@ -8,12 +8,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hometunes/models/comic.dart';
+import 'package:hometunes/models/download.dart';
 import 'package:hometunes/services/secret_store.dart';
 import 'package:hometunes/services/storage.dart';
 import 'package:hometunes/services/system_backup.dart';
 import 'package:hometunes/state/comic_names.dart';
 import 'package:hometunes/state/comics_model.dart';
+import 'package:hometunes/state/downloads_model.dart';
 import 'package:hometunes/state/library_model.dart';
+import 'package:hometunes/state/playlists_model.dart';
 import 'package:hometunes/state/server_comics.dart';
 import 'package:hometunes/state/server_videos.dart';
 import 'package:hometunes/state/servers_model.dart';
@@ -22,6 +25,7 @@ import 'package:hometunes/ui/library_providers.dart';
 import 'package:hometunes/ui/nav.dart';
 import 'package:hometunes/ui/screens/comic_series_screen.dart';
 import 'package:hometunes/ui/screens/comics_screen.dart';
+import 'package:hometunes/ui/screens/downloads_screen.dart';
 import 'package:hometunes/ui/screens/search_screen.dart';
 import 'package:hometunes/ui/shell.dart';
 import 'package:hometunes/ui/theme.dart';
@@ -29,8 +33,12 @@ import 'package:hometunes/ui/widgets/comic_card.dart';
 import 'package:hometunes/ui/widgets/jump_back_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+
+import 'comic_file_test.dart' show zip;
+import 'fake_download_engine.dart';
 
 List<ComicBook> folder(String name, List<String> files) =>
     [for (final f in files) comicBook(id: 'jfc:s:$name/$f', file: f, folder: name, folderKey: 's|$name')];
@@ -42,12 +50,16 @@ class FakeServer {
   final requests = <http.Request>[];
   bool listsFolders = true;
 
+  /// Another volume, added to the server later.
+  bool more = false;
+
   /// What the server has about each book; a post is kept as Jellyfin does.
   final userData = <String, Map<String, dynamic>>{};
-  bool keepsPlaces = true, marksFail = false;
+  bool keepsPlaces = true, marksFail = false, down = false;
   Iterable<http.Request> get marks => requests.where((r) => r.method == 'POST' && r.url.path.endsWith('/UserData'));
   late final client = MockClient((r) async {
     requests.add(r);
+    if (down) throw http.ClientException('No route to host');
     final path = r.url.path, q = r.url.queryParameters;
     http.Response json(Object o) => http.Response(jsonEncode(o), 200, headers: {'content-type': 'application/json'});
     if (path == '/Users/AuthenticateByName') {
@@ -86,6 +98,7 @@ class FakeServer {
             if (listsFolders) {'Id': 'f1', 'Type': 'Folder', 'Name': 'Night Harbour', 'ParentId': 'books'},
           ],
         'Book' => [
+            if (more) book('b5', 'Night Harbour/Night Harbour v03.cbz', 'f1'),
             book('b2', 'Night Harbour/Night Harbour v02.cbz', 'f1'),
             book('b1', 'Night Harbour/Night Harbour v01.cbz', 'f1'),
             book('b3', 'Paper Moon by A Writer CBR/Paper Moon by A Writer.cbr', 'books', cover: false),
@@ -384,6 +397,99 @@ void main() {
       expect([comicPlaceFrom(0, atMs: 1), comicPlaceFrom(120000, atMs: 1), comicPlaceFrom(950095, atMs: 1)], [null, null, null]);
     });
 
+    group('downloaded', () {
+      late FakeEngine engine;
+      late DownloadsModel dl;
+      String id(String item) => remoteComicId(entry.id, item);
+
+      setUp(() async {
+        await jf.sync(entry);
+        engine = FakeEngine();
+        final lib = LibraryModel(storage);
+        final videos = VideoLibraryModel(storage, lib);
+        dl = DownloadsModel(
+          storage: storage,
+          library: lib,
+          playlists: PlaylistsModel(storage),
+          videos: videos,
+          engine: engine,
+          sources: AppDownloadSources(lib, videos, jf, comics: reader),
+          comics: comics,
+        );
+        reader
+          ..isDownloaded = dl.isDownloaded
+          ..downloadedFile = dl.fileFor;
+        await dl.load();
+        await dl.start();
+      });
+      tearDown(() {
+        dl.dispose();
+        engine.close();
+      });
+
+      /// [item] downloads: a comic with two small pages.
+      Future<void> arrive(String item) async {
+        await pumpEvents();
+        await engine.finish(id(item));
+        final png = img.encodePng(img.Image(width: 4, height: 6));
+        await zip(dl.entryOf(id(item))!.file!, {'1.png': png, '2.png': png});
+      }
+
+      test('one book: fetched with the sign-in in a header, and read from here with the server off', () async {
+        final s = comics.series.first;
+        expect(dl.download([DownloadItem.comic(book('b1'), s)], const DownloadQuality.original()), 1);
+        await arrive('b1');
+        final job = engine.jobs.single;
+        expect(p.basename(job.folder), 'comics');
+        expect((job.url.contains('/Items/b1/Download'), job.url.contains('tok1')), (true, false));
+        expect(job.headers.values.join(), contains('tok1'));
+        final e = dl.entryOf(id('b1'))!;
+        expect((e.title, e.subtitle), ('Volume 1', 'Night Harbour'));
+        expect(dl.foldersFor(e), isEmpty);
+        expect(dl.statusOf(e), isNot(contains('Original')));
+        server.down = true;
+        final asked = server.requests.where((r) => r.url.path.contains('Download')).length;
+        final pages = await reader.open(book('b1'));
+        expect(pages.count, 2);
+        await pages.close();
+        expect(server.requests.where((r) => r.url.path.contains('Download')).length, asked);
+      });
+
+      test('every profile has it, and it stays when the server is removed, cover too', () async {
+        dl.download([DownloadItem.comic(book('b1'), comics.series.first)], const DownloadQuality.original());
+        await arrive('b1');
+        await reader.rememberDownloaded();
+        final other = Storage.at(Directory(p.join(dir.path, 'other'))..createSync());
+        final theirs = ComicsModel(other);
+        final again = JellyfinComics(
+            storage: other, shared: storage, comics: theirs, servers: servers, host: jf, artDir: storage.artDir);
+        await again.load();
+        expect([for (final b in theirs.series.single.all) b.id], [id('b1')]);
+        again.dispose();
+
+        final cover = book('b1').cover!;
+        await reader.forget(entry.id, removed: true);
+        expect([for (final b in comics.series.single.all) b.id], [id('b1')]);
+        expect(File(cover).existsSync(), isTrue);
+        await dl.remove([id('b1')]);
+        await reader.rememberDownloaded();
+        expect(comics.series, isEmpty);
+      });
+
+      test('a series kept offline: all of it, and a volume added later', () async {
+        final s = comics.series.first;
+        await dl.setKept(KeepKind.comic, s.key, s.name, true);
+        await pumpEvents();
+        expect({for (final j in engine.jobs) j.taskId}, {for (final i in ['b1', 'b2']) DownloadsModel.taskIdFor(id(i))});
+        server.more = true;
+        await jf.sync(entry);
+        await Future<void>.delayed(const Duration(milliseconds: 2300));
+        expect(dl.isPending(id('b5')), isTrue);
+        final back = KeepOffline.fromJson(dl.kept.single.toJson())!;
+        expect((back.kind, back.key), (KeepKind.comic, s.key));
+      });
+    });
+
     test('a library left out', () async {
       await jf.sync(entry);
       await reader.setLibrariesShown(entry, ['books'], false);
@@ -455,7 +561,7 @@ void main() {
       );
     });
 
-    Future<ComicsModel> pump(WidgetTester tester, Widget home, AppNav nav, {Size size = const Size(1100, 900), bool full = true}) async {
+    Future<ComicsModel> pump(WidgetTester tester, Widget home, AppNav nav, {Size size = const Size(1100, 900), bool full = true, DownloadsModel? downloads}) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -471,6 +577,7 @@ void main() {
           ...libraryProviders(LibraryModel(storage)),
           ChangeNotifierProvider.value(value: nav),
           ChangeNotifierProvider<ComicsModel>.value(value: m),
+          ChangeNotifierProvider<DownloadsModel?>.value(value: downloads),
         ],
         child: MaterialApp(theme: buildTheme(), home: Navigator(key: nav.keys[AppNav.comicsTab], onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => home))),
       ));
@@ -508,6 +615,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey('comic-series:s|Night Harbour')), findsOneWidget);
       expect(find.byKey(ValueKey('comic-series:s|Paper Moon')), findsNothing);
+    });
+
+    testWidgets('downloading from the menus; the mark, the Downloaded tab and the Downloads page', (tester) async {
+      final engine = FakeEngine();
+      final lib = LibraryModel(storage);
+      final nav = AppNav()..tab = AppNav.comicsTab;
+      late DownloadsModel dl;
+      await tester.runAsync(() async {
+        dl = DownloadsModel(
+          storage: storage,
+          library: lib,
+          playlists: PlaylistsModel(storage),
+          videos: VideoLibraryModel(storage, lib),
+          engine: engine,
+          sources: FakeSources(),
+        );
+        await dl.load();
+        await dl.start();
+      });
+      await pump(tester, const ComicsScreen(), nav, downloads: dl);
+      expect(find.byKey(const ValueKey('downloaded-mark')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('comic-series:s|Night Harbour')), buttons: 2);
+      await tester.pumpAndSettle();
+      expect(find.text('Keep offline'), findsOneWidget);
+      // Files are made on the way, so real time and the test's take turns.
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await tester.tap(find.text('Download all 3'));
+      await settle();
+      expect(engine.jobs, hasLength(3));
+      await tester.runAsync(() => engine.finish('jfc:s:Night Harbour/Night Harbour v01.cbz'));
+      await settle();
+      expect(find.descendant(of: find.byKey(const ValueKey('downloaded-mark')), matching: find.text('1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('download-progress')), findsOneWidget);
+      await tester.ensureVisible(find.text('Downloaded'));
+      await tester.tap(find.text('Downloaded'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('comic-series:s|Night Harbour')), findsOneWidget);
+      expect(find.byKey(const ValueKey('comic-series:s|Paper Moon')), findsNothing);
+      nav.openComicSeries('s|Night Harbour');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('download-menu')), findsOneWidget);
+
+      await pump(tester, const DownloadsScreen(), AppNav(), downloads: dl, size: const Size(360, 740));
+      expect(find.text('Volume 1'), findsOneWidget);
+      expect(find.byTooltip('Make it mine'), findsNothing);
+      await tester.ensureVisible(find.text('Music & books'));
+      await tester.tap(find.text('Music & books'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Volume 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      dl.dispose();
+      engine.close();
     });
 
     testWidgets('Search: series by name, one volume by its number', (tester) async {

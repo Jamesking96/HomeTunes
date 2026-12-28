@@ -4,9 +4,19 @@ What's new in each release. Downloads and the full user guide are on the
 [releases page](https://github.com/Jamesking96/HomeTunes/releases); releases before 0.2.20 list
 their changes there.
 
-## 0.2.37 (not released yet)
+## 0.2.38 (not released yet)
 
-### Digital Books
+Everything from 0.2.37 and 0.2.38.
+
+### Digital Books: read offline
+- **Download** a volume, chapter or issue, or a whole series, from its menu (or the download button on a
+  series' page), and read it without the server.
+- **Keep offline** for a series: everything in it downloads now, and new volumes download by themselves.
+- A **Downloaded** tab shows what's on this device. Covers have a mark for it, and a bar while they download.
+- They're on the **Downloads** page with everything else, with the same Wi-Fi only and space settings. As with
+  videos, what's downloaded on a device can be read by every profile on it.
+
+### Digital Books: across your devices
 - **Finished marks go both ways with Jellyfin:** finish a volume on the phone and it's finished on the PC
   and in Jellyfin too, and the other way round. Marks you already have on either side are kept.
 - **Your page follows you** between your own devices, through your Jellyfin server.

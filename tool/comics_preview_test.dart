@@ -10,12 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hometunes/models/download.dart';
 import 'package:hometunes/models/quick_link.dart';
 import 'package:hometunes/models/track.dart';
 import 'package:hometunes/services/storage.dart';
 import 'package:hometunes/state/bookmarks_model.dart';
 import 'package:hometunes/state/comic_names.dart';
 import 'package:hometunes/state/comics_model.dart';
+import 'package:hometunes/state/downloads_model.dart';
 import 'package:hometunes/state/library_model.dart';
 import 'package:hometunes/state/listening_model.dart';
 import 'package:hometunes/state/lyrics_model.dart';
@@ -32,6 +34,7 @@ import 'package:hometunes/ui/theme.dart';
 import 'package:provider/provider.dart';
 
 import '../test/fake_audio_engine.dart';
+import '../test/fake_download_engine.dart';
 
 void main() {
   const out = String.fromEnvironment('OUT', defaultValue: r'C:\Temp\ht\preview');
@@ -88,6 +91,29 @@ void main() {
         Track(id: 'local:a', source: TrackSource.local, title: 'A', artist: 'The Lanterns', album: 'First Light', albumArtist: 'The Lanterns'),
       ];
     await tester.runAsync(() => lib.addQuickLink(const QuickLink(QuickLinkKind.comic, 's|The Glass Orchard', 'The Glass Orchard')));
+    // Some of it downloaded, some on its way.
+    late DownloadsModel dl;
+    await tester.runAsync(() async {
+      final engine = FakeEngine();
+      dl = DownloadsModel(
+        storage: storage,
+        library: lib,
+        playlists: PlaylistsModel(storage),
+        videos: VideoLibraryModel(storage, lib),
+        engine: engine,
+        sources: FakeSources(),
+        comics: comics,
+      );
+      await dl.start();
+      final orchard = comics.byKey('s|The Glass Orchard')!, sky = comics.byKey('s|Copper Sky')!;
+      dl.download([for (final b in orchard.books.take(5)) DownloadItem.comic(b, orchard)], const DownloadQuality.original());
+      await dl.setKept(KeepKind.comic, sky.key, sky.name, true);
+      await pumpEvents();
+      for (final b in [...orchard.books.take(3), ...sky.books]) {
+        await engine.finish(b.id, bytes: 31000000);
+      }
+      await engine.progress(orchard.books[3].id, 0.6, expected: 42000000);
+    });
     final player = PlayerModel(lib, engine: FakeAudioEngine());
     final key = GlobalKey();
 
@@ -101,6 +127,7 @@ void main() {
           ...libraryProviders(lib),
           ChangeNotifierProvider.value(value: nav),
           ChangeNotifierProvider<ComicsModel>.value(value: m),
+          ChangeNotifierProvider<DownloadsModel?>.value(value: dl),
           ChangeNotifierProvider(create: (_) => PlaylistsModel(storage)),
           ChangeNotifierProvider(create: (_) => ListeningModel(storage)),
           ChangeNotifierProvider(create: (_) => BookmarksModel(storage)),
@@ -145,6 +172,12 @@ void main() {
     await shoot('comics-pc-search-book');
     nav.selectTab(AppNav.comicsTab);
     await shoot('comics-pc');
+    nav.openDownloads();
+    await shoot('comics-pc-downloads');
+    nav.current!.pop();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Downloaded'));
+    await shoot('comics-pc-downloaded');
     nav.openComicSeries('s|The Glass Orchard');
     await shoot('comics-pc-series');
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -162,6 +195,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox());
     player.dispose();
+    dl.dispose();
     await tester.pump(const Duration(minutes: 1));
   });
 }

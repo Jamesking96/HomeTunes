@@ -10,6 +10,7 @@
 //
 // EPUB, PDF and Kindle books in the same library are left out: HomeTunes can't open them.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -98,12 +99,16 @@ class _ComicsState {
 typedef ComicCover = ({String item, String tag, String file});
 
 class JellyfinComics extends ChangeNotifier implements ServerReader {
-  JellyfinComics({required this.storage, required this.comics, required this.servers, required this.host, required this.artDir}) {
+  JellyfinComics({required this.storage, required this.comics, required this.servers, required this.host, required this.artDir, Storage? shared})
+      : shared = shared ?? storage {
     comics.onMarked = _marked;
   }
 
   /// This person's data folder (server_comics.json).
   Storage storage;
+
+  /// The data folder (with profiles off, the same as [storage]): [offlineFileName] is kept there.
+  final Storage shared;
   final ComicsModel comics;
   final ServersModel servers;
   final JellyfinHost host;
@@ -141,16 +146,110 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       }
     }
     _state.removeWhere((id, _) => servers.byId(id)?.type != ServerType.jellyfin);
-    for (final e in _state.entries) {
-      final s = servers.byId(e.key);
-      if (s != null && readsComics(s) && e.value.books.isNotEmpty) comics.setServerComics(e.key, e.value.books);
+    await _loadOffline();
+    for (final id in {..._state.keys, ..._offline.keys}) {
+      _show(id);
     }
     notifyListeners();
   }
 
+  /// Puts what this person has from [serverId] in the tab: its comics while it's switched on, and the
+  /// ones downloaded onto this device whatever happens to the server.
+  void _show(String serverId) {
+    final s = servers.byId(serverId);
+    final books = s != null && readsComics(s) ? _state[serverId]?.books ?? const <ComicBook>[] : const <ComicBook>[];
+    final have = {for (final b in books) b.id};
+    final all = [...books, for (final b in _offline[serverId] ?? const <ComicBook>[]) if (!have.contains(b.id)) b];
+    all.isEmpty ? comics.removeServerComics(serverId) : comics.setServerComics(serverId, all);
+  }
+
+  // ---- downloaded ones (step 4) ----
+  // As with videos (the user, 8 Nov: "If content is downloaded onto the device it should be accessible
+  // to all profiles"), what's known about them is kept for everyone, so they can be read by a profile
+  // that isn't signed in to the server, and when the server has gone.
+
+  /// {server: [book, …]}.
+  static const offlineFileName = 'downloaded_comics.json';
+
+  /// Whether a comic is downloaded, and its file (DownloadsModel; main.dart sets them).
+  bool Function(String id)? isDownloaded;
+  String? Function(String id)? downloadedFile;
+
+  Map<String, List<ComicBook>> _offline = {};
+  Timer? _offlineTimer;
+
+  Future<void> _loadOffline() async {
+    final j = await shared.read(offlineFileName);
+    _offline = {
+      if (j is Map)
+        for (final e in j.entries)
+          if (e.key is String && e.value is List)
+            e.key as String: [for (final b in e.value as List) ?comicBookFromJson(b)],
+    };
+  }
+
+  /// The downloads changed: a moment later the list of downloaded comics is brought up to date.
+  void downloadsChanged() {
+    _offlineTimer?.cancel();
+    _offlineTimer = Timer(const Duration(seconds: 2), () => unawaited(rememberDownloaded()));
+  }
+
+  /// Brings [offlineFileName] up to date: the downloaded comics this person's servers know of, and
+  /// the ones already remembered that are still downloaded.
+  @visibleForTesting
+  Future<void> rememberDownloaded() async {
+    final done = isDownloaded;
+    if (done == null || _disposed) return;
+    final next = <String, List<ComicBook>>{};
+    final seen = <String>{};
+    for (final (server, books) in [
+      for (final e in _state.entries) (e.key, e.value.books),
+      for (final e in _offline.entries) (e.key, e.value),
+    ]) {
+      for (final b in books) {
+        if (done(b.id) && seen.add(b.id)) (next[server] ??= []).add(b);
+      }
+    }
+    Map<String, dynamic> json(Map<String, List<ComicBook>> m) => {
+          for (final e in m.entries) e.key: [for (final b in e.value) b.toJson()],
+        };
+    final now = json(next), before = json(_offline);
+    if (jsonEncode(now) == jsonEncode(before)) return;
+    final changed = {...next.keys, ..._offline.keys};
+    _offline = next;
+    changed.forEach(_show);
+    await shared.write(offlineFileName, now);
+  }
+
+  final Map<String, String> _downloadProblems = {};
+
+  /// Why comic [id] couldn't be downloaded.
+  String? downloadProblem(String id) => _downloadProblems[id];
+
+  /// Where to download comic [id] from, or null ([downloadProblem] says why).
+  Future<({String url, Map<String, String> headers})?> downloadRequest(String id) async {
+    _downloadProblems.remove(id);
+    final parts = remoteComicParts(id);
+    final s = parts == null ? null : servers.byId(parts.server);
+    if (parts == null || s == null) {
+      _downloadProblems[id] = 'Its server was removed from Settings › Servers.';
+      return null;
+    }
+    try {
+      final c = await host.signedIn(s);
+      return (url: '${c.downloadUri(parts.item)}', headers: c.mediaHeaders);
+    } on JellyfinException catch (e) {
+      _downloadProblems[id] = 'Can\'t download this from ${s.name}: ${e.message}';
+      return null;
+    }
+  }
+
   /// Another person (profiles): what their own sign-ins read.
   Future<void> useStorage(Storage s) async {
-    for (final id in _state.keys) {
+    // What the last person downloaded stays everyone's.
+    _offlineTimer?.cancel();
+    await rememberDownloaded();
+    for (final id in {..._state.keys, ..._offline.keys}) {
       comics.removeServerComics(id);
     }
     _state.clear();
@@ -166,16 +265,13 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         'servers': {for (final e in _state.entries) e.key: e.value.toJson()},
       });
 
-  /// [serverId] was removed or switched off for comics: they leave the Digital Books tab.
+  /// [serverId] was removed or switched off for comics: they leave the Digital Books tab, except the
+  /// ones downloaded onto this device.
   Future<void> forget(String serverId, {bool removed = false}) async {
-    comics.removeServerComics(serverId);
-    if (removed) {
-      _state.remove(serverId);
-      try {
-        final dir = Directory(_pictureDir(serverId));
-        if (await dir.exists()) await dir.delete(recursive: true);
-      } catch (_) {}
-    }
+    await rememberDownloaded();
+    removed ? _state.remove(serverId) : _state[serverId]?.books = [];
+    _show(serverId);
+    if (removed) await _tidyCovers(serverId, const {});
     if (_disposed) return;
     await _save();
     if (!_disposed) notifyListeners();
@@ -229,7 +325,9 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
       st.syncedMs = now();
       st.tookMs = watch.elapsedMilliseconds;
       st.status = null;
-      comics.setServerComics(s.id, st.books);
+      _show(s.id);
+      // (A new cover or name of a downloaded one is remembered too.)
+      if (_offline.containsKey(s.id)) downloadsChanged();
       await _merge(s.id, c, marks, readFrom: started);
       await _save();
       // How the server lists them, for when something looks wrong in the tab.
@@ -289,13 +387,22 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
         for (final b in st.books)
           if (covers[b.id] case final v? when existing.contains(p.normalize(v.file))) b.copyWith(cover: v.file) else b,
       ];
-      comics.setServerComics(s.id, st.books);
+      _show(s.id);
+      if (_offline.containsKey(s.id)) downloadsChanged();
       await _save();
     }
+    await _tidyCovers(s.id, {for (final v in covers.values) p.normalize(v.file)});
+  }
+
+  /// Deletes [serverId]'s covers that aren't [wanted], nor a downloaded comic's.
+  Future<void> _tidyCovers(String serverId, Set<String> used) async {
     try {
-      final dir = Directory(_pictureDir(s.id));
+      final dir = Directory(_pictureDir(serverId));
       if (await dir.exists()) {
-        final wanted = {for (final v in covers.values) p.normalize(v.file)};
+        final wanted = {
+          ...used,
+          for (final b in _offline[serverId] ?? const <ComicBook>[]) if (b.cover != null) p.normalize(b.cover!),
+        };
         await for (final e in dir.list()) {
           if (e is File && !wanted.contains(p.normalize(e.path))) await e.delete();
         }
@@ -453,7 +560,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   // ---- opening one to read (step 2) ----
 
   /// Comics opened lately are kept, so going back to one is quick and works with the server off:
-  /// up to this much, the oldest going first. (Save to read offline, step 4, is the way to keep one.)
+  /// up to this much, the oldest going first. (Downloading one is the way to keep it.)
   static const keepBytes = 500 << 20;
 
   String get _keptDir => p.join(p.dirname(artDir), 'comic-cache');
@@ -462,6 +569,18 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   Future<ComicPages> open(ComicBook b) async {
     final parts = remoteComicParts(b.id);
     final s = parts == null ? null : servers.byId(parts.server);
+    // Downloaded: it's read from here, server or not (step 4).
+    if (downloadedFile?.call(b.id) case final file?) {
+      final latest = s == null ? null : _catchUp(s, parts!.item).timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+      try {
+        final pages = await ComicFile.open(path: file);
+        await latest;
+        return pages;
+      } on ComicException {
+        // Damaged: read from the server below, when it can be.
+        if (s == null) throw const ComicException('The downloaded file is damaged. Remove the download and download it again.');
+      }
+    }
     if (parts == null || s == null) throw const ComicException('Its server was removed from Settings › Servers.');
     final path = p.join(_keptDir, '${parts.server}-${parts.item}'.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '_'));
     // Read on another device since: it opens at that page.
@@ -620,6 +739,7 @@ class JellyfinComics extends ChangeNotifier implements ServerReader {
   void dispose() {
     _disposed = true;
     _sendTimer?.cancel();
+    _offlineTimer?.cancel();
     if (comics.onMarked == _marked) comics.onMarked = null;
     super.dispose();
   }

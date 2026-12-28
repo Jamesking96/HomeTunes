@@ -258,6 +258,7 @@ Future<void> main() async {
     servers: servers,
     host: serverVideos,
     artDir: storage.artDir,
+    shared: storage,
   );
   serverVideos.comics = serverComics;
   await safely('server manga and comics', serverComics.load);
@@ -299,20 +300,26 @@ Future<void> main() async {
     playlists: playlists,
     videos: videos,
     engine: BackgroundDownloaderEngine(),
-    sources: AppDownloadSources(library, videos, serverVideos),
+    sources: AppDownloadSources(library, videos, serverVideos, comics: serverComics),
     listening: listening,
+    comics: comics,
   );
   await safely('downloads', downloads.load);
-  // What's downloaded on this device is everyone's (8 Nov): the server videos and books it holds
+  // What's downloaded on this device is everyone's (8 Nov): the server videos, books and comics it holds
   // are remembered in the data folder, so every profile has them, signed in to that server or not.
   serverVideos.isDownloaded = downloads.isDownloaded;
   serverBooks.isDownloaded = downloads.isDownloaded;
+  serverComics
+    ..isDownloaded = downloads.isDownloaded
+    ..downloadedFile = downloads.fileFor;
   downloads.addListener(() {
     serverVideos.downloadsChanged();
     serverBooks.downloadsChanged();
+    serverComics.downloadsChanged();
   });
   serverVideos.downloadsChanged();
   serverBooks.downloadsChanged();
+  serverComics.downloadsChanged();
   saveOnBackground.downloads = downloads;
   saveOnBackground.serverBooks = serverBooks;
   saveOnBackground.serverComics = serverComics;

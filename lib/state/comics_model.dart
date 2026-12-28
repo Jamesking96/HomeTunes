@@ -67,6 +67,16 @@ class ComicsModel extends ChangeNotifier {
   List<ComicSeries> get series => _series;
   ComicSeries? byKey(String key) => _byKey[key];
 
+  /// Book [id] and the series it's in, or null when it isn't in the tab.
+  ({ComicSeries series, ComicBook book})? find(String id) {
+    for (final s in _series) {
+      for (final b in s.all) {
+        if (b.id == id) return (series: s, book: b);
+      }
+    }
+    return null;
+  }
+
   // ---- loading and saving ----
 
   Future<void> load() async {

@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/download.dart';
 import '../../models/track.dart';
+import '../../state/comics_model.dart';
 import '../../state/downloads_model.dart';
 import '../../state/library_model.dart';
 import '../../state/player_model.dart';
@@ -21,7 +22,7 @@ import '../widgets/cards.dart' show EmptyState;
 import '../widgets/download_ui.dart';
 
 /// Which downloads the page lists.
-enum DownloadsView { all, videos, music }
+enum DownloadsView { all, videos, music, comics }
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({super.key});
@@ -37,6 +38,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
         DownloadsView.all => true,
         DownloadsView.videos => e.kind == DownloadKind.video,
         DownloadsView.music => e.kind == DownloadKind.song,
+        DownloadsView.comics => e.kind == DownloadKind.comic,
+      };
+
+  static DownloadsView _viewOf(KeepKind k) => switch (k) {
+        KeepKind.collection || KeepKind.season => DownloadsView.videos,
+        KeepKind.comic => DownloadsView.comics,
+        _ => DownloadsView.music,
       };
 
   @override
@@ -50,10 +58,12 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final temporary = [for (final e in dl.temporaries) if (_shows(e)) e];
     final kept = [
       for (final k in dl.kept)
-        if (_view == DownloadsView.all ||
-            (_view == DownloadsView.videos) == (k.kind == KeepKind.collection || k.kind == KeepKind.season))
-          k,
+        if (_view == DownloadsView.all || _view == _viewOf(k.kind)) k,
     ];
+    // Only there once there's a manga or comic among them.
+    final anyComics = _view == DownloadsView.comics ||
+        dl.entries.any((e) => e.kind == DownloadKind.comic) ||
+        dl.kept.any((k) => k.kind == KeepKind.comic);
     final anyRunning = dl.waiting.any((e) => e.state == DownloadState.running || e.state == DownloadState.queued);
     final anyPaused = dl.waiting.any((e) => e.state == DownloadState.paused);
     final limit = dl.limitBytes;
@@ -118,15 +128,20 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                 Text(dl.status!, style: TextStyle(color: AppColors.textDim, fontSize: 12)),
               ],
               const SizedBox(height: 8),
-              SegmentedButton<DownloadsView>(
-                segments: const [
-                  ButtonSegment(value: DownloadsView.all, label: Text('All')),
-                  ButtonSegment(value: DownloadsView.videos, label: Text('Videos'), icon: Icon(Icons.movie_outlined)),
-                  ButtonSegment(value: DownloadsView.music, label: Text('Music & books'), icon: Icon(Icons.music_note_outlined)),
-                ],
-                selected: {_view},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _view = s.first),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SegmentedButton<DownloadsView>(
+                  segments: [
+                    const ButtonSegment(value: DownloadsView.all, label: Text('All')),
+                    const ButtonSegment(value: DownloadsView.videos, label: Text('Videos'), icon: Icon(Icons.movie_outlined)),
+                    const ButtonSegment(value: DownloadsView.music, label: Text('Music & books'), icon: Icon(Icons.music_note_outlined)),
+                    if (anyComics)
+                      const ButtonSegment(value: DownloadsView.comics, label: Text('Digital Books'), icon: Icon(Icons.auto_stories_outlined)),
+                  ],
+                  selected: {_view},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _view = s.first),
+                ),
               ),
             ]),
           ),
@@ -198,8 +213,11 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final dl = downloadsOf(context)!;
     final e = entry;
-    final video = e.kind == DownloadKind.video;
-    final icon = video ? Icons.movie_outlined : (e.book ? Icons.menu_book_outlined : Icons.music_note_outlined);
+    final icon = switch (e.kind) {
+      DownloadKind.video => Icons.movie_outlined,
+      DownloadKind.comic => Icons.auto_stories_outlined,
+      DownloadKind.song => e.book ? Icons.menu_book_outlined : Icons.music_note_outlined,
+    };
     // On the queue page every waiting one shows its bar (grey until it starts).
     final running = e.state == DownloadState.running || (position != null && !e.isDone && e.state != DownloadState.failed);
     final status = dl.statusOf(e);
@@ -265,6 +283,11 @@ class _Row extends StatelessWidget {
   }
 
   static void _play(BuildContext context, DownloadEntry e) {
+    if (e.kind == DownloadKind.comic) {
+      final c = Provider.of<ComicsModel?>(context, listen: false)?.find(e.id);
+      if (c != null) context.read<AppNav>().readComic(c.series, c.book);
+      return;
+    }
     if (e.kind == DownloadKind.video) {
       final v = context.read<VideoLibraryModel>().byId(e.id);
       if (v != null) context.read<AppNav>().openVideo(v);
@@ -287,7 +310,7 @@ class _KeptRow extends StatelessWidget {
       key: ValueKey('kept:${keep.id}'),
       leading: const Icon(Icons.offline_pin_outlined),
       title: Text(keep.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${keep.kind.label} · ${keep.quality.label}', style: TextStyle(color: AppColors.textDim, fontSize: 12)),
+      subtitle: Text([keep.kind.label, if (keep.kind != KeepKind.comic) keep.quality.label].join(' · '), style: TextStyle(color: AppColors.textDim, fontSize: 12)),
       trailing: IconButton(
         key: ValueKey('kept-off:${keep.id}'),
         tooltip: 'Stop keeping offline',

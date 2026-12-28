@@ -1,7 +1,7 @@
 // The Digital Books tab (step 1, 24 Dec 2026; the user: "Its own tab", showing everything in Jellyfin's
 // Books library, western comics too): every series as a grid of covers, laid out like the
-// Audiobooks tab. Sub-tabs All · In progress · Not started · Finished · Favourites, each with its
-// own box to filter by name, sort and card size. PC and phone; the TV has no Digital Books tab.
+// Audiobooks tab. Sub-tabs All · In progress · Not started · Finished · Favourites ·
+// Downloaded (step 4), each with its own box to filter by name, sort and card size. PC and phone; the TV has no Digital Books tab.
 //
 // ComicsModel has the series; JellyfinComics reads them from the server.
 import 'package:flutter/material.dart';
@@ -18,6 +18,7 @@ import '../widgets/book_card.dart' show bookCardHeight;
 import '../widgets/card_size_button.dart';
 import '../widgets/cards.dart';
 import '../widgets/comic_card.dart';
+import '../widgets/download_ui.dart' show downloadsOf;
 import '../widgets/filter_sheet.dart';
 
 enum ComicTab {
@@ -25,7 +26,9 @@ enum ComicTab {
   inProgress('In progress', 'Nothing in progress.'),
   notStarted('Not started', 'Nothing waiting to be started.'),
   finished('Finished', 'Nothing finished yet.'),
-  favourites('Favourites', 'No favourites yet. Tap the heart on a series to add it here.');
+  favourites('Favourites', 'No favourites yet. Tap the heart on a series to add it here.'),
+  downloaded('Downloaded', 'Nothing downloaded yet. Choose Download in a series\' or volume\'s menu to read it '
+      'without the server.');
 
   const ComicTab(this.label, this.empty);
   final String label;
@@ -174,6 +177,7 @@ class _ComicTabViewState extends State<_ComicTabView> with AutomaticKeepAliveCli
   }
 
   List<ComicSeries> _shown(ComicsModel m) {
+    final dl = widget.tab == ComicTab.downloaded ? downloadsOf(context, listen: true) : null;
     final words = _search.text.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
     final list = [
       for (final s in m.series)
@@ -183,6 +187,7 @@ class _ComicTabViewState extends State<_ComicTabView> with AutomaticKeepAliveCli
               ComicTab.notStarted => m.stateOf(s) == ComicState.notStarted,
               ComicTab.finished => m.stateOf(s) == ComicState.finished,
               ComicTab.favourites => m.isFavourite(s),
+              ComicTab.downloaded => dl != null && s.all.any((b) => dl.isDownloaded(b.id)),
             } &&
             words.every(s.name.toLowerCase().contains))
           s,
